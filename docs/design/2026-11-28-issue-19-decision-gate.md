@@ -1,5 +1,14 @@
 # Issue19 — consolidated rule confirmation gate
 
+**Later November28 scope update:** the owner's detailed first-kernel instruction
+now authorizes the explicit synthetic computation contract recorded in the
+[decision register](../10-CLIENT-DECISIONS.md) and
+[pre-code core plan](2026-11-28-issue-19-core.md). That limited authority supersedes
+the all-code block below only for pure read-only Python/tests. It does not settle
+production dependency/lag policy, persistence/edit authority, lock overrides or
+completion. The original unanswered proposal record below remains historical;
+the reported adjacent “好的” is not independently verified or expanded here.
+
 **Decision delivery only. A/B/C/D below are proposals, not approved defaults.**
 The current owner request explicitly requires confirmation before affected
 product coding. Four questions were presented together once; no response has
