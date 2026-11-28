@@ -59,12 +59,16 @@ Future desktop comparison must refresh the applicable local original pages.
    Stale for missing/moved/context/identity or fingerprint changes. SQL/schema/
    busy/deadline/limit/unknown errors propagate without a freshness success or
    partial snapshot. External graph/lock authority remains supplied/not stored.
+   An optional current-review argument rejects query/graph/lock edits as Stale
+   before I/O; omitted means exactly the retained review, not external graph truth.
 5. Reuse100k read units/30s SQL/end deadline/5s busy cap with a stricter8MB adapter
    materialization budget, existing64-node/100-global-Crew source bounds and core
    bounds. These are engineering caps. No DB/WAL physical hashing, init, migrate,
    checkpoint, write, network, UI, HTTP, chain Apply or Publish. Compute retains
    its deterministic work budget; read deadline is not claimed as hard preemption
    of synchronous OS or detached pure work.
+   Bound explicit dated review/member/Rig units to8192 before canonicalizing the
+   query or opening SQLite, so nested supplied rosters cannot evade source caps.
 6. Tests: real synthetic A5→8/A5→2; deterministic order; exact same numeric day/
    half IDs and notes; calendars/actual members/driver/capability/Rig/consent and
    graph/query edits; source revisions outside horizon; known conflicts and
