@@ -1,5 +1,16 @@
 # Project plan for repository use
 
+## November28 next Issue19 slice: coherent read-only chain sources
+
+Following human-merged140, add a query-only schema21 adapter feeding its pure
+kernel from one pinned SQLite view, with exact retained-review/source freshness.
+See [design](design/2026-11-28-issue-19-source.md) and
+[source verification](acceptance/2026-11-28-issue-19-source.md). Explicit synthetic
+dependencies/locks/remaining effort remain supplied, not stored or inferred.
+No UI/API, migration, chain writer or production policy is added. Next independently
+review the desktop multi-WorkItem comparison; actual Apply/Publish and customer
+acceptance stay separate. The dated entries below describe their own slices.
+
 ## November28 implementation update: Issue19 pure synthetic chain preview
 
 The current explicit owner instruction authorizes a bounded read-only Python
