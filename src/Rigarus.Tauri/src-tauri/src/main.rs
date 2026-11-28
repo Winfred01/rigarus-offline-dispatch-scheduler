@@ -2,6 +2,7 @@
 
 mod draft_journal;
 mod draft_restore;
+mod replanning;
 mod restore_faults;
 mod sidecar;
 
@@ -67,6 +68,15 @@ async fn day_recommendations(
         service.day_recommendations(&action, &input)
     })
     .await
+}
+
+#[tauri::command]
+async fn chain_preview(
+    app: tauri::AppHandle,
+    action: String,
+    input: Value,
+) -> Result<Value, String> {
+    with_sidecar(app, move |service| service.chain_preview(&action, &input)).await
 }
 
 #[tauri::command]
@@ -361,6 +371,7 @@ fn main() {
             save_demo_note,
             search_projects,
             day_recommendations,
+            chain_preview,
             schedule_workbench,
             day_editor,
             draft_transactions,

@@ -10,6 +10,7 @@ from .day_draft_api import day_draft_router
 from .day_editor_api import day_editor_router
 from .day_recommendation_api import day_recommendation_router
 from .impact_preview_api import impact_router
+from .replanning_api import replanning_router
 from .draft_apply_api import draft_apply_router
 from .draft_restore_api import draft_restore_router
 from .schedule_workbench import workbench_router
@@ -54,6 +55,7 @@ def create_app(
     app.include_router(assignment_router(database_path))
     app.include_router(day_recommendation_router(database_path))
     app.include_router(impact_router(database_path))
+    app.include_router(replanning_router(database_path))
     app.include_router(
         draft_apply_router(
             database_path, enable_test_writes=enable_draft_transaction_test_writes

@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
 import { Dialog } from "./dialog";
+import { ReplanningPreview } from "./replanning-preview";
 import { DraftConfirmation } from "./draft-confirmation";
 import {
   planInput,
@@ -77,6 +78,7 @@ export function DayRecommendationPreview({
   onSaved?: (r: DraftReceipt) => Promise<boolean>;
 }) {
   const [draftFlow, setDraftFlow] = useState<{ initial?: PrepareInput }>();
+  const [chainFlow, setChainFlow] = useState(false);
   const [today] = useState(() => {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -270,6 +272,15 @@ export function DayRecommendationPreview({
       .filter((c): c is Candidate => Boolean(c)) ?? [];
   const diagnostic =
     result?.data.candidates.filter((c) => c.status === "Needs Review") ?? [];
+  if (chainFlow)
+    return (
+      <ReplanningPreview
+        key={`${projectId}:${workItemId}`}
+        projectId={projectId}
+        workItemId={workItemId}
+        onClose={() => setChainFlow(false)}
+      />
+    );
   if (draftFlow)
     return (
       <DraftConfirmation
@@ -415,6 +426,20 @@ export function DayRecommendationPreview({
             </p>
           )}
           <div className="day-preview-toolbar">
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() => {
+                epoch.current.next();
+                freshEpoch.current.next();
+                setBusy(false);
+                setResult(undefined);
+                setFreshness("Not checked");
+                setChainFlow(true);
+              }}
+            >
+              Preview Downstream Impact
+            </button>
             <button
               id="day-preview-run"
               disabled={loading || catalogError || busy}

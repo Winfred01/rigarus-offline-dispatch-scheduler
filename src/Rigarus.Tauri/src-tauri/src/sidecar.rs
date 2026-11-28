@@ -186,6 +186,42 @@ impl Sidecar {
         )
     }
 
+    pub fn chain_preview(&self, action: &str, input: &Value) -> Result<Value, String> {
+        let path = crate::replanning::path(action, input)?;
+        let request = if action == "context" {
+            self.client.get(self.url(path))
+        } else {
+            self.client.post(self.url(path)).json(input)
+        };
+        let response = request
+            .timeout(Duration::from_secs(60))
+            .bearer_auth(&self.token)
+            .send()
+            .map_err(|_| "Chain source unavailable or timed out. No schedule changes saved.")?;
+        let status = response.status();
+        let mut bytes = Vec::new();
+        response
+            .take((crate::replanning::OUTPUT_LIMIT + 1) as u64)
+            .read_to_end(&mut bytes)
+            .map_err(|_| "Unable to read chain response. Recompute before trusting it.")?;
+        if bytes.len() > crate::replanning::OUTPUT_LIMIT {
+            return Err("Chain response exceeds budget. Narrow scope.".into());
+        }
+        let value: Value = serde_json::from_slice(&bytes)
+            .map_err(|_| "Invalid chain response. No Current certified.")?;
+        if !status.is_success() {
+            return Err(match status.as_u16() {
+                413 => "Chain input/response budget exceeded. Narrow scope.",
+                409 => "Source context changed or review busy. Reload/recompute.",
+                422 => "Check explicit review IDs, dates, dependencies and locks.",
+                _ => "Source Error. Current is not certified; retry reading.",
+            }
+            .into());
+        }
+        crate::replanning::response(action, input, &value)?;
+        Ok(value)
+    }
+
     pub fn schedule_workbench(&self, action: &str, input: &Value) -> Result<Value, String> {
         if input.to_string().len() > 512 {
             return Err("Weekly input is too large.".into());
