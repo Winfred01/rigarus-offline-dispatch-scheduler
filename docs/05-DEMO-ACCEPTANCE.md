@@ -1,5 +1,18 @@
 # M0 acceptance walkthrough
 
+## Current pre-export limited feature review (#143)
+
+The [November28 owner priority](10-CLIENT-DECISIONS.md#confirmed-pre-export-limited-customer-review-priority-november28-2026)
+allows preparation of a limited customer review before formal exports. Use the
+[current capability audit, release prerequisites and linear pilot checklist](acceptance/2026-11-28-issue-143-preview-audit.md),
+not historical M0 or feature-slice results as an assertion of current release
+readiness. The143 audit is engineering evidence only; customer review has not
+occurred. Tour142, chain desktop comparison, qualified Windows/offline checks
+and separately approved release remain outstanding. The pilot excludes formal
+PDF/Excel and does not replace final UAT or enable production dispatch/writers.
+Record each executed candidate-specific step and feedback; never tick an
+unexecuted case. Older walkthroughs below retain their own dated scope.
+
 ## Issue19 read-only chain source engineering checks
 
 Use [the isolated SQLite fixture and results](acceptance/2026-11-28-issue-19-source.md)

@@ -1,5 +1,40 @@
 # Decision register
 
+## Confirmed pre-export limited customer review priority November28 2026
+
+Source: the project owner's current explicit six-stage instruction and Issues
+143/142. This changes engineering priority and permits preparation for a limited
+customer feature review **before formal PDF/Excel exports**; it is not approval
+to distribute a build, use real customer data, open production writes or accept
+final UAT. Earlier export-before-review sequencing is superseded only for this
+limited pilot. Preserve the earlier decisions below as history.
+
+Order: audit and improve actual existing desktop functions → first-run offline
+linear tour142 → stability/native Windows/install/offline qualification → owner-
+approved first GitHub prerelease → limited customer review and feedback fixes →
+formal exports17/32/33/71. Keep final38 UAT and39/40 delivery/production gates.
+The current slice143 is documentation, source/limited read-only desktop audit,
+gaps and next-task definition; it adds no runtime features.
+
+Pilot scope excludes formal PDF/Excel. Accepted / Accepted with conditions /
+Rejected applies only to the explicitly tested pilot features and does not grant
+production approval. While daily/Apply/Restore writers remain closed, describe
+the candidate as synthetic-data demonstration, not real dispatch. Existing master
+data/legacy writers are not thereby made globally read-only: use an isolated
+synthetic profile, and separately approve any real-data workflow. No security,
+license, safety validator, unknown evidence or typed FullDay/legacy invariant is
+relaxed. Chain writing, lock override and completion remain separately gated.
+
+`v0.1.0-preview.1` is a suggestion, not an assigned version/tag/Release. Freeze and
+verify app/sidecar/installer/source/tag identities and hashes first, disclose all
+gaps and qualified Windows results, then request explicit owner approval for the
+named public GitHub tag/Release/assets. Public assets exclude customer files,
+databases, backups, original designs, secrets and raw diagnostics. No automatic
+merge, Release, client deployment or Issue closure. Preserve130's refused D10
+request/pending/receipt without retry or bypass.
+
+See [pilot audit plan](design/2026-11-28-issue-143-preview-audit.md).
+
 ## Issue19 read-only source continuation (November28,2026)
 
 After the owner human-merged140, the current instruction “继续推进issue19”
