@@ -1,5 +1,35 @@
 # Delivery playbook for repository use
 
+## Current limited pre-export pilot gate (#143, November28)
+
+Follow the [owner-approved priority](10-CLIENT-DECISIONS.md#confirmed-pre-export-limited-customer-review-priority-november28-2026)
+and [capability/gap and qualification checklist](acceptance/2026-11-28-issue-143-preview-audit.md).
+Existing-function audit/fixes and19 read-only desktop comparison precede142's
+offline first-run tour, Windows/stability qualification, explicit release approval,
+limited customer feedback and only then formal exports17/32/33/71. Exports are
+excluded from this pilot review; final Published-snapshot/export,38 UAT and39/40
+delivery/production gates are retained. Older dated descriptions are historical,
+not an instruction to reimplement merged functions or withhold this limited
+review until exports exist.
+
+Freeze exact source/app/sidecar/installer/version/tag identities and SHA256,
+produce bilingual guides, known limitations, release notes, reproduction/feedback
+steps and tested backup/recovery instructions. Actually verify first install,
+first start/tour, reopen/persistence, native recovery, disconnected operation,
+WebView2/sidecar, upgrade and OS restart on a qualified licensed Windows11 x64
+environment. An expired Evaluation VM remains BLOCKED; CI, a host reopen and an
+NSIS build cannot substitute. Unresolved P0/P1 or necessary blocked acceptance
+means **not Release Ready**. Submit the candidate report before requesting approval
+for the exact public GitHub tag/prerelease/assets; the suggested version is not
+assigned by this document. No Release or distribution is authorized here.
+
+Until separately approved safe real-data workflows exist, scope the pilot to an
+isolated synthetic profile. Default-closed daily/Apply/Restore/Publish gates do
+not disable ordinary master/legacy CRUD. Do not enable switches to make a customer
+walkthrough appear complete. Preserve130's refused D10 state without retry/bypass.
+Record engineering PASS/FAIL/BLOCKED/NOT RUN separately from scoped customer
+Accepted / Accepted with conditions / Rejected and from final UAT/production.
+
 For the #130 product candidate, follow the [synthetic desktop sequence](../samples/synthetic-only/desktop-draft-restore.md)
 and [new18-case results](acceptance/2026-11-27-issue-130-desktop-restore.md), not
 backend129's outcome. Native write/recovery actions blocked by action approval
@@ -143,7 +173,7 @@ Repository-safe summary of the delivery playbook. The complete planning copy rem
 
 ## For each Demo
 
-Choose one agreed Issue per PR and use synthetic data. Review the tests and screenshots and get human review before merging. Freeze the engineering version and record the commit, Windows package SHA-256, walkthrough, verification results, known limitations and sample output where applicable. With authorization, publish a private release and arrange customer review. Record feedback as Bug, Change Request, Question or Training. Document scope changes before scheduling them. Keep source-code ownership, maintenance terms and delivery rights in the commercial agreement.
+Choose one agreed Issue per PR and use synthetic data. Review the tests and screenshots and get human review before merging. Freeze the engineering version and record the commit, Windows package SHA-256, walkthrough, verification results, known limitations and sample output where applicable. The repository is public: arrange distribution/customer review only after explicit approval for the exact release and assets (or a separately approved private distribution channel); never describe a public prerelease as private. Record feedback as Bug, Change Request, Question or Training. Document scope changes before scheduling them. Keep source-code ownership, maintenance terms and delivery rights in the commercial agreement.
 
 M0 is technical preparation. Demo A starts with a separate project master-data slice after the M0 engineering gate and owner review. The Demo A acceptance draft is in [the walkthrough](05-DEMO-ACCEPTANCE.md).
 

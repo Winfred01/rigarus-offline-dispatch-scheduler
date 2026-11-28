@@ -1,5 +1,34 @@
 # Project plan for repository use
 
+## November28 owner priority: pre-export limited customer preview (#143)
+
+The owner's explicit new order supersedes older export-before-any-review
+sequencing **only for a limited feature pilot**, not final UAT or production:
+
+1. Audit actual desktop capabilities and fix demonstrated defects/gaps.
+2. Deliver the next independent #19 desktop multi-WorkItem Before/After preview,
+   preserving the already merged140/141 read-only kernel/source adapter.
+3. Unify supported interactions; implement #142 first-ready-start linear tour
+   with persistent dismissal and Help replay, without business-data writes.
+4. Qualify stability, native Windows, installation/offline/upgrade/restart,
+   backup/recovery and accessibility on a legally usable Windows11 x64 system.
+5. Freeze a candidate and request explicit owner approval for its named GitHub
+   prerelease/tag/assets; do not publish, merge or deploy automatically.
+6. Conduct limited customer feature review and resolve its feedback.
+7. Resume formal PDF/Excel #17/#32/#33/#71 in separate reviewed slices.
+
+See the [current capability/gap audit and pilot gates](acceptance/2026-11-28-issue-143-preview-audit.md),
+[pre-audit checklist](design/2026-11-28-issue-143-preview-audit.md) and
+[owner decision](10-CLIENT-DECISIONS.md#confirmed-pre-export-limited-customer-review-priority-november28-2026).
+This143 slice is documentation and bounded navigation-only evidence, not the
+chain UI, tour, a candidate release or customer acceptance. Existing daily/Apply/
+Restore/Publish production gates stay closed; other master/legacy writers are
+not globally read-only. Prepare an isolated synthetic demonstration workflow
+before any approved distribution. No production dependency/lock/zero-completion
+policy is inferred. Preserve130's blocked D10 original request/pending/receipt.
+The dated sections below retain their original engineering context; their next-
+task ordering and absent-feature statements are not the current capability list.
+
 ## November28 next Issue19 slice: coherent read-only chain sources
 
 Following human-merged140, add a query-only schema21 adapter feeding its pure

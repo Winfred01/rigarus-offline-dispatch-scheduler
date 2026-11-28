@@ -2,10 +2,15 @@
 
 [中文使用说明书](USER-GUIDE.zh-CN.md) · [Project README](../README.md)
 
-**Edition:** November26,2026 engineering preview. **Source baseline:** main
-`0f12822` (merged125) plus Issue126 desktop confirmation/recovery (awaiting review). The desktop
+**Edition:** November28,2026 capability audit. **Source baseline:** main
+`f66ad83` (merged140/141). This is not an assigned preview release. The desktop
 interface is English. Confirm the commit of your installed build.
 It is an operator reference, not customer acceptance or production authorization.
+
+The owner now prioritizes a limited feature review before formal exports. PDF/Excel
+is a **Future Update**, excluded from that review. The first-run guided tour and
+desktop multi-WorkItem chain comparison are not yet available. See the
+[current audit and remaining gates](acceptance/2026-11-28-issue-143-preview-audit.md).
 
 ## Review a plan and reconcile its Draft receipt
 
@@ -33,8 +38,16 @@ the verified receipt; closing before acknowledgement retains it across restart.
 Schedule's **Draft plan recovery / Versions** works without a new recommendation.
 Enter an exact version ID to inspect immutable saved changes and the read-only
 inverse. Current means touched records still match that version, not that Restore
-is safe. Stale requires reviewing later changes. **Restore is not implemented**.
-This is not Published History or a complete schedule-version browser.
+is safe. Stale requires reviewing later changes. The separate **Draft Restore /
+Recovery** panel now implements exact single-version restore review and durable
+original-request recovery. New Restore preparation/submission is enabled only in
+an explicitly isolated synthetic test profile; production Restore remains closed.
+Inspect every warning and exact range; Pending never means dispatch approval.
+Complete receipt verification and durable archive are required before retiring
+the matching request. Unknown/NotFound retains it; do not create a new key.
+Native normal-flow evidence exists, but fault/accessibility/offline qualification
+is incomplete. This is not Published History, whole-database backup/recovery or a
+complete schedule-version browser.
 
 ## Contents
 
@@ -77,8 +90,12 @@ or assume an AM/PM record proves a whole day.
 | Full-day WorkItem Auto-Recommend | Read-only date alternatives, explanations and Current/Stale checks |
 | Full-day weekly boards | Read-only daily/legacy workbench, typed Locate and saved resource checks |
 | Independent daily editing | Manual create/edit/cancel, explicit workers and request recovery in a synthetic test profile; production Save disabled |
-| Human Apply, locks, transaction revalidation, recoverable versions | Awaiting complete workflow |
-| Published schedules and company/Crew/employee PDF/Excel | Unavailable; export controls remain disabled |
+| Exact unconfirmed Draft recording, versions and single-version Restore | Implemented with synthetic-only write opt-in and original-request recovery; production writers closed; qualification incomplete |
+| Multi-WorkItem chain replanning | Read-only Python kernel and SQLite source adapter only; no desktop chain comparison or chain Apply |
+| Locks, overrides and formal dispatch Apply/Publish | Not available as a complete production workflow |
+| Employee Week / schedule search | Legacy AM/PM workflow; Full Day coverage is not implemented here |
+| First-run guided tour / Help replay | Planned in142; unavailable at this baseline |
+| Published schedules and company/Crew/employee PDF/Excel | Disabled / Future Update; excluded from the limited pre-export review |
 
 Every Draft/proposal remains **Validation Pending**. Do not distribute it as a
 confirmed employee schedule. A resource subcheck passing does not approve dispatch.

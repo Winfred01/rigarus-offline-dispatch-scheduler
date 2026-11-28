@@ -58,6 +58,13 @@ connected-host navigation, not fresh install, full functional regression, exact-
 head rebuild, accessibility/Narrator or qualified disconnected VM qualification.
 If unavailable or blocked, report that layer NOT RUN/BLOCKED and finish source audit.
 
+The navigation-only run completed without write flags: both mixed workbench
+views, legacy Employee Week, Projects, disabled Reports and contextual Help were
+actually observed, then normal exit. Coherent logical digest/identity/integrity/FK
+checks match baseline. See the [audit evidence and capability/gap matrix](../acceptance/2026-11-28-issue-143-preview-audit.md).
+Main CI46191684010 has since completed3/3 PASS; this does not change candidate
+or offline gates. No native Restore or D10 operation occurred.
+
 Run UTF8/fences/relative-link/whitespace/staged privacy checks and report new-head
 Windows CI. Product rebuild/full regression is not required to validate Markdown-
 only edits; do not rebrand old936 tests as newly executed feature acceptance.
