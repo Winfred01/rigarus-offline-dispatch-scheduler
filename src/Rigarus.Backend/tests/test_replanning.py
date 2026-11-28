@@ -79,6 +79,7 @@ def fixture(remaining=8, start=START, end=END, weekend=False):
             calendar("Project", i),
             (plan,),
             Locks(True, None, None, False),
+            previous_remaining=ConfirmedRemainingDays(5 if i == 1 else 2, True),
         )
         for i in (1, 2, 3)
     )
@@ -210,6 +211,22 @@ class ReplanningTests(unittest.TestCase):
             ],
         )
         self.assertTrue(all(a.visit.status == "Draft" for a in r.saved))
+
+    def test_before_remaining_requires_independent_confirmation_not_draft_count(self):
+        r = fixture()
+        plan = replan(r).options[0].plans[0]
+        self.assertEqual(plan.previous_confirmed_remaining_days, 5)
+        self.assertIn("CONFIRMED_REMAINING:5->8", plan.dependency_reasons)
+        unknown = replan(change_node(r, 1, previous_remaining=None)).options[0].plans[0]
+        self.assertEqual(len(unknown.before), 5)
+        self.assertIsNone(unknown.previous_confirmed_remaining_days)
+        self.assertIn("CONFIRMED_REMAINING:Not recorded->8", unknown.dependency_reasons)
+        explicit = replan(
+            change_node(r, 1, previous_remaining=ConfirmedRemainingDays(99, True))
+        )
+        self.assertEqual(
+            explicit.options[0].plans[0].previous_confirmed_remaining_days, 99
+        )
 
     def test_explicit_calendar_day_lag_then_successor_calendar(self):
         r = fixture(2)

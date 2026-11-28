@@ -184,6 +184,7 @@ class Node:
     crews: tuple[CrewPlan, ...]
     locks: Locks | None
     required_crew_count: int = 1
+    previous_remaining: ConfirmedRemainingDays | None = None
 
     def __post_init__(self):
         for v in (
@@ -194,9 +195,9 @@ class Node:
         ):
             positive_id(v)
         local_date(self.earliest_start_date)
-        if (
-            self.remaining is not None
-            and type(self.remaining) is not ConfirmedRemainingDays
+        if any(
+            value is not None and type(value) is not ConfirmedRemainingDays
+            for value in (self.remaining, self.previous_remaining)
         ):
             raise ValueError(
                 "Use the unchanged positive ConfirmedRemainingDays contract."
@@ -300,6 +301,7 @@ class NodePlan:
     dependency_reasons: tuple[str, ...]
     skipped_dates: tuple[SkippedDate, ...]
     checks: tuple[tuple[str, tuple[Check, ...]], ...]
+    previous_confirmed_remaining_days: int | None = None
 
 
 @dataclass(frozen=True)
@@ -782,6 +784,7 @@ def _node_options(r, node, floor, reasons, world, selected, budget):
             reasons,
             (),
             tuple(checks),
+            node.previous_remaining.days if node.previous_remaining else None,
         )
         return (plan,), ()
     if any(
@@ -970,6 +973,7 @@ def _node_options(r, node, floor, reasons, world, selected, budget):
                     for d in generated.skipped
                 ),
                 tuple((d, checked_by_day[d]) for d in allocated),
+                node.previous_remaining.days if node.previous_remaining else None,
             )
         )
     return tuple(plans), tuple(failed)
@@ -1108,6 +1112,11 @@ def replan(request: Request) -> Result:
                     reasons.append(
                         f"FS:{edge.predecessor}->{identity};finish={finish};calendar_lag={edge.lag};floor={bound};source={'Proposed' if upstream else 'Saved planned baseline'}"
                     )
+                prior = nodes[identity].previous_remaining
+                desired = nodes[identity].remaining
+                reasons.append(
+                    f"CONFIRMED_REMAINING:{prior.days if prior else 'Not recorded'}->{desired.days if desired else 'Not recorded'}"
+                )
                 plans, failures = _node_options(
                     request,
                     nodes[identity],
