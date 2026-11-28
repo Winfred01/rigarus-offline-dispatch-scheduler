@@ -1,5 +1,27 @@
 # Decision register
 
+## Issue19 pure synthetic replanning core authorized (November28,2026)
+
+The owner's current explicit implementation instruction authorizes actual pure
+Python code/tests for a first read-only A→B→C kernel. The instruction reports an
+adjacent “好的” response; this record relies on the detailed current instruction,
+not an independently verified quotation or expanded customer-policy approval.
+This narrowly supersedes the earlier prohibition on all19 code while preserving
+those dated Proposed/Awaiting entries as history.
+
+| Group | Authorized engineering contract | Still not authorized / not confirmed |
+| --- | --- | --- |
+| A | Explicit WorkItem nodes and FS edges across Crew/Project, explicit nonnegative calendar-day lag; successor floor=upstream last proposed work date+1+lag, then its own calendar. Use an explicitly named synthetic contract; no inferred edges. | Production default edge/lag policy, editing authority, graph persistence or Project-wide effort distribution |
+| B | Model independently supplied Start Date/Crew/full-assignment locks, combined restrictions, missing evidence Needs Review; no unlock/override. Protect supplied reviewed dates/Crew/staff/Rig/notes/status. | Production lock-management/override/audit workflow or authenticated approval authority |
+| C | Explicit positive remaining5→8/5→2 generates read-only downstream candidates; respect earliest floors/locks/resources, retain existing sorting and operator choice of none. | Actual completion, implicit progress deduction or any saved chain movement |
+| D | Preserve positive ConfirmedRemainingDays; exclude zero, completion and pause transitions in this slice. | Completion authority/date/evidence, future occupancy release or production workflow |
+
+All input evidence is explicit, synthetic and context/date-bound. Output stays
+Preview/Validation Pending/Apply=false/Publish=false, with customer policy marked
+Proposed/Needs Review and no live SQLite Current claim. No UI/API/migration,
+production switch, chain Apply, Publish or130 D10 operation. See the
+[pre-code checklist and implementation plan](design/2026-11-28-issue-19-core.md).
+
 ## Issue19 four-group rule confirmation gate (November28,2026)
 
 The current owner instruction explicitly says its dependency/lock/early-finish/

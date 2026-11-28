@@ -1,5 +1,20 @@
 # Project plan for repository use
 
+## November28 implementation update: Issue19 pure synthetic chain preview
+
+The current explicit owner instruction authorizes a bounded read-only Python
+kernel, superseding the earlier design-only gate **for this engineering slice**.
+See the [pre-code plan](design/2026-11-28-issue-19-core.md) and
+[actual computation/regression evidence](acceptance/2026-11-28-issue-19-core.md).
+Explicit FS/calendar-day edges, supplied independent locks and positive remaining
+effort can generate deterministic multi-WorkItem candidates. No dependency/lock
+storage, live-source freshness, desktop chain UI, chain transaction or production
+policy default is delivered. All proposals stay Pending/Apply=false/Publish=false.
+The entries below preserve earlier planning history. Next review a coherent
+query-only source contract and multi-item comparison separately; never loop
+single-item Apply to imitate atomic chain writing. Preserve130's refused D10
+state untouched. Offline VM, customer UAT and production remain separate gates.
+
 ## November28 priority: bounded Restore qualification and downstream planning
 
 Human-merged PR137/main739bfec records actual native5→8/5→2 Restore,

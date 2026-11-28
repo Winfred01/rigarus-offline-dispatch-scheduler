@@ -161,37 +161,44 @@ do not copy another operation's pending or change keys after uncertain writes.
 Committed plus failed display refresh retries reads only. Production writers and
 Publish remain closed pending a separate explicit authorization and qualification.
 
-## Proposed acceptance matrix — execution NOT RUN
+## Current pure-core acceptance matrix (November28)
 
-These are future19 cases, not borrowed130 Restore passes or a customer Demo.
+The owner's later explicit instruction authorizes only the named synthetic FS/
+calendar-day contract, independent supplied locks and positive remaining effort.
+See [decision provenance and pre-code plan](2026-11-28-issue-19-core.md) and
+[commands, examples and actual scope](../acceptance/2026-11-28-issue-19-core.md).
+This matrix retains the original broader cases: a partial computational subcase
+does not pass its unimplemented live-source, UI, persistence or customer gate.
+
+These are19 cases, not borrowed130 Restore passes or a customer Demo.
 
 | Case | Synthetic scenario / expected result | Actual |
 | --- | --- | --- |
-| C01 | Confirmed A5→8 plus explicit movable B→C; exact before/after/reasons, conserved work | BLOCKED: dependency/lock rules awaiting confirmation |
-| C02 | A5→2 offers earlier B/C; choose none leaves all saved dates unchanged | BLOCKED: earlier-candidate rules awaiting confirmation |
-| C03 | Fixed B or each independent lock honored; incompatible chain explains conflict | BLOCKED: lock semantics awaiting confirmation |
-| C04 | Same Crew/date order without an authoritative relation remains Unsupported | BLOCKED: new explicit-coverage contract awaiting confirmation |
-| C05 | Confirmed cross-Crew edge; cycle/missing edge/wrong parent and multi-Crew ambiguity fail closed | BLOCKED: edge/lag/scope rules awaiting confirmation |
-| C06 | Gaps/closures/unknown/weekend consent and leap/cross-year horizon; no invented finish | BLOCKED: chain edge/lag calculation unapproved |
-| C07 | Missing confirmed remaining/estimate/zero-completion distinction; preserve long remaining work | BLOCKED: completion exclusion awaiting confirmation; current positive contract unchanged |
-| C08 | Crew, employee, driver, qualification, Rig/maintenance and legacy-half conflicts; source+target rechecks | BLOCKED for new chain engine; existing resource rules unchanged |
-| C09 | Same integer FullDay/Legacy IDs, original notes/staff/Rig/history and unrelated projects preserved | BLOCKED for new chain engine; old compatibility passes not borrowed |
-| C10 | Repeated same inputs/sort deterministic; scope/order/graph/lock/resource edits make Stale | BLOCKED for new chain contract; existing dual sort unchanged |
+| C01 | Confirmed A5→8 plus explicit movable B→C; exact before/after/reasons, conserved work | PASS: synthetic pure calculation; no persistence or customer policy claim |
+| C02 | A5→2 offers earlier B/C; choose none leaves all saved dates unchanged | PASS: pure proposal/unchanged immutable inputs; no UI selection implemented |
+| C03 | Fixed B or each independent lock honored; incompatible chain explains conflict | PASS: all8 combinations, fixed B and contradictory Crew-lock baseline |
+| C04 | Same Crew/date order without an authoritative relation remains Unsupported | PASS: incomplete coverage rejects; explicit complete empty graph moves root only |
+| C05 | Confirmed cross-Crew edge; cycle/missing edge/wrong parent and multi-Crew ambiguity fail closed | PASS: explicit synthetic graph validation, cross-Crew/Project; no inferred relation |
+| C06 | Gaps/closures/unknown/weekend consent and leap/cross-year horizon; no invented finish | PASS: bounded synthetic date/consent cases |
+| C07 | Missing confirmed remaining/estimate/zero-completion distinction; preserve long remaining work | PASS: positive contract, independent Before confirmation, no saved-row progress inference |
+| C08 | Crew, employee, driver, qualification, Rig/maintenance and legacy-half conflicts; source+target rechecks | PASS: raw synthetic validators and final whole-branch checks; missing proof stays Pending; no qualification-policy certification |
+| C09 | Same integer FullDay/Legacy IDs, original notes/staff/Rig/history and unrelated projects preserved | PASS: immutable typed input/output compatibility and no I/O; not a SQLite migration or GUI-history test |
+| C10 | Repeated same inputs/sort deterministic; scope/order/graph/lock/resource edits make Stale | NOT RUN compound: deterministic/hash/revision checks PASS; live SQLite Current/Stale adapter absent |
 | C11 | Cancel/X/Escape/late response and comparison selection: coherent all-table no-write equality | NOT RUN |
-| C12 | Missing/malformed/timeout/oversized sources; no partial safe/Current result or unbounded work | NOT RUN |
+| C12 | Missing/malformed/timeout/oversized sources; no partial safe/Current result or unbounded work | NOT RUN compound: pure input/work/byte/graph bounds PASS; source-read/HTTP timeout path absent |
 | C13 | Future exact human batch confirm, Pending acknowledgements, blocker/stale refusal | NOT RUN |
 | C14 | Future mid-batch SQL/audit failure rolls everything back; one original key/receipt across reopen | NOT RUN |
 | C15 | Future same-key changed payload refusal, concurrent writer and commit/refresh read-only retry | NOT RUN |
 | C16 | Narrow window/full keyboard/Narrator, mixed boards/Locate; no unseen confirmation | NOT RUN |
-| C17 | Applicable locked full regression, Windows build/CI, migration compatibility/privacy | NOT RUN for product |
+| C17 | Applicable locked full regression, Windows build/CI, migration compatibility/privacy | NOT RUN at record commit: local results in linked evidence; current PR Windows CI must independently complete; no migration introduced |
 | C18 | Qualified licensed disconnected install/upgrade/WebView2/OS restart, customer sign-off separately | BLOCKED: VM absent; no customer/production approval |
 
-This delivery changes only planning Markdown, no API/schema/UI/runtime/test code
-or database. Product builds/native cases are not applicable to validating these
-text edits, and no historical858 tests are presented as19 implementation evidence.
-Run strict UTF8/fences/relative links, diff whitespace and staged privacy locally;
-report documentation-head CI truthfully in its Draft PR. No merge/Issue closure/
-Release, customer file upload or production access.
+The earlier PR138 delivery was planning-only. The current slice adds a pure
+Python module and synthetic tests; no API/schema/UI or database changes. Local
+regression, Windows build/NSIS and new-head CI are separate evidence layers.
+Native chain interactions, chain writing and offline acceptance remain unexecuted.
+The Draft PR reports its exact current-head CI separately to avoid claiming a
+running or older run as PASS. No merge/Issue closure/Release or production access.
 
 ## Independent130 qualification backlog
 
