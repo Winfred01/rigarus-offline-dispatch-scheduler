@@ -319,6 +319,9 @@ class Diagnostic:
     work_item_id: int | None
     state: str
     reason: str
+    local_date: str | None = None
+    crew_id: int | None = None
+    details: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -893,6 +896,29 @@ def _node_options(r, node, floor, reasons, world, selected, budget):
         if generated.option is None or (
             lock.start_date and generated.proposed_start_date != lock.start_date
         ):
+            for skipped in generated.skipped:
+                detail = skipped.reasons + tuple(
+                    f"{c.check}:{reason}"
+                    for c in checked_by_day.get(skipped.local_date, ())
+                    if c.state == "Blocked"
+                    for reason in c.reasons
+                )
+                failed.append(
+                    Diagnostic(
+                        node.work_item_id,
+                        "Blocked"
+                        if skipped.calendar_status == "Blocked"
+                        or any(
+                            c.state == "Blocked"
+                            for c in checked_by_day.get(skipped.local_date, ())
+                        )
+                        else "Needs Review",
+                        "DATE_NOT_ALLOCATED",
+                        skipped.local_date,
+                        crew.crew_id,
+                        detail,
+                    )
+                )
             blocked = any(
                 c.state == "Blocked" for cs in checked_by_day.values() for c in cs
             )
@@ -983,7 +1009,14 @@ def replan(request: Request) -> Result:
             tuple(
                 sorted(
                     set(diagnostics),
-                    key=lambda d: (d.work_item_id or 0, d.state, d.reason),
+                    key=lambda d: (
+                        d.work_item_id or 0,
+                        d.state,
+                        d.reason,
+                        d.local_date or "",
+                        d.crew_id or 0,
+                        d.details,
+                    ),
                 )
             ),
             coverage,
@@ -1085,6 +1118,9 @@ def replan(request: Request) -> Result:
                     budget,
                 )
                 diagnostics.extend(failures)
+                if len(diagnostics) > MAX_EVIDENCE:
+                    diagnostics.clear()
+                    raise _Bound("DIAGNOSTICS_LIMIT")
                 for plan in plans:
                     # Fixed records already belong to the protected world.
                     additions = tuple(

@@ -629,6 +629,25 @@ class ReplanningTests(unittest.TestCase):
         self.assert_complete(result)
         self.assertEqual(result.options[0].plans[0].start_date, "2026-11-25")
 
+    def test_no_option_retains_dated_calendar_failure_explanations(self):
+        r = fixture(2)
+        crew = r.nodes[0].crews[0]
+        closed = replace(
+            crew,
+            calendar=replace(
+                crew.calendar,
+                cells=tuple(
+                    replace(d, state="NotWorking") for d in crew.calendar.cells
+                ),
+            ),
+        )
+        result = replan(change_node(r, 1, crews=(closed,)))
+        self.assertFalse(result.options or result.calculation_complete)
+        dated = [d for d in result.diagnostics if d.reason == "DATE_NOT_ALLOCATED"]
+        self.assertEqual({d.local_date for d in dated}, set(range_dates(START, END)))
+        self.assertTrue(all("CREW_CALENDAR_NOTWORKING" in d.details for d in dated))
+        self.assertTrue(all(d.crew_id == 1 for d in dated))
+
     def test_revision_changes_and_fingerprints(self):
         r = fixture(2)
         first = replan(r)
