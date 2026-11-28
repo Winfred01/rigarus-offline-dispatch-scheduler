@@ -2,13 +2,14 @@
 
 [English user guide](USER-GUIDE.en.md) · [中文项目概览](README.zh-CN.md)
 
-**文档版本：**2026-11-28 功能审计。**源码基线：**main `f66ad83`（已合并140/141），并非已命名的预发行版。
+**文档版本：**2026-11-28 连锁工程预览。**源码基线：**main `8bfdfc8` 加产品提交 `7c876f5`（等待人工审核），并非已命名的预发行版。
 软件界面为英文，本文保留实际英文按钮名称，方便对照。使用前核对所安装构建的提交；
 本说明书不是客户验收签收或生产派工许可。
 
 所有者已将限定范围功能评审安排在正式导出之前。PDF/Excel 标注为 **Future Update**，
-不属于本次评审范围。首次启动引导、多 WorkItem 连锁桌面对比尚未提供；参见
-[当前能力审计及剩余门槛](acceptance/2026-11-28-issue-143-preview-audit.md)。
+不属于本次评审范围。首次启动引导尚未提供；多 WorkItem 连锁只读桌面对比现可使用
+显式合成审核输入，不是已保存的依赖管理器或链级写入；参见
+[本轮实际结果及剩余门槛](acceptance/2026-11-28-issue-19-desktop.md)。
 
 ## 复核方案与恢复 Draft 回执
 
@@ -74,7 +75,7 @@ Rigarus 面向一名本地调度员，运行于 Windows，无需软件账号或�
 | 整天周排班板 | 只读新旧记录工作台、类型化 Locate 及已保存资源检查 |
 | 独立每日编辑 | 隔离合成测试配置内新增／编辑／取消、明确选人及请求恢复；生产 Save 仍禁用 |
 | 精确未确认 Draft 记录、版本及单版本 Restore | 已实现合成测试写入与原请求恢复；生产写入关闭，验收未齐 |
-| 多 WorkItem 连锁重排 | 只有只读 Python 内核及 SQLite 来源读取；尚无桌面连锁对比／链级 Apply |
+| 多 WorkItem 连锁重排 | Auto-Recommend → Preview Downstream Impact：临时合成审核范围、Before/After、锁／原因、双排序及来源复核；无链级 Apply |
 | 锁定、覆盖及正式派工 Apply/Publish | 尚无完整生产操作流程 |
 | Employee Week／排班全局搜索 | 旧 AM/PM 流程；此处尚未覆盖 Full Day |
 | 首次启动引导／Help 重新引导 |142 计划中，本基线尚不可用 |
@@ -82,6 +83,16 @@ Rigarus 面向一名本地调度员，运行于 Windows，无需软件账号或�
 
 所有 Draft 和候选保持 **Validation Pending（待验证）**，不能当作已确认员工日程
 对外分发。某一项资源检查通过，不等于整项派工已批准。
+
+### 只读后续影响比较
+
+从 WorkItem 的 Auto-Recommend 打开 **Preview Downstream Impact**，明确确认源工作项
+的正整数 Remaining Days，并提供匹配的合成审核范围。依赖、锁、拟议人员／Rig 是本次
+审核声明，不是已保存的公司政策；缺少依赖必须待复核，不能推断后继。使用 Preview、
+Earliest Finish/Start、Compare 及逐项原因。Current 需要 Refresh 对照原审核和当前 SQLite，
+不是资源预留。输入或来源改变后 Stale，须明确复核修订再计算；Cancel/Escape 不保存。
+[维护人员合成操作步骤](../samples/synthetic-only/downstream-preview.md)及
+[剩余验收限制](acceptance/2026-11-28-issue-19-desktop.md)不等于免开发工具的客户练习资料包或投产许可。
 
 ### 独立整天编辑器（工程预览）
 

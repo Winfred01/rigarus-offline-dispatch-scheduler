@@ -2,15 +2,17 @@
 
 [中文使用说明书](USER-GUIDE.zh-CN.md) · [Project README](../README.md)
 
-**Edition:** November28,2026 capability audit. **Source baseline:** main
-`f66ad83` (merged140/141). This is not an assigned preview release. The desktop
+**Edition:** November28,2026 downstream engineering preview. **Source baseline:** main
+`8bfdfc8` plus product `7c876f5` (human review pending). This is not an assigned preview release. The desktop
 interface is English. Confirm the commit of your installed build.
 It is an operator reference, not customer acceptance or production authorization.
 
 The owner now prioritizes a limited feature review before formal exports. PDF/Excel
 is a **Future Update**, excluded from that review. The first-run guided tour and
-desktop multi-WorkItem chain comparison are not yet available. See the
-[current audit and remaining gates](acceptance/2026-11-28-issue-143-preview-audit.md).
+Help replay are not yet available. Read-only downstream comparison now
+accepts explicitly supplied synthetic review inputs; it is not a saved dependency
+manager or operational chain writer. See the
+[current results and remaining gates](acceptance/2026-11-28-issue-19-desktop.md).
 
 ## Review a plan and reconcile its Draft receipt
 
@@ -91,7 +93,7 @@ or assume an AM/PM record proves a whole day.
 | Full-day weekly boards | Read-only daily/legacy workbench, typed Locate and saved resource checks |
 | Independent daily editing | Manual create/edit/cancel, explicit workers and request recovery in a synthetic test profile; production Save disabled |
 | Exact unconfirmed Draft recording, versions and single-version Restore | Implemented with synthetic-only write opt-in and original-request recovery; production writers closed; qualification incomplete |
-| Multi-WorkItem chain replanning | Read-only Python kernel and SQLite source adapter only; no desktop chain comparison or chain Apply |
+| Multi-WorkItem chain replanning | Auto-Recommend → Preview Downstream Impact: temporary synthetic review scope, Before/After, locks/reasons, dual sort and source Refresh; no chain Apply |
 | Locks, overrides and formal dispatch Apply/Publish | Not available as a complete production workflow |
 | Employee Week / schedule search | Legacy AM/PM workflow; Full Day coverage is not implemented here |
 | First-run guided tour / Help replay | Planned in142; unavailable at this baseline |
@@ -99,6 +101,20 @@ or assume an AM/PM record proves a whole day.
 
 Every Draft/proposal remains **Validation Pending**. Do not distribute it as a
 confirmed employee schedule. A resource subcheck passing does not approve dispatch.
+
+### Read-only downstream impact
+
+Select a WorkItem's Auto-Recommend → **Preview Downstream Impact**. Explicitly
+confirm positive source Remaining Days and supply the matching synthetic review
+scope; dependencies/locks/proposed people/Rig are review assertions, not saved
+company policy. Missing dependencies require review, not inferred successors.
+Use Preview, Earliest Finish/Start, Compare and expandable per-item reasons.
+Current requires Refresh against retained inputs/current SQLite; it is not a
+reservation. Input changes/changed source make Stale; explicitly review revisions
+before recomputing. Cancel/Escape saves nothing. The
+[maintainer synthetic walkthrough](../samples/synthetic-only/downstream-preview.md)
+and [qualification limits](acceptance/2026-11-28-issue-19-desktop.md) are engineering
+instructions, not a customer-ready practice-data installer or production approval.
 
 ### Independent Full Day editor (engineering preview)
 

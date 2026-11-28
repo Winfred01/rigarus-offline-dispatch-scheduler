@@ -1,5 +1,15 @@
 # M0 acceptance walkthrough
 
+## Issue19 desktop downstream comparison
+
+Follow [synthetic preparation and native walkthrough](../samples/synthetic-only/downstream-preview.md)
+and [actual results/C01–C18](acceptance/2026-11-28-issue-19-desktop.md). Use real
+native Preview/dual sort/Before-After/locks/Refresh and Cancel; distinguish the
+official synthetic source edits from preview writes. Original notes, typed IDs,
+staff, Rig, history and coherent logical digest must be protected. No Apply or
+Publish controls or graph-policy inference. Internal tests are not native
+timeout/Narrator/qualified disconnected acceptance; record their remaining gaps.
+
 ## Current pre-export limited feature review (#143)
 
 The [November28 owner priority](10-CLIENT-DECISIONS.md#confirmed-pre-export-limited-customer-review-priority-november28-2026)

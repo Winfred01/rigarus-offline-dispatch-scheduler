@@ -1,5 +1,17 @@
 # Project plan for repository use
 
+## November28 Issue19 desktop chain comparison slice
+
+The current owner request advances merged140/141 to an actual read-only Tauri
+multi-WorkItem Before/After flow beside Auto-Recommend. Explicit synthetic review
+inputs do not establish persisted graph/lock policy; no chain writer, completion,
+production gate, export or tour is added. See [pre-code checklist](design/2026-11-28-issue-19-desktop.md),
+[native/regression evidence and remaining C01–C18 gates](acceptance/2026-11-28-issue-19-desktop.md).
+Partial native accessibility/fault evidence and qualified offline VM gaps remain
+explicit. Complete bounded interaction qualification/review-input guidance before
+142's separate tour;143 limited-preview and release gates remain in force. Older
+dated no-chain-UI statements below describe their historical source slices.
+
 ## November28 owner priority: pre-export limited customer preview (#143)
 
 The owner's explicit new order supersedes older export-before-any-review

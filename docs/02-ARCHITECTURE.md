@@ -1,5 +1,23 @@
 # Architecture
 
+## Read-only downstream desktop comparison (#19)
+
+`replanning_api.py` projects the existing coherent snapshot/kernel through fixed
+GET `/chain-preview/context`, POST `/preview` and `/freshness` under that prefix.
+Existing authenticated loopback/Host and Rust-owned profile remain authoritative;
+React cannot select a database path/SQL. Versioned strict synthetic review input
+is not saved graph/lock policy. Two immutable snapshots/300s cache permit exact
+same-review freshness; expiry/eviction/restart is Stale, read errors never Current.
+Input2MB/output4MB plus existing graph/source/work bounds fail closed, not truncate.
+
+Rust `chain_preview` checks bounded streamed typed projections, identity, flags
+and nested plan/record/check shape. React `replanning-preview.tsx` uses existing
+Dialog/tables beside Auto-Recommend's single impact, with epochs/deadline, dual
+sort, full per-item comparisons/reasons and safe cancellation. No raw snapshot,
+source-path export, journals, business writes or production-gate change. FullDay
+and legacy identities remain distinct. See [design](design/2026-11-28-issue-19-desktop.md)
+and [actual native/regression evidence](acceptance/2026-11-28-issue-19-desktop.md).
+
 ## Read-only chain sources (#19, no UI/API or migration)
 
 `replanning_snapshot.py` feeds merged140's pure kernel through a separate frozen
