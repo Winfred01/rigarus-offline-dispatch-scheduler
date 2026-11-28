@@ -1,5 +1,19 @@
 # Decision register
 
+## Issue19 read-only desktop continuation (November28,2026)
+
+The owner's explicit current implementation request authorizes a real desktop
+multi-WorkItem comparison over merged140/141, following144's audit priority.
+Temporary explicit FS/calendar-day graph, positive remaining confirmations,
+independent locks and per-date proposed resources remain **synthetic review
+inputs, not saved dependency/lock policy**. No inference from date/Crew/Project,
+no production defaults or completion/zero authority. Preserve earlier Proposed
+records. This slice adds only authenticated read-only compute/freshness and UI,
+not schema, dependency/lock editors, chain Apply, production gates or Publish.
+Current means retained supplied review equals freshly read scoped SQLite at that
+read, not approval/reservation. See [pre-code checklist and plan](design/2026-11-28-issue-19-desktop.md).
+No130 D10 action, customer data, distribution, UAT or production approval follows.
+
 ## Confirmed pre-export limited customer review priority November28 2026
 
 Source: the project owner's current explicit six-stage instruction and Issues
