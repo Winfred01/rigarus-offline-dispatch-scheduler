@@ -1,5 +1,13 @@
 # Issue19 — downstream replanning Design Compliance Checklist and Implementation Plan
 
+**Current desktop slice:** after human-merged144/main8bfdfc8, the owner's explicit
+request authorizes the bounded synthetic read-only desktop flow. See
+[its pre-code checklist](2026-11-28-issue-19-desktop.md) and the
+[updated C01–C18 matrix with actual native results](../acceptance/2026-11-28-issue-19-desktop.md).
+The earlier matrices and planning-only statements below retain their dated scope,
+not the current missing-feature status. Production graph/lock policies and all
+chain writes remain separately unapproved; no130 D10 operation is authorized.
+
 **Later implementation status:**140 has been human-merged. The next independent
 [source/freshness slice](2026-11-28-issue-19-source.md) adds coherent query-only
 SQLite observations under the same explicit synthetic contract. The original

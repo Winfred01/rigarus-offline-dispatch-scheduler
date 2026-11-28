@@ -1,5 +1,14 @@
 # SQLite data model
 
+## Issue19 desktop projection: no schema change
+
+Read-only context/preview/freshness adds no tables, migration, edge/lock policy,
+versions, receipts, pending files or SQL writes. Temporary review inputs and at
+most two short-lived source snapshots are in process memory only. Current means
+scoped retained-review/SQLite equality, never dispatch approval or a chain
+transaction. Exact FullDay replacement revisions are supplied; old AM/PM and
+unrelated saved data remain protected. See [native invariance proof](acceptance/2026-11-28-issue-19-desktop.md).
+
 ## Issue19 chain input observation (schema21 unchanged)
 
 The new read-only adapter does not persist dependencies, locks, confirmed days,

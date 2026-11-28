@@ -1198,3 +1198,52 @@ kbd {
     grid-template-columns: 1fr;
   }
 }
+.desktop-dialog.chain-dialog {
+  width: min(1080px, calc(100vw - 32px));
+}
+.chain-preview {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.chain-preview details {
+  margin: 16px 0;
+}
+.chain-preview summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.chain-table-scroll {
+  overflow: auto;
+  max-width: 100%;
+  margin: 16px 0;
+}
+.chain-table-scroll table {
+  width: 100%;
+  min-width: 760px;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.chain-table-scroll :is(th, td) {
+  padding: 9px;
+  border-bottom: 1px solid #d7e1ef;
+  vertical-align: top;
+  text-align: left;
+}
+.chain-records {
+  padding-left: 22px;
+}
+.chain-records li {
+  margin-bottom: 12px;
+  white-space: pre-wrap;
+}
+.chain-dialog .dialog-heading {
+  position: sticky;
+  top: -24px;
+  background: #fff;
+  z-index: 2;
+}
+@media (max-width: 700px) {
+  .chain-preview .day-preview-fields {
+    grid-template-columns: 1fr;
+  }
+}
