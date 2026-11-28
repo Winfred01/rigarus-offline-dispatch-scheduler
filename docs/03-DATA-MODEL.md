@@ -1,5 +1,18 @@
 # SQLite data model
 
+## Issue19 chain input observation (schema21 unchanged)
+
+The new read-only adapter does not persist dependencies, locks, confirmed days,
+proposals, global revision counters, versions or receipts. Explicit synthetic
+review inputs are bound to one coherent current schema21 observation and canonical
+profile UUID. Selected Project labels, target records/revisions/notes (including
+legacy notes), existing raw resource revisions/receipts and all horizon visits
+share the pinned view. Typed FullDayDraft/LegacyHalfDay identities and history
+remain unchanged. No migration, backup rewrite, schema downgrade or writer gate
+is introduced. Source-fingerprint freshness is scoped equality at read time, not
+production policy or a chain transaction. See
+[evidence](acceptance/2026-11-28-issue-19-source.md).
+
 ## Desktop Restore integration (#130): schema21 unchanged
 
 Reuse the existing immutable original DraftVersions, source-linked

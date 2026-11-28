@@ -1,5 +1,19 @@
 # Decision register
 
+## Issue19 read-only source continuation (November28,2026)
+
+After the owner human-merged140, the current instruction “继续推进issue19”
+continues the previously identified coherent read-only source/freshness step.
+Implement an internal Python adapter and synthetic tests over current schema21;
+no new business policy, dependency/lock storage, UI, route, migration or writer.
+Explicit edges, locks and independent remaining confirmations retain the named
+synthetic contract. Database observations never turn those supplied assertions
+into authoritative stored dependencies or production defaults. A freshness
+re-read compares the same supplied query and database scope only; it is no lock,
+reservation, resource approval or Apply/Publish permission. Preserve the earlier
+Proposed policy entries and130's refused D10 state. See the
+[source checklist and implementation plan](design/2026-11-28-issue-19-source.md).
+
 ## Issue19 pure synthetic replanning core authorized (November28,2026)
 
 The owner's current explicit implementation instruction authorizes actual pure

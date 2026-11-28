@@ -1,5 +1,18 @@
 # M0 acceptance walkthrough
 
+## Issue19 read-only chain source engineering checks
+
+Use [the isolated SQLite fixture and results](acceptance/2026-11-28-issue-19-source.md)
+to verify A5→8/A5→2 from actual stored daily calendars/resource evidence, not a
+mock Satisfied result. Compare consistent logical tables before/after; preserve
+same integer FullDay/Legacy IDs, raw notes, staff, Rig, cancelled and unrelated
+history. Re-read exact review/source equality, then change each relevant source
+or current-review field and verify Stale. Unknown schema/read/busy/deadline/limit
+errors must not return Current or a partial accepted snapshot. Exercise concurrent
+WAL writing between node reads, no inherited staffing/approval and unsupported
+out-of-horizon scope refusal. This is internal backend engineering, not a desktop
+chain comparison, chain Apply, native GUI, disconnected install or customer Demo C.
+
 ## Isolated synthetic desktop Restore (#130)
 
 Use the [desktop procedure](../samples/synthetic-only/desktop-draft-restore.md)

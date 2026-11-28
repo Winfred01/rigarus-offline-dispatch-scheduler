@@ -1,5 +1,11 @@
 # Issue19 — downstream replanning Design Compliance Checklist and Implementation Plan
 
+**Later implementation status:**140 has been human-merged. The next independent
+[source/freshness slice](2026-11-28-issue-19-source.md) adds coherent query-only
+SQLite observations under the same explicit synthetic contract. The original
+planning-only and decision-gate paragraphs below remain dated history, not a new
+claim that the merged kernel is absent or that production policies are settled.
+
 **Design only. No product implementation or new business-rule approval.**
 Owner's November28 continuation starts planning while bounded130 qualification
 continues. Do not repeat normal Restore or treat all native fault checks as passed.
@@ -183,9 +189,9 @@ These are19 cases, not borrowed130 Restore passes or a customer Demo.
 | C07 | Missing confirmed remaining/estimate/zero-completion distinction; preserve long remaining work | PASS: positive contract, independent Before confirmation, no saved-row progress inference |
 | C08 | Crew, employee, driver, qualification, Rig/maintenance and legacy-half conflicts; source+target rechecks | PASS: raw synthetic validators and final whole-branch checks; missing proof stays Pending; no qualification-policy certification |
 | C09 | Same integer FullDay/Legacy IDs, original notes/staff/Rig/history and unrelated projects preserved | PASS: immutable typed input/output compatibility and no I/O; not a SQLite migration or GUI-history test |
-| C10 | Repeated same inputs/sort deterministic; scope/order/graph/lock/resource edits make Stale | NOT RUN compound: deterministic/hash/revision checks PASS; live SQLite Current/Stale adapter absent |
+| C10 | Repeated same inputs/sort deterministic; scope/order/graph/lock/resource edits make Stale | PASS for internal synthetic source scope: retained/current query binding and real SQLite re-read; no authoritative persisted graph or UI freshness claimed |
 | C11 | Cancel/X/Escape/late response and comparison selection: coherent all-table no-write equality | NOT RUN |
-| C12 | Missing/malformed/timeout/oversized sources; no partial safe/Current result or unbounded work | NOT RUN compound: pure input/work/byte/graph bounds PASS; source-read/HTTP timeout path absent |
+| C12 | Missing/malformed/timeout/oversized sources; no partial safe/Current result or unbounded work | PASS for internal SQLite adapter: schema/corrupt/missing/SQL busy/unknown/deadline/shared-row/byte and pre-read nested-review limits; no HTTP/native transport implemented |
 | C13 | Future exact human batch confirm, Pending acknowledgements, blocker/stale refusal | NOT RUN |
 | C14 | Future mid-batch SQL/audit failure rolls everything back; one original key/receipt across reopen | NOT RUN |
 | C15 | Future same-key changed payload refusal, concurrent writer and commit/refresh read-only retry | NOT RUN |

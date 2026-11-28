@@ -1,5 +1,32 @@
 # Architecture
 
+## Read-only chain sources (#19, no UI/API or migration)
+
+`replanning_snapshot.py` feeds merged140's pure kernel through a separate frozen
+ReplanningQuery/NodeInput/CrewChoice contract. One mode=ro/query_only BEGIN pins
+current schema21, canonical expected profile UUID, selected metadata/target index,
+all horizon day/legacy records/current staff and the existing daily calendar/
+driver/capability/Rig/consent sources. Every node reuses the connection-level
+day reader with the same100k-unit/8MB/30s budget; no public Store reads are composed.
+Related nominated staff/Rigs are observations, never attendance or approval.
+
+Persisted calendars and raw evidence become the unchanged kernel's typed request.
+Raw legacy notes, equal integer typed IDs, actual Rig and cancelled/unrelated
+records are preserved. Unrepresentable outside-horizon stale Rig claims and active
+target FullDay records outside the horizon fail closed. The adapter never drops
+these claims, migrates SQLite or uses DB/WAL byte hashes as source equality.
+
+Logical SHA binds the supplied explicit review, opaque source path, schema/UUID,
+node observations/metadata/notes/index and detached request. Current-query edits
+are Stale before I/O; otherwise reread the exact original query in another pinned
+view. Equal observations mean Current **at that read**, not a reservation, stored
+graph truth, legal resource approval or Apply authority. Missing/context changes
+are Stale; SQL/schema/busy/deadline/limit/unknown read failures never Current.
+The pure result remains Not checked/Pending/false flags; freshness is a separate
+observation. No HTTP/raw snapshot exposure or desktop action is introduced.
+See [design](design/2026-11-28-issue-19-source.md) and
+[actual evidence](acceptance/2026-11-28-issue-19-source.md).
+
 ## Synthetic desktop Restore confirmation and reconciliation (#130)
 
 The separate Schedule Restore dialog now bridges the schema21 backend through
