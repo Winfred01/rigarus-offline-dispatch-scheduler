@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
+from starlette.responses import JSONResponse
 from pydantic import BaseModel
 
 from .domain import DemoProject
@@ -26,6 +27,8 @@ from .project_api import project_router
 from .rig_api import rig_router
 from .roster_api import crew_router, employee_router
 from .storage import DemoStore, UnsupportedDatabaseError, initialize_database
+from .safe_backup import BackupManager
+from .safe_backup_api import backup_router
 
 
 class DemoNote(BaseModel):
@@ -42,16 +45,53 @@ def create_app(
     enable_draft_transaction_test_writes: bool = False,
     enable_draft_restore_test_writes: bool = False,
     draft_restore_test_root: Path | None = None,
+    enable_safe_backup_test: bool = False,
+    safe_backup_test_root: Path | None = None,
 ) -> FastAPI:
     store = DemoStore(database_path)
+    backups = BackupManager(
+        database_path,
+        enable_test=enable_safe_backup_test,
+        test_root=safe_backup_test_root,
+    )
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
         if not database_initialized:
             initialize_database(database_path)
-        yield
+        try:
+            yield
+        finally:
+            backups.close()
 
     app = FastAPI(lifespan=lifespan, openapi_url=None)
+    app.state.backups = backups
+
+    @app.middleware("http")
+    async def backup_boundary(request, call_next):
+        is_backup = request.url.path == "/backups" or request.url.path.startswith(
+            "/backups/"
+        )
+        if is_backup and request.method == "POST":
+            length = request.headers.get("content-length", "")
+            if (
+                not length.isascii()
+                or not length.isdigit()
+                or int(length) > 2048
+                or "transfer-encoding" in request.headers
+            ):
+                return JSONResponse({"detail": "BACKUP_REQUEST_LIMIT"}, status_code=413)
+        if (
+            not is_backup
+            and request.method not in ("GET", "HEAD", "OPTIONS")
+            and backups.capturing
+        ):
+            return JSONResponse(
+                {"detail": "BACKUP_MAINTENANCE_ACTIVE"}, status_code=423
+            )
+        return await call_next(request)
+
+    app.include_router(backup_router(backups))
     app.include_router(project_router(database_path))
     app.include_router(assignment_router(database_path))
     app.include_router(day_recommendation_router(database_path))

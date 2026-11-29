@@ -107,6 +107,15 @@ impl Sidecar {
 
         let mut command = Command::new(executable);
         command.arg("--database").arg(&database);
+        if std::env::var("RIGARUS_SAFE_BACKUP_TEST").as_deref() == Ok("1") {
+            let root = std::env::var_os("RIGARUS_SMOKE_DATA_ROOT")
+                .filter(|r| !r.is_empty())
+                .ok_or("Synthetic backup requires its own smoke root.")?;
+            if database != PathBuf::from(root).join("data/rigarus.db") {
+                return Err("Synthetic backup database does not match root.".into());
+            }
+            command.arg("--synthetic-safe-backup");
+        }
         if std::env::var("RIGARUS_CHAIN_PREVIEW_FAULT_TEST").as_deref() == Ok("1") {
             let root = std::env::var_os("RIGARUS_SMOKE_DATA_ROOT")
                 .filter(|r| !r.is_empty())
@@ -395,6 +404,41 @@ impl Sidecar {
             .into());
         }
         crate::replanning::response(action, input, &value)?;
+        Ok(value)
+    }
+
+    pub fn safe_backups(&self, action: &str, input: &Value) -> Result<Value, String> {
+        let path = crate::safe_backup::path(action, input)?;
+        let request = match action {
+            "start" => self.client.post(self.url(&path)).json(input),
+            "cancel" => self
+                .client
+                .post(self.url(&path))
+                .json(&serde_json::json!({"profile_id":input["profile_id"]})),
+            _ => self.client.get(self.url(&path)),
+        };
+        let response = request.timeout(Duration::from_secs(15)).bearer_auth(&self.token).send()
+            .map_err(|e| if e.is_timeout() { "Backup request timed out. Check the original operation ID; do not create a replacement request." } else { "Backup service unavailable. Keep the original operation ID and reload status." })?;
+        let status = response.status();
+        let mut bytes = Vec::new();
+        response
+            .take((crate::safe_backup::LIMIT + 1) as u64)
+            .read_to_end(&mut bytes)
+            .map_err(|_| "Backup response unreadable. Check original operation status.")?;
+        if bytes.len() > crate::safe_backup::LIMIT {
+            return Err("Backup response exceeds budget; no success certified.".into());
+        }
+        let value = crate::safe_backup::decode(&bytes)?;
+        if !status.is_success() {
+            let code = value["detail"]
+                .as_str()
+                .filter(|s| s.len() <= 80 && s.bytes().all(|c| c.is_ascii_uppercase() || c == b'_'))
+                .unwrap_or("BACKUP_REQUEST_REJECTED");
+            return Err(format!(
+                "{code}. No backup success certified; check original operation status."
+            ));
+        }
+        crate::safe_backup::response(action, input, &value, env!("RIGARUS_BUILD_COMMIT"))?;
         Ok(value)
     }
 

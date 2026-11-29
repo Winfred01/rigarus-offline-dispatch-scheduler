@@ -1367,3 +1367,46 @@ kbd {
     transition: none;
   }
 }
+.backup-panel {
+  padding: var(--space-4, 16px);
+  min-width: 0;
+}
+.backup-panel code,
+.backup-dialog code,
+.backup-dialog dd {
+  overflow-wrap: anywhere;
+}
+.backup-scroll {
+  overflow: auto;
+  max-height: 55vh;
+}
+.backup-scroll table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 660px;
+}
+.backup-scroll th,
+.backup-scroll td {
+  padding: 8px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--border, #ccd4df);
+}
+.backup-panel .button-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.backup-dialog {
+  max-width: min(680px, calc(100vw - 24px));
+  max-height: 90vh;
+  overflow: auto;
+}
+.backup-dialog pre {
+  max-height: 36vh;
+  overflow: auto;
+  white-space: pre;
+}
+.backup-dialog dd {
+  margin: 0 0 8px;
+}

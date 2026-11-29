@@ -394,7 +394,15 @@ Apply、Publish 和生产每日写入继续关闭；此功能不能用于正式�
 默认数据库：`%LOCALAPPDATA%\RigarusDispatch\data\rigarus.db`。
 使用同一个 Windows 账号/资料。客户信息、附件、WAL、备份和诊断资料仅保存在授权本地环境。
 
-目前没有完整的操作员 Backup/Restore 界面。升级或恢复前请维护人员建立并验证一致备份。
+Data → Backups 提供受控本地目录中的备份列表、Inspect 元数据和 Verify 校验。
+Create Backup 当前仅在显式启用的隔离合成测试资料中可用，默认关闭，不能对客户资料练习。
+创建成功后检查完整校验结果；关闭详情后 Acknowledge result，才能发起下一项操作。
+Inspect 的 MetadataOnly 和列表中的 Unverified 都不代表已校验。
+未知结果请保留 Original operation ID，使用 Check original operation，不要盲目新建重试。
+Cancel 在发布最终文件前尽力取消，已完成备份会保留。重开后可重新查看和校验备份文件。
+包只包含数据库和 Manifest，不含未实现的附件、外部 Apply/Restore pending、归档与恢复日志；
+它不是完整灾难恢复集。SHA-256 不能证明来源可信或数据已加密。本轮没有 Restore/Replace/Delete。
+完整恢复仍属于独立 #153。升级或恢复前请维护人员建立并验证范围明确的一致备份。
 不能只复制运行中的 `rigarus.db`，不能删除 `-wal/-shm`、手改 SQL 或删除迁移历史。
 维护性复制前，先关闭所有 Rigarus 窗口，再由维护人员确认本地服务已停止；
 保留完整相关资料并验证副本后，才能调整原始文件。

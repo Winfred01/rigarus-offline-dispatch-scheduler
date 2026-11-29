@@ -8,7 +8,7 @@ from contextlib import closing
 from pathlib import Path
 
 
-def logical_digest(connection, *, deadline=None):
+def logical_digest(connection, *, deadline=None, check=None):
     digest = hashlib.sha256()
     count = 0
     byte_count = 0
@@ -24,6 +24,8 @@ def logical_digest(connection, *, deadline=None):
         # Sorting by values retains duplicate rows and storage types.
         rows = []
         for row in connection.execute(f"SELECT * FROM {quoted}"):
+            if check:
+                check()
             count += 1
             encoded = repr(row)
             byte_count += len(encoded.encode())
@@ -39,14 +41,31 @@ def logical_digest(connection, *, deadline=None):
     return digest.hexdigest()
 
 
+def verified_copy(source, target, *, deadline, check=lambda: None):
+    """Copy the caller's pinned view. Never opens, migrates or repairs a source."""
+    original = logical_digest(source, deadline=deadline, check=check)
+
+    def progress(_status, _remaining, _total):
+        check()
+        if time.monotonic() > deadline:
+            raise sqlite3.OperationalError("Backup deadline exceeded.")
+
+    source.backup(target, pages=256, progress=progress, sleep=0.01)
+    check()
+    if (
+        target.execute("PRAGMA integrity_check").fetchall() != [("ok",)]
+        or target.execute("PRAGMA foreign_key_check").fetchone() is not None
+    ):
+        raise sqlite3.DatabaseError("Backup integrity verification failed.")
+    if logical_digest(target, deadline=deadline, check=check) != original:
+        raise sqlite3.DatabaseError("Backup differs from its pinned source.")
+    return original
+
+
 def verified_upgrade_backup(path: Path):
     """Caller holds BEGIN IMMEDIATE, before any DDL on the source."""
     backup = path.with_name(path.name + ".before-day-" + uuid.uuid4().hex + ".bak")
     deadline = time.monotonic() + 30
-
-    def progress(_status, _remaining, _total):
-        if time.monotonic() > deadline:
-            raise sqlite3.OperationalError("Pre-upgrade backup deadline exceeded.")
 
     # Exclusive creation: never overwrite a previous recovery point.
     with backup.open("xb"):
@@ -62,21 +81,7 @@ def verified_upgrade_backup(path: Path):
         ):
             source.execute("PRAGMA query_only=ON")
             source.execute("BEGIN")
-            original = logical_digest(
-                source, deadline=deadline
-            )  # Pins the source before copying WAL pages.
-            source.backup(target, pages=256, progress=progress, sleep=0.01)
-            if (
-                target.execute("PRAGMA integrity_check").fetchall() != [("ok",)]
-                or target.execute("PRAGMA foreign_key_check").fetchone() is not None
-            ):
-                raise sqlite3.DatabaseError(
-                    "The pre-upgrade backup failed integrity verification."
-                )
-            if logical_digest(target, deadline=deadline) != original:
-                raise sqlite3.DatabaseError(
-                    "The pre-upgrade backup differs from its source."
-                )
+            verified_copy(source, target, deadline=deadline)
         return backup
     except BaseException:
         backup.unlink(missing_ok=True)  # Only this exclusively created incomplete file.

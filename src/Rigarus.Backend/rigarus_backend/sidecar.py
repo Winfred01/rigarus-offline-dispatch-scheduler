@@ -55,6 +55,7 @@ async def serve(
     draft_restore_test_root=None,
     restore_fault_test=False,
     chain_fault_test=False,
+    backup_test=False,
 ) -> bool:
     app = create_app(
         database,
@@ -63,6 +64,10 @@ async def serve(
         enable_draft_transaction_test_writes=draft_transaction_test,
         enable_draft_restore_test_writes=draft_restore_test,
         draft_restore_test_root=draft_restore_test_root,
+        enable_safe_backup_test=backup_test,
+        safe_backup_test_root=Path(os.environ["RIGARUS_SMOKE_DATA_ROOT"])
+        if backup_test
+        else None,
     )
     if restore_fault_test:
         app = RestoreFaults(
@@ -122,6 +127,7 @@ def main() -> int:
     parser.add_argument("--synthetic-draft-restores", action="store_true")
     parser.add_argument("--synthetic-restore-faults", action="store_true")
     parser.add_argument("--synthetic-chain-faults", action="store_true")
+    parser.add_argument("--synthetic-safe-backup", action="store_true")
     arguments = parser.parse_args()
     if arguments.synthetic_restore_faults and not arguments.synthetic_draft_restores:
         parser.error("Synthetic faults require the separate Restore test gate.")
@@ -130,6 +136,7 @@ def main() -> int:
         or arguments.synthetic_draft_transactions
         or arguments.synthetic_draft_restores
         or arguments.synthetic_chain_faults
+        or arguments.synthetic_safe_backup
     ):
         root = os.environ.get("RIGARUS_SMOKE_DATA_ROOT", "")
         if (
@@ -180,6 +187,7 @@ def main() -> int:
                     else None,
                     restore_fault_test=arguments.synthetic_restore_faults,
                     chain_fault_test=arguments.synthetic_chain_faults,
+                    backup_test=arguments.synthetic_safe_backup,
                 )
             ):
                 return 0

@@ -1,5 +1,23 @@
 # Decision register
 
+## Safe consistent backup engineering scope (#152, November29,2026)
+
+The project owner's explicit #152 task authorizes implementation and isolated
+synthetic testing of SQLite-consistent snapshots, strict versioned SHA-256
+manifests, actual coverage checks and a desktop Create/List/Inspect/Verify entry.
+This is engineering authorization only. It does not approve real customer data,
+production encryption/retention policies, customer UAT or deployment. The earlier
+Proposed ADR and Open encryption decision remain historical and unresolved.
+
+Creation requires an independent process-scoped synthetic test flag, exact smoke
+root and matching new synthetic/profile marker. Default creation stays closed.
+No Daily/Apply/Restore/Publish gate changes. The managed format explicitly reports
+no implemented attachment model and excludes unapproved external recovery files;
+it cannot be called a complete disaster-recovery backup. No arbitrary destination
+selection, automatic deletion, restoration, replacement, rollback or schema change.
+Those recovery operations remain a separately reviewed #153 slice. No #130 D10
+file may be read, copied or cleaned. See [contract and bounds](design/2026-11-29-issue-152-safe-backup.md).
+
 ## First-ready offline guided tour (#142, November29,2026)
 
 The owner's explicit current nine-step request authorizes a compact offline

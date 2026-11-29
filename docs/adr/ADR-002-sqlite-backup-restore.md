@@ -4,6 +4,8 @@
 
 ## Baseline and paths
 
+**November29,2026 implementation note:** the original Proposed design below is retained as history, not accepted production policy. #152 implements only a bounded synthetic, unencrypted, database-only snapshot/inspect/verify vertical slice. The current schema is21, with43 tables including `sqlite_sequence`; no formal attachment model exists. External recovery journals are excluded. The fixed managed directory has no export selector, deletion or Restore. See [current contract/inventory](../design/2026-11-29-issue-152-safe-backup.md). All whole-database restore/rollback design remains #153; encryption, retention and complete recovery coverage remain Open.
+
 The Tauri desktop starts the Python sidecar against the same per-user SQLite path as the earlier WPF application. The current backend enables WAL and checks the exact supported sequences in __EFMigrationsHistory. An initial-demo database upgrades to the Project Master schema in a transaction. The latest schema in this baseline has DemoProjects, Projects and WorkItems. The acceptance scripts use a separate synthetic profile root. Preserve those properties when adding backup and recovery.
 
 | Relative to %LOCALAPPDATA%\RigarusDispatch | Purpose |

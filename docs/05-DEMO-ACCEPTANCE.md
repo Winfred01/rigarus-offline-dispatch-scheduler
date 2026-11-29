@@ -1,5 +1,15 @@
 # M0 acceptance walkthrough
 
+## Safe backup qualification (#152)
+
+Data → Backups is a synthetic-gated database snapshot/inspect/verify slice, not a
+whole-database restore or complete disaster-recovery feature. See the [current
+format and failure plan](design/2026-11-29-issue-152-safe-backup.md) and [actual
+engineering/native matrix](acceptance/2026-11-29-issue-152-safe-backup.md).
+No #153 recovery, customer UAT, production write or Release approval is implied.
+Existing #86/#154 native GUI failures remain separate. Qualified offline install,
+upgrade and OS reboot remain BLOCKED until a licensed usable VM is available.
+
 ## First-ready nine-step guide (#142/143)
 
 Use the [fresh design/state contract](design/2026-11-29-issue-142-guided-tour.md)

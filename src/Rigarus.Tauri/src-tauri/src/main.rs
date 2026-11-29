@@ -5,6 +5,7 @@ mod draft_journal;
 mod draft_restore;
 mod replanning;
 mod restore_faults;
+mod safe_backup;
 mod schedule_search;
 mod sidecar;
 
@@ -338,6 +339,16 @@ async fn save_employee(
     with_sidecar(app, move |service| service.save_employee(id, &employee)).await
 }
 
+#[tauri::command]
+async fn safe_backups(
+    app: tauri::AppHandle,
+    action: String,
+    input: Value,
+) -> Result<Value, String> {
+    safe_backup::path(&action, &input)?;
+    with_sidecar(app, move |service| service.safe_backups(&action, &input)).await
+}
+
 async fn with_sidecar<T: Send + 'static>(
     app: tauri::AppHandle,
     operation: impl FnOnce(&Sidecar) -> Result<T, String> + Send + 'static,
@@ -396,6 +407,7 @@ fn main() {
             bulk_projects,
             read_demo,
             read_daily_evidence,
+            safe_backups,
             search_saved_schedules,
             save_demo_note,
             search_projects,
