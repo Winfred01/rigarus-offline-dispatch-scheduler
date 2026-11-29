@@ -156,3 +156,9 @@ between interior controls; wrap first/last and route initial heading focus to
 the appropriate boundary. Exclude disabled/hidden controls. Test the small
 boundary model, then reproduce actual Tab/ShiftTab/Enter/Space/Escape at480,
 606 and613px. Other dialogs retain their previous behavior.
+
+The subsequent native Escape check also found an invalid return target on first
+use: the captured body is connected but not focusable, so the existing fallback
+does not select Help. Restore only a connected, visible, enabled tabbable prior
+target; otherwise focus the actual Help button. Preserve valid prior controls.
+Re-run native Escape after Enter/Space navigation and Help replay.

@@ -74,7 +74,15 @@ export function GuidedTourHost({
     if (destination) onNavigate(destination);
     requestAnimationFrame(() => {
       const fallback = document.getElementById("open-help");
-      (previous.current?.isConnected ? previous.current : fallback)?.focus();
+      const prior = previous.current;
+      const returnTarget =
+        prior?.isConnected &&
+        prior.tabIndex >= 0 &&
+        prior.getClientRects().length &&
+        !prior.matches(":disabled")
+          ? prior
+          : fallback;
+      returnTarget?.focus();
     });
   }
   return (
