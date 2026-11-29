@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 . (Join-Path $PSScriptRoot 'TauriAcceptanceSupport.ps1')
 . (Join-Path $PSScriptRoot 'TauriUiaDiagnostics.ps1')
@@ -52,7 +52,7 @@ try {
                 expected = ('SYN-14-UI ' + [char]0x00B7 + ' Synthetic site (#101)')
                 keys = [Collections.Generic.List[string]]::new(); foreground = $true; focused = ''
                 missing = $false; ambiguous = $false; neverFocus = $false; neverExpand = $false
-                ignoreText = $false; wrongText = $false; ignoreEnter = $false; wrongCommit = $false
+                ignoreText = $false; wrongText = $false; ignoreEnter = $false; ignoreCollapse = $false; collapseCalls = 0; wrongCommit = $false
                 textCloses = $false; loseForeground = $false; unsupportedValue = $false; unsupportedExpand = $false
                 silentExpands = 0; transientOnce = $false; transientAfterEffect = $false; unknownExpand = $false
                 focusDelayMs = 0; expandDelayMs = 0; focusCalls = 0; expandCalls = 0; transientFailures = 0; resolves = 0
@@ -74,7 +74,12 @@ try {
                     $this.Current.ExpandCollapseState = [Windows.Automation.ExpandCollapseState]::Expanded
                 }
             }
-            $m.expand | Add-Member ScriptMethod Collapse { throw 'Project protocol must not force provider Collapse.' }
+            $m.expand | Add-Member ScriptMethod Collapse {
+                $this.model.collapseCalls++
+                if (-not $this.model.ignoreCollapse) {
+                    $this.Current.ExpandCollapseState = [Windows.Automation.ExpandCollapseState]::Collapsed
+                }
+            }
             $m.control = [pscustomobject]@{ model = $m; Current = [pscustomobject]@{ IsEnabled = $true } }
             $m.control | Add-Member ScriptMethod SetFocus {
                 $this.model.focusCalls++
@@ -117,7 +122,8 @@ try {
             @{ Name = 'foreign-foreground'; Code = 2; Keys = 0; Setup = { $model.foreground = $false } },
             @{ Name = 'no-text-response'; Code = 2; Keys = 1; Setup = { $model.ignoreText = $true } },
             @{ Name = 'wrong-label'; Code = 2; Keys = 1; Setup = { $model.wrongText = $true } },
-            @{ Name = 'no-commit'; Code = 2; Keys = 2; Setup = { $model.ignoreEnter = $true } },
+            @{ Name = 'enter-no-effect'; Code = 0; Keys = 2; Setup = { $model.ignoreEnter = $true } },
+            @{ Name = 'no-commit'; Code = 2; Keys = 2; Setup = { $model.ignoreEnter = $true; $model.ignoreCollapse = $true } },
             @{ Name = 'wrong-committed-label'; Code = 2; Keys = 2; Setup = { $model.wrongCommit = $true } },
             @{ Name = 'already-committed-after-text'; Code = 0; Keys = 1; Setup = { $model.textCloses = $true } },
             @{ Name = 'lost-foreground'; Code = 2; Keys = 1; Setup = { $model.loseForeground = $true } },
@@ -139,6 +145,8 @@ try {
                 @($model.keys | Where-Object { $_ -eq '{ENTER}' }).Count -gt 1) {
                 throw "Synthetic Project case $($case.Name): code=$code keys=$($model.keys.Count)"
             }
+            if ($case.Name -eq 'enter-no-effect' -and $model.collapseCalls -ne 1) { throw 'The correctly selected open popup was not closed once.' }
+            if ($case.Name -eq 'wrong-committed-label' -and $model.collapseCalls) { throw 'Collapse accepted a wrong value.' }
             if ($case.Name -eq 'silent-expand' -and ($model.expandCalls -ne 3 -or $model.resolves -le $model.expandCalls)) {
                 throw 'Silent readiness refusal was not reacquired and acknowledged.'
             }

@@ -1,10 +1,71 @@
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'TauriAcceptanceSupport.ps1')
 . (Join-Path $PSScriptRoot 'TauriUiaDiagnostics.ps1')
+. (Join-Path $PSScriptRoot 'TauriGuidedTour.ps1')
 $testRoot = Join-Path ([IO.Path]::GetTempPath()) ('rigarus-uia-harness-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $testRoot | Out-Null
 $uiaDiagnosticLog = Join-Path $testRoot 'synthetic.jsonl'
 try {
+    $acceptanceLog = Join-Path $testRoot 'tour.log'
+    $tourCase = @{ Step = 1; Calls = [Collections.Generic.List[string]]::new() }
+    Invoke-AcceptanceTour -Mode FirstRun -TimeoutSeconds 8 -Observe {
+        [pscustomobject]@{ WelcomeCount = [int]($tourCase.Step -gt 0); ModalCount = [int]($tourCase.Step -gt 0);
+            Step = $tourCase.Step; Ready = $tourCase.Step -eq 0 }
+    } -Activate {
+        param($label)
+        $tourCase.Calls.Add($label)
+        if ($label -eq 'Finish Tour') { $tourCase.Step = 0 } else { $tourCase.Step++ }
+    }
+    if (($tourCase.Calls -join ',') -cne ((@('Next') * 8 + @('Finish Tour')) -join ',')) {
+        throw 'First-run controller skipped, repeated or reordered actions.'
+    }
+    $tourCase = @{ Reads = 0; Open = $true; Calls = 0 }
+    Invoke-AcceptanceTour -Mode Regression -TimeoutSeconds 2 -Observe {
+        $tourCase.Reads++
+        $visible = $tourCase.Reads -gt 2 -and $tourCase.Open
+        [pscustomobject]@{ WelcomeCount = [int]$visible; ModalCount = [int]$visible; Step = [int]$visible;
+            Ready = $true }
+    } -Activate {
+        param($label)
+        if ($label -cne 'Skip Tour' -or $tourCase.Reads -le 2) { throw 'Regression bypassed a real Welcome observation.' }
+        $tourCase.Calls++; $tourCase.Open = $false
+    }
+    if ($tourCase.Calls -ne 1) { throw 'Skip dispatched more than once.' }
+    Invoke-AcceptanceTour -Mode Regression -Retained -TimeoutSeconds 2 -Observe {
+        [pscustomobject]@{ WelcomeCount = 0; ModalCount = 0; Step = 0; Ready = $true }
+    } -Activate { throw 'Retained review must not dispatch.' }
+    foreach ($bad in @(
+        @{ WelcomeCount = 2; ModalCount = 2; Step = 1; Ready = $true },
+        @{ WelcomeCount = 1; ModalCount = 1; Step = 2; Ready = $true },
+        @{ WelcomeCount = 1; ModalCount = 1; Step = 0; Ready = $true })) {
+        $rejected = $false
+        try { Invoke-AcceptanceTour -Mode Regression -TimeoutSeconds 1 -Observe { [pscustomobject]$bad } -Activate { throw 'Invalid state dispatched.' } }
+        catch { $rejected = $true }
+        if (-not $rejected) { throw 'Invalid/duplicate first-run state passed.' }
+    }
+    $rejected = $false
+    try { Invoke-AcceptanceTour -Mode Regression -Retained -TimeoutSeconds 1 -Observe {
+        [pscustomobject]@{ WelcomeCount = 1; ModalCount = 1; Step = 1; Ready = $true }
+    } -Activate { throw 'Unexpected replay was silently dismissed.' } }
+    catch { $rejected = $true }
+    if (-not $rejected) { throw 'Unexpected retained replay passed.' }
+    $bound = [Diagnostics.Stopwatch]::StartNew(); $timedOut = $false
+    try { Invoke-AcceptanceTour -Mode Regression -TimeoutSeconds 1 -Observe {
+        [pscustomobject]@{ WelcomeCount = 0; ModalCount = 0; Step = 0; Ready = $true }
+    } -Activate { throw 'Missing Welcome dispatched.' } }
+    catch { $timedOut = $_.Exception.Data['AcceptanceStatus'] -eq 'TIMEOUT' }
+    if (-not $timedOut -or $bound.Elapsed.TotalSeconds -gt 4) { throw 'Missing Welcome did not fail within its bound.' }
+    $tourCase = @{ Calls = 0 }; $timedOut = $false
+    try { Invoke-AcceptanceTour -Mode Regression -TimeoutSeconds 1 -Observe {
+        [pscustomobject]@{ WelcomeCount = 1; ModalCount = 1; Step = 1; Ready = $false }
+    } -Activate { param($label) $tourCase.Calls++ } }
+    catch { $timedOut = $_.Exception.Data['AcceptanceStatus'] -eq 'TIMEOUT' }
+    if (-not $timedOut -or $tourCase.Calls -ne 1) { throw 'A stuck UI caused repeat preference actions or false PASS.' }
+    $rejected = $false
+    try { Invoke-AcceptanceTour -Mode Regression -TimeoutSeconds 1 -Observe { throw [UnauthorizedAccessException]::new('Synthetic hard denial') } -Activate { throw 'Must not act' } }
+    catch { $rejected = $_.Exception -is [UnauthorizedAccessException] }
+    if (-not $rejected) { throw 'Hard observation denial was swallowed.' }
+    Write-Host 'PASS: 10 tour controller cases: FirstRun, delayed Welcome/Skip, retained, invalid/duplicate, timeout, stuck single-action and hard denial.'
     $inner = [InvalidOperationException]::new('Synthetic inner token=private-test-value')
     $outer = [Reflection.TargetInvocationException]::new('Synthetic wrapper', $inner)
     $chain = @(Get-UiaExceptionChain $outer)
@@ -91,6 +152,10 @@ try {
     Set-Content -LiteralPath $installer -Value 'Synthetic package fixture, never executed'
     $kit = Join-Path $testRoot 'kit'
     & (Join-Path $PSScriptRoot 'New-TauriAcceptanceKit.ps1') -Installer $installer -Commit ('a' * 40) -OutputDirectory $kit
+    if ((Get-FileHash (Join-Path $kit 'TauriGuidedTour.ps1')).Hash -ne
+        (Get-FileHash (Join-Path $PSScriptRoot 'TauriGuidedTour.ps1')).Hash) {
+        throw 'Acceptance kit lost its matching first-run controller.'
+    }
     if ((Get-FileHash (Join-Path $kit 'TauriUiaDiagnostics.ps1')).Hash -ne
         (Get-FileHash (Join-Path $PSScriptRoot 'TauriUiaDiagnostics.ps1')).Hash) {
         throw 'Generated acceptance kit cannot load its matching diagnostic support.'
@@ -148,6 +213,12 @@ try {
     $desktopAst = [Management.Automation.Language.Parser]::ParseFile(
         (Join-Path $PSScriptRoot 'Test-TauriDesktop.ps1'), [ref]$tokens, [ref]$parseErrors)
     if ($parseErrors.Count) { throw 'Desktop verifier does not parse.' }
+    $weekLabel = 'Job Schedule Sunday' + [char]0x2013 + 'Saturday'
+    $weekStrings = @($desktopAst.FindAll({ param($node)
+        $node -is [Management.Automation.Language.StringConstantExpressionAst] -and
+        $node.Value -ceq $weekLabel
+    }, $true))
+    if ($weekStrings.Count -ne 3) { throw 'Windows PowerShell decoded the native weekly label incorrectly; preserve UTF8 BOM.' }
     if (-not ('RigarusAcceptanceWindow' -as [type])) {
         $nativeSource = $desktopAst.FindAll({ param($node)
             $node -is [Management.Automation.Language.StringConstantExpressionAst] -and

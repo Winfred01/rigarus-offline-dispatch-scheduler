@@ -74,7 +74,15 @@ export function GuidedTourHost({
     if (destination) onNavigate(destination);
     requestAnimationFrame(() => {
       const fallback = document.getElementById("open-help");
-      (previous.current?.isConnected ? previous.current : fallback)?.focus();
+      const prior = previous.current;
+      const returnTarget =
+        prior?.isConnected &&
+        prior.tabIndex >= 0 &&
+        prior.getClientRects().length &&
+        !prior.matches(":disabled")
+          ? prior
+          : fallback;
+      returnTarget?.focus();
     });
   }
   return (
@@ -89,9 +97,10 @@ export function GuidedTourHost({
         </div>
       )}
       {warning && (
-        <p className="tour-notice" role="status">
+        <div className="tour-notice" role="status">
           {warning}
-        </p>
+          <button onClick={() => setWarning("")}>Dismiss tour notice</button>
+        </div>
       )}
       {phase === "open" && <GuidedTour onExit={exit} />}
     </>
@@ -118,6 +127,7 @@ function GuidedTour({
     <Dialog
       title="Welcome to Rigarus Dispatch"
       className="guided-tour-dialog"
+      containFocus
       initialFocus="#tour-step-heading"
       onClose={() => onExit("dismissed")}
     >

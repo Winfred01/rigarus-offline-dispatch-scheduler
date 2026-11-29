@@ -1,4 +1,4 @@
-param(
+﻿param(
     [Parameter(Mandatory = $true)]
     [string]$Executable,
     [switch]$RequireOffline,
@@ -16,6 +16,8 @@ param(
     [switch]$IncludeWorkingCalendars,
     [switch]$ReproduceCrewChoice,
     [switch]$PreserveSyntheticProfile,
+    [ValidateSet('Regression', 'FirstRun')]
+    [string]$TourMode = 'Regression',
     [ValidateSet('Default', 'SlowVm')]
     [string]$Profile = 'Default',
     [ValidateRange(1, 300)]
@@ -38,6 +40,7 @@ $staffingWorkerBName = if ($IncludeForemen) { 'Synthetic Foreman B renamed' } el
 . (Join-Path $PSScriptRoot 'TauriAcceptanceSupport.ps1')
 . (Join-Path $PSScriptRoot 'TauriUiaDiagnostics.ps1')
 . (Join-Path $PSScriptRoot 'TauriSqliteSnapshot.ps1')
+. (Join-Path $PSScriptRoot 'TauriGuidedTour.ps1')
 $waits = Get-AcceptanceWaits $Profile $PSBoundParameters
 $acceptanceLog = Get-AcceptanceLogPath $DiagnosticLog
 $uiaDiagnosticLog = Get-AcceptanceLogPath $(if ($UiaDiagnosticLog) { $UiaDiagnosticLog } else { $acceptanceLog + '.uia.jsonl' })
@@ -82,7 +85,11 @@ function Start-Dashboard {
     $start.FileName = $Executable
     $start.WorkingDirectory = Split-Path -Parent $Executable
     $start.UseShellExecute = $false
+    foreach ($key in @($start.EnvironmentVariables.Keys)) {
+        if ($key -like 'RIGARUS_*' -or $key -like 'WEBVIEW2_*') { $start.EnvironmentVariables.Remove($key) }
+    }
     $start.EnvironmentVariables['RIGARUS_SMOKE_DATA_ROOT'] = $root
+    $start.EnvironmentVariables['WEBVIEW2_USER_DATA_FOLDER'] = Join-Path $root 'webview'
     $start.EnvironmentVariables['WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS'] = '--force-renderer-accessibility'
     [Diagnostics.Process]::Start($start)
 }
@@ -917,8 +924,16 @@ function Select-WorkingProject($Window, [string]$Owner) {
         }
         Wait-WorkingProjectState $Window $context $choiceTimer 'working-project-choice-verified' {
             param($control)
-            (Test-UiaChoiceLabel ([string](Get-WorkingProjectPattern $control $valuePattern 'Value').Current.Value) $Owner) -and
-                (Get-WorkingProjectPattern $control ([Windows.Automation.ExpandCollapsePattern]::Pattern) 'ExpandCollapse').Current.ExpandCollapseState -eq [Windows.Automation.ExpandCollapseState]::Collapsed
+            if (-not (Test-UiaChoiceLabel ([string](Get-WorkingProjectPattern $control $valuePattern 'Value').Current.Value) $Owner)) { return $false }
+            $currentExpand = Get-WorkingProjectPattern $control ([Windows.Automation.ExpandCollapsePattern]::Pattern) 'ExpandCollapse'
+            if ($currentExpand.Current.ExpandCollapseState -ne [Windows.Automation.ExpandCollapseState]::Collapsed) {
+                # Enter can land on the owned HWND after the native popup loses
+                # focus. Match the fresh value first, then close this popup via
+                # its supported UIA pattern; never retype or repeat a Save.
+                $currentExpand.Collapse()
+                return $false
+            }
+            $true
         }
     }
     catch {
@@ -1554,6 +1569,9 @@ $exitCode = 0
 $phase = 'desktop-launch'
 $requestedScopes = $PSBoundParameters
 try {
+    if ($TourMode -eq 'FirstRun' -and ($ReproduceCrewChoice -or @($requestedScopes.Keys | Where-Object { $_ -like 'Include*' -and $requestedScopes[$_] }).Count)) {
+        Stop-Acceptance 'FAIL' 'configuration' $timer 0 'firstRunIsTourOnly=true'
+    }
     if ($ReproduceCrewChoice -and @($requestedScopes.Keys | Where-Object { $_ -like 'Include*' -and $requestedScopes[$_] }).Count) {
         Stop-Acceptance 'FAIL' 'configuration' $timer 0 'conflictingScopes=true'
     }
@@ -1573,6 +1591,30 @@ try {
     Write-AcceptanceEvent 'START' $phase $timer 0 (Get-AcceptanceProcessState $process)
     $phase = 'desktop-functional-checks'
     $window = Get-DashboardWindow $process
+    $sidecar = Wait-For 'sidecar-process' { Get-Sidecar $process }
+    $phase = 'guided-tour'
+    $script:tourBeforeSnapshot = $null
+    Invoke-AcceptanceTour -Mode $TourMode -TimeoutSeconds $waits.GuiTimeoutSeconds -Observe {
+        Get-AcceptanceTourObservation $window $process
+    } -Activate { param($label) Invoke-AcceptanceTourButton $window $process $label } -OnWelcome {
+        if ($TourMode -eq 'FirstRun') { $script:tourBeforeSnapshot = Get-SyntheticAssignmentDigest }
+    }
+    $phase = 'desktop-functional-checks'
+    if ($TourMode -eq 'FirstRun') {
+        if ((Get-SyntheticAssignmentDigest) -cne $script:tourBeforeSnapshot) { throw 'Tour changed SQLite business data.' }
+        Close-Dashboard $process
+        $process.Dispose(); $sidecar.Dispose(); $process = $null; $sidecar = $null
+        $process = Start-Dashboard
+        $window = Get-DashboardWindow $process
+        $sidecar = Wait-For 'sidecar-process' { Get-Sidecar $process }
+        Invoke-AcceptanceTour -Mode $TourMode -Retained -TimeoutSeconds $waits.GuiTimeoutSeconds -Observe {
+            Get-AcceptanceTourObservation $window $process
+        } -Activate { throw 'Retained tour must not dispatch a preference action.' }
+        if ((Get-SyntheticAssignmentDigest) -cne $script:tourBeforeSnapshot) { throw 'Tour reopen changed SQLite business data.' }
+        Close-Dashboard $process
+        Write-AcceptanceEvent 'PASS' 'first-run-tour' $timer 0 'steps=9 finish=verified reopen=retained businessActions=none'
+        exit 0
+    }
     if ($ReproduceCrewChoice) {
         $sidecar = Wait-For 'sidecar-process' { Get-Sidecar $process }
         Test-CrewChoiceReproduction $window
@@ -1614,6 +1656,10 @@ try {
     $process = Start-Dashboard
     Write-AcceptanceEvent 'START' 'desktop-reopen' $timer 0 (Get-AcceptanceProcessState $process)
     $window = Get-DashboardWindow $process
+    $sidecar = Wait-For 'sidecar-process' { Get-Sidecar $process }
+    Invoke-AcceptanceTour -Mode $TourMode -Retained -TimeoutSeconds $waits.GuiTimeoutSeconds -Observe {
+        Get-AcceptanceTourObservation $window $process
+    } -Activate { throw 'Retained tour must not dispatch a preference action.' }
     Invoke-Button $window 'Data'
     Invoke-Button $window 'Demo note'
     Find-Control $window $name 'DEMO-001' | Out-Null

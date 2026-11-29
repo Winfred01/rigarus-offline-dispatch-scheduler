@@ -831,3 +831,26 @@ Design-First checklist](design/2026-11-23-issue-88-sqlite-snapshot-checklist.md)
 and [scope-specific evidence](acceptance/2026-11-23-issue-88-sqlite-snapshot.md).
 Do not mark #26/#35 complete or approve #28 integration from CI or a partial run;
 customer acceptance and production remain separate gates.
+
+
+### Issue143: first-run tour and existing UIA regression
+
+The verifier always creates its own synthetic SQLite root and WebView preference
+directory; inherited RIGARUS/WEBVIEW2 overrides are removed in the child launch
+environment only. Default `-TourMode Regression` must observe the actual Welcome
+modal at Step1, Skip it once, then verify the unobstructed Job Schedule before
+existing checks. A reopened profile must retain dismissal; an unexpected tour
+is a failure, never silently skipped. No production tour-disabling flag exists.
+
+```powershell
+powershell.exe -NoProfile -STA -File scripts/Test-TauriDesktop.ps1 -Executable <candidate-exe> -TourMode FirstRun -PreserveSyntheticProfile -DiagnosticLog <local-log>
+powershell.exe -NoProfile -STA -File scripts/Test-TauriDesktop.ps1 -Executable <candidate-exe> -TourMode Regression -IncludeEmployeeWeek -IncludeWorkingCalendars -PreserveSyntheticProfile -DiagnosticLog <local-log>
+```
+
+FirstRun is tour-only: verifies all nine steps, Finish, consistent business
+logical snapshots, normal exit, same WebView reopen without tour, and sidecar
+exit. It rejects functional Include switches before launch. GUI and exit budgets
+retain the existing bounded Default/SlowVm parameters. Use FirstRun separately
+from mutating legacy fixture regressions. The matching controller is included
+in generated acceptance kits; never weaken identity, timeout or final selection
+assertions. Windows PowerShell5 requires the desktop verifier's UTF8 BOM.
