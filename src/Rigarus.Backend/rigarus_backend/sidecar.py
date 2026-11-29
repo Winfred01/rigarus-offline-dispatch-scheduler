@@ -54,6 +54,7 @@ async def serve(
     draft_restore_test=False,
     draft_restore_test_root=None,
     restore_fault_test=False,
+    chain_fault_test=False,
 ) -> bool:
     app = create_app(
         database,
@@ -67,6 +68,10 @@ async def serve(
         app = RestoreFaults(
             app, database, draft_restore_test_root, restore_enabled=draft_restore_test
         )
+    if chain_fault_test:
+        from rigarus_backend.replanning_faults import ChainFaults
+
+        app = ChainFaults(app, database, os.environ.get("RIGARUS_SMOKE_DATA_ROOT"))
     app = private_api(app, token)
     config = uvicorn.Config(
         app,
@@ -116,6 +121,7 @@ def main() -> int:
     parser.add_argument("--synthetic-draft-transactions", action="store_true")
     parser.add_argument("--synthetic-draft-restores", action="store_true")
     parser.add_argument("--synthetic-restore-faults", action="store_true")
+    parser.add_argument("--synthetic-chain-faults", action="store_true")
     arguments = parser.parse_args()
     if arguments.synthetic_restore_faults and not arguments.synthetic_draft_restores:
         parser.error("Synthetic faults require the separate Restore test gate.")
@@ -123,6 +129,7 @@ def main() -> int:
         arguments.synthetic_day_editor
         or arguments.synthetic_draft_transactions
         or arguments.synthetic_draft_restores
+        or arguments.synthetic_chain_faults
     ):
         root = os.environ.get("RIGARUS_SMOKE_DATA_ROOT", "")
         if (
@@ -172,6 +179,7 @@ def main() -> int:
                     if arguments.synthetic_draft_restores
                     else None,
                     restore_fault_test=arguments.synthetic_restore_faults,
+                    chain_fault_test=arguments.synthetic_chain_faults,
                 )
             ):
                 return 0

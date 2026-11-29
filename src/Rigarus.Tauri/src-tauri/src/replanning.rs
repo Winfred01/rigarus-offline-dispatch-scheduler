@@ -1,5 +1,6 @@
 //! Read-only chain wire contract. Never shares Apply/Restore journals or routes.
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 
 pub const INPUT_LIMIT: usize = 2_000_000;
 pub const OUTPUT_LIMIT: usize = 4_000_000;
@@ -78,7 +79,7 @@ fn date(v: &Value) -> bool {
     y > 0 && d > 0 && d <= last
 }
 fn flags(v: &Value) -> bool {
-    v["format"] == "rigarus-chain-desktop-v1"
+    v["format"] == "rigarus-chain-desktop-v2"
         && v["validation_status"] == "Pending"
         && v["applyable"] == false
         && v["publishable"] == false
@@ -265,7 +266,30 @@ fn rig(v: &Value) -> Result<()> {
             && matches!(v["evidence_source"].as_str(), Some("Saved" | "Proposed")),
     )
 }
-pub fn response(action: &str, input: &Value, v: &Value) -> Result<()> {
+pub fn response(action: &str, input: &Value, value: &Value) -> Result<()> {
+    check(value.to_string().len() <= OUTPUT_LIMIT)?;
+    if action == "context" {
+        return content(action, input, value);
+    }
+    let mut body = value.clone();
+    let response_hash = body
+        .as_object_mut()
+        .ok_or(ERROR)?
+        .remove("response_fingerprint")
+        .ok_or(ERROR)?;
+    check(
+        response_hash == canonical_hash(&body)
+            && body["request_fingerprint"] == canonical_hash(input),
+    )?;
+    body.as_object_mut()
+        .ok_or(ERROR)?
+        .remove("request_fingerprint");
+    content(action, input, &body)
+}
+fn canonical_hash(value: &Value) -> String {
+    format!("{:x}", Sha256::digest(value.to_string().as_bytes()))
+}
+fn content(action: &str, input: &Value, v: &Value) -> Result<()> {
     check(v.to_string().len() <= OUTPUT_LIMIT && flags(v))?;
     tree(v, 0, &mut 0)?;
     if action == "context" {
@@ -580,7 +604,7 @@ mod tests {
     }
     #[test]
     fn response_requires_exact_flags_identity_and_shape() {
-        let v = json!({"format":"rigarus-chain-desktop-v1","validation_status":"Pending","applyable":false,"publishable":false,"database_identity":"994f49a4-f255-498c-986e-9317d9294cd5"});
+        let v = json!({"format":"rigarus-chain-desktop-v2","validation_status":"Pending","applyable":false,"publishable":false,"database_identity":"994f49a4-f255-498c-986e-9317d9294cd5"});
         assert!(response("context", &json!({}), &v).is_ok());
         for (k, x) in [
             ("applyable", json!(true)),
@@ -655,6 +679,21 @@ mod tests {
         path("preview", input).unwrap();
         response("preview", input, value).unwrap();
         for (pointer, x) in [
+            ("/review_id", json!("00000000-0000-4000-8000-000000000002")),
+            ("/input_fingerprint", json!("0".repeat(64))),
+            ("/options/0/proposal_fingerprint", json!("0".repeat(64))),
+            (
+                "/options/0/plans/0/proposed/0/local_date",
+                json!("2026-11-01"),
+            ),
+            (
+                "/options/0/plans/0/proposed/0/employee_ids",
+                json!([999999]),
+            ),
+            (
+                "/options/0/plans/0/proposed/0/rig/actual_rig_id",
+                json!(999999),
+            ),
             ("/applyable", json!(true)),
             (
                 "/database_identity",
@@ -674,5 +713,36 @@ mod tests {
         let mut bad = value.clone();
         bad["options"][0]["plans"].as_array_mut().unwrap().pop();
         assert!(response("preview", input, &bad).is_err());
+    }
+    #[test]
+    fn freshness_seal_binds_original_request_and_each_field() {
+        let input = json!({"review_id":"00000000-0000-4000-8000-000000000002","input_fingerprint":"a".repeat(64)});
+        let mut v = json!({"format":"rigarus-chain-desktop-v2","validation_status":"Pending","applyable":false,"publishable":false,"review_id":input["review_id"],"input_fingerprint":input["input_fingerprint"],"status":"Current","reason":"MATCHED","request_fingerprint":canonical_hash(&input)});
+        v["response_fingerprint"] = json!(canonical_hash(&v));
+        response("freshness", &input, &v).unwrap();
+        for key in [
+            "review_id",
+            "input_fingerprint",
+            "request_fingerprint",
+            "response_fingerprint",
+            "status",
+        ] {
+            let mut bad = v.clone();
+            bad[key] = json!("wrong");
+            assert!(response("freshness", &input, &bad).is_err());
+        }
+        let wrong = json!({"review_id":"00000000-0000-4000-8000-000000000003","input_fingerprint":"a".repeat(64)});
+        assert!(response("freshness", &wrong, &v).is_err());
+    }
+    #[test]
+    fn oversized_wire_is_rejected_before_content() {
+        assert!(
+            response(
+                "preview",
+                &json!({}),
+                &json!({"padding":"x".repeat(OUTPUT_LIMIT)})
+            )
+            .is_err()
+        );
     }
 }
