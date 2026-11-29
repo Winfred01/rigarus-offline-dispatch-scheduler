@@ -1,5 +1,17 @@
 # SQLite data model
 
+## Read-only desktop daily evidence (schema21 unchanged)
+
+The daily desktop GET projection reuses DailyCalendarStore's coherent snapshot
+and conservative resolution. It adds no table/history or migration: the daily
+event ID/revision and each raw half-day event ID/revision describe actual stored
+provenance, separately from whole-owner revisions. Explicit Unknown tombstones,
+missing cells and Stale/Needs Review remain distinct through their source/review
+fields. Two legacy positives never become independent Daily Evidence. Exact
+profile UUID is read from the same pinned transaction as the selected evidence;
+source/write review tokens and raw receipt snapshots are not exposed to the panel.
+All old records/IDs/notes/revisions/relations remain unchanged by reading.
+
 ## Issue19 desktop projection: no schema change
 
 Read-only context/preview/freshness adds no tables, migration, edge/lock policy,

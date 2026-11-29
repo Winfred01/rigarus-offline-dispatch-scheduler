@@ -1,5 +1,29 @@
 # Architecture
 
+## Full Day daily-evidence desktop compatibility (#101/26/77)
+
+Working Calendars and People Availability default to a shared read-only daily
+panel, with an explicit Legacy AM/PM mode retaining existing editors/history.
+Paired Full day inputs remain old AM+PM, labelled accordingly. No daily writer is
+added or enabled. WorkItems still inherit their stored Project calendar, and
+Crew/Project/Employee evidence remains independent from dispatch safety.
+
+Fixed authenticated `/daily-calendars/desktop-profile` and
+`/daily-calendars/desktop/{scope}/{id}` GETs project existing Store resolution from
+one pinned query-only transaction. Scope whitelist, at most7 ordered local dates,
+10s SQL deadline/normal5s SQLite busy wait and128KiB output bound. Return only
+needed daily/legacy states, review status, event revisions, notes and current
+profile UUID; omit write review tokens and raw DB paths/receipt hashes. Rust
+binds the second response to that profile and exact scope/range, validates dense
+dates, complete shapes/provenance/false gates and reads at most128KiB before JSON
+parse. Each HTTP read has15s bound. No arbitrary path/SQL accepted by React.
+
+The panel distinguishes missing from Source Error/Loading, key-cancels older
+owner/week reads, disables duplicate Reload while pending, and rereads on focus
+return/visibility. Current is an existing review receipt **at load**, not a live
+resource lock or qualification. See [pre-code plan](design/2026-11-29-daily-evidence-desktop.md)
+and [engineering matrix](acceptance/2026-11-29-daily-evidence-desktop.md).
+
 ## Mixed Full Day Employee Week (#71,143 G02)
 
 Employee Week now uses the existing authenticated query-only `schedule_workbench`

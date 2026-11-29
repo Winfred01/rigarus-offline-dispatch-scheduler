@@ -1,5 +1,18 @@
 # Decision register
 
+## Full Day calendar/availability read-only desktop scope (November29 UTC,2026)
+
+Source: owner's explicit current Full Day Working Calendars and Availability
+desktop compatibility request, linked26/77/101/143. Approved engineering scope
+is an actionable read-only daily/legacy display and necessary bounded authenticated
+reads, preserving existing resolution, sources and Legacy editors. No new daily
+production input, leave/recurrence/weekend policy, WorkItem override or qualification
+inference; no Restore/Apply/Publish opening. Missing stays unknown, old AM/PM
+positives are not daily permission and source changes require rereview. Preserve
+earlier decisions as history. Global typed daily search is the next independent
+slice, then142 tour. This does not grant customer UAT, release or production;
+130 D10 remains untouched. See [plan](design/2026-11-29-daily-evidence-desktop.md).
+
 ## Issue19 desktop qualification continuation (November28,2026)
 
 The owner's current explicit request authorizes bounded native timing/error,
