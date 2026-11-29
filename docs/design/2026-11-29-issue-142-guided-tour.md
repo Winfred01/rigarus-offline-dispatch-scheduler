@@ -115,3 +115,13 @@ Rollback is removal of this additive UI/health command; preferences contain no
 business content. Reading malformed preferences must never enumerate or clear
 other localStorage. Tour completion is training UI state, not customer signoff.
 All execution cases start NOT RUN until evidence is recorded separately.
+
+### In-slice validation refinement
+
+The malformed-preference regression added a JSON array in `status`: it reproduced
+one failure (12/13), since coercion accepted `["completed"]`. Require an actual
+string before the exit enum check; 13/13 then pass. This tightens the already
+planned strict shape, adds no storage fields or business behavior. Native missing-
+service qualification uses an isolated copy lacking sidecar resources, then copies
+matching resources and retries; it never changes the installed/runtime source
+artifacts or system configuration. No production fault endpoint is introduced.

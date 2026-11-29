@@ -32,6 +32,7 @@ export function readTour(storage: () => TourStorage): {
       Number.isSafeInteger(v.content_version) &&
       Number(v.content_version) > 0 &&
       "status" in v &&
+      typeof v.status === "string" &&
       ["completed", "skipped", "dismissed"].includes(String(v.status));
     return { dismissed: Boolean(valid), unavailable: false };
   } catch {

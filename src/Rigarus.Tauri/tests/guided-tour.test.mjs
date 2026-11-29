@@ -104,6 +104,7 @@ test("corrupt, overlarge, unknown format and unexpected fields remain unseen", (
       { format: 1, content_version: 0, status: "completed" },
       { format: 1, content_version: "1", status: "completed" },
       { format: 1, content_version: 1, status: "other" },
+      { format: 1, content_version: 1, status: ["completed"] },
       {
         format: 1,
         content_version: 1,
