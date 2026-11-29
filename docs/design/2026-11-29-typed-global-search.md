@@ -79,6 +79,12 @@ Rigarus shell/popover/styles rather than drawing a new visual system.
 
 ## Decisions and limitations
 
+Native Person search regression found the shared master-detail footer also
+asserted Actual staffing not assigned despite this synthetic employee having
+dated saved visits. Before the copy correction: replace that unsupported claim
+with a statement that master data does not establish dated staffing. No member,
+roster or saved-visit behavior changes; rerun frontend and inspect final native text.
+
 No new business rule is needed for metadata search. Source UUID/revision is an
 observation, not live Current/resource reservation. Display100/search200 bounds
 are engineering budgets, not customer work limits; has_more requires refinement.
