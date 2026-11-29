@@ -77,6 +77,15 @@ disconnected installer/upgrade/reboot require their own actual evidence.
 
 ## Execution status
 
+Native follow-up found a concrete retained-target navigation defect: after an
+employee legacy typed Locate, returning to Employee Week remounts LegacySchedule
+with the old target and immediately returns to Job Schedule. Before the fix,
+update the plan: clear the consumed app-level target when navigating away from
+Job Schedule; keep the exact target while revealing its card. Recheck both kinds
+of Locate followed by return/employee switching on the rebuilt native binary.
+Also replace the inherited provisional-AM/PM footer for the mixed Employee view.
+These are navigation/text fixes, not data or policy changes.
+
 Before product edits: implementation/build/native cases NOT RUN. The new PR and
 sanitized acceptance record will distinguish automation from real native/offline
 and customer acceptance. No merge, Issue closure, Release or production approval.

@@ -933,9 +933,9 @@ function LegacySchedule({
         </>
       )}
       <p className="schedule-footnote" id="assignment-safety">
-        AM/PM is provisional for Demo B. Home roster and default Rig are
-        reference data. Workers are explicitly selected per visit; time off is
-        not configured. Drafts are not publishable.
+        {view === "Employee Week"
+          ? "Full Day and legacy AM/PM are separate saved records. Home Crew and default Rig do not establish dated assignments. Drafts remain Validation pending; no dispatch or publication approval."
+          : "Legacy AM/PM compatibility. Home roster and default Rig are reference data. Workers are explicitly selected per visit; time off is not configured. Drafts are not publishable."}
       </p>
       {editor && (
         <Dialog

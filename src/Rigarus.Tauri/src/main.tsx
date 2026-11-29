@@ -338,6 +338,7 @@ function App() {
               target={target}
               view={view}
               onView={(next) => {
+                if (next !== "Job Schedule") setTarget(undefined);
                 if (next === "Working calendars") {
                   setAssignmentSeed(undefined);
                   setTarget(undefined);
