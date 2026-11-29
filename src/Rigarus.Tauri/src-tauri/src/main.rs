@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod daily_evidence;
 mod draft_journal;
 mod draft_restore;
 mod replanning;
@@ -46,6 +47,20 @@ async fn preview_import(app: tauri::AppHandle, content: String) -> Result<Value,
 #[tauri::command]
 async fn read_demo(app: tauri::AppHandle) -> Result<DemoProject, String> {
     with_sidecar(app, Sidecar::read_demo).await
+}
+
+#[tauri::command]
+async fn read_daily_evidence(
+    app: tauri::AppHandle,
+    scope: String,
+    entity_id: i64,
+    start_date: String,
+    end_date: String,
+) -> Result<Value, String> {
+    with_sidecar(app, move |service| {
+        service.read_daily_evidence(&scope, entity_id, &start_date, &end_date)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -368,6 +383,7 @@ fn main() {
             preview_import,
             bulk_projects,
             read_demo,
+            read_daily_evidence,
             save_demo_note,
             search_projects,
             day_recommendations,

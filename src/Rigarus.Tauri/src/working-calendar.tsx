@@ -18,6 +18,7 @@ import {
   type WorkingState,
 } from "./working-calendar-fields";
 import type { Crew, Project } from "./workspace-data";
+import { DailyEvidence, EvidenceModes } from "./daily-evidence";
 
 type Edit = {
   start_date: string;
@@ -117,6 +118,21 @@ export function DraftCalendarPreview({
 }
 
 export function WorkingCalendar({ navigation }: { navigation: ReactNode }) {
+  const [daily, setDaily] = useState(true);
+  const controls = (
+    <>
+      {navigation}
+      <EvidenceModes daily={daily} onChange={setDaily} />
+    </>
+  );
+  return daily ? (
+    <DailyEvidence navigation={controls} />
+  ) : (
+    <LegacyWorkingCalendar navigation={controls} />
+  );
+}
+
+function LegacyWorkingCalendar({ navigation }: { navigation: ReactNode }) {
   const [crews, setCrews] = useState<Crew[]>([]),
     [projects, setProjects] = useState<Project[]>([]);
   const [scope, setScope] = useState<CalendarScope>("Crew"),
@@ -338,6 +354,11 @@ export function WorkingCalendar({ navigation }: { navigation: ReactNode }) {
       <p className="breadcrumb">Schedule / Working calendars</p>
       <h1>Working calendars</h1>
       {navigation}
+      <p>
+        <strong>Legacy AM/PM — Existing Records.</strong> Full day in this
+        editor updates both legacy slots; it does not create independent Daily
+        Evidence.
+      </p>
       <p>
         Record when a Crew or Project can work. Every WorkItem inherits its
         Project calendar. Blank dates stay Not recorded, including weekends and

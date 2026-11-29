@@ -14,6 +14,7 @@ from .daily_calendar_store import (
     DailySourceError,
 )
 from .roster_api import RosterId
+from .daily_evidence import read_profile, read_desktop
 
 Scope = Literal["Crew", "Project", "Employee"]
 
@@ -65,6 +66,16 @@ def daily_calendar_router(path, *, enable_writes=False):
                 503,
                 "Cannot access daily evidence. Check storage and reload before retrying.",
             ) from error
+
+    @router.get("/desktop-profile")
+    def desktop_profile():
+        return execute(lambda: read_profile(path))
+
+    @router.get("/desktop/{scope}/{entity_id}")
+    def desktop_read(scope: Scope, entity_id: RosterId, start_date: str, end_date: str):
+        return execute(
+            lambda: read_desktop(path, scope, entity_id, start_date, end_date)
+        )
 
     @router.get("/assessment")
     def assessment(work_item_id: RosterId, crew_id: RosterId, local_date: str):
