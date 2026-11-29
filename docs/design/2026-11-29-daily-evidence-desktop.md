@@ -85,6 +85,9 @@ mode was selected. Plan follow-up before correcting it: let the calendar's own
 mode controls describe its source, retaining the legacy banner only for actual
 legacy schedule views. Also distinguish a briefly unselected owner with loaded
 options from a truly empty directory. No source/write behavior changes.
+The first native screenshot also exposed that the mode strip used a nonexistent
+style class. Reuse the existing view-tabs/current style so the active source is
+visible rather than presenting two identical filled buttons; no global redesign.
 
 No customer-policy ambiguity is resolved by inventing defaults. Full Day evidence
 is not attendance/leave/driver/Rig/weekend/dispatch clearance. Source/profile errors

@@ -21,13 +21,14 @@ export function EvidenceModes({
 }) {
   return (
     <div
-      className="schedule-tabs"
+      className="view-tabs"
       role="group"
       aria-label="Calendar evidence source"
     >
       <button
         id="evidence-mode-daily"
         aria-pressed={daily}
+        aria-current={daily ? "page" : undefined}
         onClick={() => onChange(true)}
       >
         Full Day — Daily Evidence
@@ -35,6 +36,7 @@ export function EvidenceModes({
       <button
         id="evidence-mode-legacy"
         aria-pressed={!daily}
+        aria-current={!daily ? "page" : undefined}
         onClick={() => onChange(false)}
       >
         Legacy AM/PM — Existing Records
