@@ -278,7 +278,12 @@ export function DayRecommendationPreview({
         key={`${projectId}:${workItemId}`}
         projectId={projectId}
         workItemId={workItemId}
-        onClose={() => setChainFlow(false)}
+        onClose={() => {
+          setChainFlow(false);
+          requestAnimationFrame(() =>
+            document.getElementById("chain-entry")?.focus(),
+          );
+        }}
       />
     );
   if (draftFlow)
@@ -427,6 +432,7 @@ export function DayRecommendationPreview({
           )}
           <div className="day-preview-toolbar">
             <button
+              id="chain-entry"
               type="button"
               className="secondary-button"
               onClick={() => {

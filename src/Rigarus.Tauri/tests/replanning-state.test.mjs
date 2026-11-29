@@ -85,7 +85,7 @@ test("another database profile and oversized/incorrect review fail closed", () =
 });
 test("no fabricated Passed/Apply/Publish or wrong response version accepted", () => {
   const r = {
-    format: "rigarus-chain-desktop-v1",
+    format: "rigarus-chain-desktop-v2",
     validation_status: "Pending",
     applyable: false,
     publishable: false,
@@ -144,4 +144,79 @@ test("real UI integrates beside single impact, complete lists, focus-safe Dialog
   assert.match(ui, /<Dialog/);
   assert.doesNotMatch(ui, /action:\s*"(?:apply|submit|restore|publish)"/);
   assert.doesNotMatch(ui, /<button[^>]*>\s*(?:Apply|Publish|Chain Save)/);
+});
+
+test("JSON syntax identifies line/column and does not submit incomplete input", () => {
+  assert.throws(
+    () =>
+      chainQuery('{\n"nodes": [}', 1, 1, "8", true, profile, "EarliestFinish"),
+    /line 2, column/,
+  );
+  for (const [key, message] of [
+    ["nodes", /missing nodes/],
+    ["edges", /missing edges/],
+    ["replacements", /missing replacements/],
+  ]) {
+    const q = { ...raw };
+    delete q[key];
+    assert.throws(
+      () =>
+        chainQuery(
+          JSON.stringify(q),
+          1,
+          1,
+          "8",
+          true,
+          profile,
+          "EarliestFinish",
+        ),
+      message,
+    );
+  }
+});
+test("wrong JSON root and malformed nodes explain scope without weakening server", () => {
+  for (const r of [null, [], 2])
+    assert.throws(
+      () =>
+        chainQuery(
+          JSON.stringify(r),
+          1,
+          1,
+          "8",
+          true,
+          profile,
+          "EarliestFinish",
+        ),
+      /JSON object/,
+    );
+  assert.throws(
+    () =>
+      chainQuery(
+        JSON.stringify({ ...raw, nodes: [null] }),
+        1,
+        1,
+        "8",
+        true,
+        profile,
+        "EarliestFinish",
+      ),
+    /nodes/,
+  );
+});
+test("old A8 and refresh tickets cannot replace A2 or a closed review", async () => {
+  const s = new ChainReviewState();
+  const old = s.recompute();
+  s.edit();
+  const next = s.recompute();
+  assert.equal(s.epoch.current(old), false);
+  assert.equal(s.epoch.current(next), true);
+  s.edit();
+  assert.equal(s.epoch.current(next), false);
+});
+test("duplicate-current observations never revive sticky Stale after input edit", () => {
+  const s = new ChainReviewState();
+  s.recompute();
+  assert.equal(s.observe("Current"), "Current");
+  s.edit();
+  for (let i = 0; i < 10; i++) assert.equal(s.observe("Current"), "Stale");
 });

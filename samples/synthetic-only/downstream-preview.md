@@ -1,5 +1,53 @@
 # Synthetic-only desktop downstream preview
 
+## Review input help and bounded failure qualification
+
+The desktop's **Field guide / Synthetic Example** distinguishes current SQLite
+facts from temporary synthetic assertions. Generate the complete matching fixture
+below; the short A→B→C explanation is not an executable request or a universal
+profile. Review scope JSON remains unsaved. Preview reports syntax line/column,
+missing nodes/edges/replacements, source parent/profile mismatch and safe server
+field paths. Fix the named field, re-read stale replacement revisions and explicitly
+review again. Missing dated staff/Rig evidence remains Pending/Blocked diagnostics,
+not automatic attendance, approval or a reason to weaken validation.
+
+For maintainer-only native faults, use a **new** owned smoke root and process-local
+`RIGARUS_CHAIN_PREVIEW_FAULT_TEST=1` in addition to its exact `RIGARUS_SMOKE_DATA_ROOT`.
+No editor/Apply/Restore flag is needed or permitted for this read-only flow.
+The sidecar additionally requires `data/chain-fault.json` with exactly:
+
+```json
+{
+  "format": "rigarus-chain-fault-v1",
+  "synthetic_only": true,
+  "profile_id": "MATCH-THE-NEW-SYNTHETIC-DATABASE-UUID",
+  "case_id": "NEW-CANONICAL-UUID-FOR-THIS-CASE",
+  "mode": "none"
+}
+```
+
+The UUID placeholders deliberately make this example non-executable. Inspect
+identity and baseline first. No HTTP fault-control endpoint exists. Without the
+separate process flag the manifest is ignored; wrong root/UUID/marker refuses
+fault launch. Each case UUID claims one bounded fault, persists only local phase
+metadata under `data/chain-fault-state`, and subsequent identical reads are normal.
+Fixed modes: none, delay3/delay15, timeout65, error500, wrong_profile/wrong_work/
+wrong_review/missing/input_hash/proposal_hash/date/employee/rig/validation/oversize,
+cache_expired. Mutations occur after the real read handler and response seal, so
+they exercise rejection. `cache_expired` corrupts an outgoing status; it is **not**
+real cache expiration evidence. Real expiry must use the actual300s retained cache.
+Delay65 intentionally exceeds the unchanged Rust60s/React70s deadlines; it is a
+controlled response delay, not packet loss. Unit tests substitute sleep and cannot
+prove a native timeout. Keep bounded raw logs/DB/screenshots local. No SQL/schema,
+permissions, system settings, network policy or unrelated recovery files change.
+
+Preview retains its physical single-read guard across input edits until bounded
+completion. Editing invalidates the old epoch immediately; old replies cannot
+restore a candidate. After Loading ends, explicitly confirm corrected inputs and
+Preview again. Close/Escape remains available throughout; returning focuses the
+parent Preview Downstream Impact entry. This does not cancel a transaction (there
+is none), reserve resources or grant Current/Apply permission.
+
 Use a maintainer-approved isolated synthetic profile, never customer data. This
 is an engineering review contract, not saved dependency/lock policy or authority
 for dispatch. No Apply/Publish or test writer flags are needed for preview.
