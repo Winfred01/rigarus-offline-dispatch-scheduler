@@ -18,6 +18,39 @@ from rigarus_backend.storage import DRAFT_ASSIGNMENTS, initialize_database
 
 
 class SidecarTests(unittest.TestCase):
+    def test_daily_evidence_desktop_auth_readonly_identity_and_restart(self):
+        initialize_database(self.database)
+        from rigarus_backend.roster import CrewDraft
+        from rigarus_backend.roster_store import CrewStore
+        from rigarus_backend.daily_evidence import read_desktop
+
+        crew = CrewStore(self.database).save(
+            CrewDraft("Synthetic daily desktop", "Civil")
+        )
+        expected = read_desktop(
+            self.database, "Crew", crew.id, "2026-12-31", "2027-01-02"
+        )
+        token = secrets.token_hex(32)
+        process = self.launch(token)
+        port = self.read_port(process)
+        path = f"/daily-calendars/desktop/Crew/{crew.id}?start_date=2026-12-31&end_date=2027-01-02"
+        self.assertEqual(self.request(port, "GET", path)[0], 401)
+        code, value = self.request(port, "GET", path, token)
+        self.assertEqual(code, 200, value)
+        self.assertEqual(value, expected)
+        code, status = self.request(
+            port, "GET", "/daily-calendars/desktop-profile", token
+        )
+        self.assertEqual(code, 200)
+        self.assertEqual(status["database_identity"], value["database_identity"])
+        process.stdin.close()
+        self.assertEqual(process.wait(timeout=10), 0)
+        restarted = self.launch(token)
+        port = self.read_port(restarted)
+        self.assertEqual(self.request(port, "GET", path, token)[1], expected)
+        restarted.stdin.close()
+        self.assertEqual(restarted.wait(timeout=10), 0)
+
     def test_restore_backend_separate_optin_auth_receipt_and_default_restart(self):
         from uuid import uuid4
         from rigarus_backend.project_store import ProjectStore

@@ -931,6 +931,7 @@ function Select-WorkingProject($Window, [string]$Owner) {
 function Open-SyntheticWorkingCalendar($Window, [string]$Scope, [string]$Owner) {
     Invoke-Button $Window 'Schedule'
     Invoke-Button $Window 'Working calendars'
+    Invoke-Button $Window 'Legacy AM/PM — Existing Records'
     Select-AssignmentChoice $Window 'working-scope' '' $Scope
     if ($Scope -eq 'Project') {
         # Large native-select options expose disabled proxies without SelectionItem.
@@ -1034,6 +1035,7 @@ function Assert-AvailabilityCell($Window, [string]$Date, [string]$Slot, [string]
 function Open-SyntheticAvailability($Window) {
     Invoke-Button $Window 'People'
     Invoke-Button $Window 'Availability'
+    Invoke-Button $Window 'Legacy AM/PM — Existing Records'
     Find-Control $Window $automationId 'availability-date' | Out-Null
     Set-Field $Window 'availability-date' '2026-12-31'
     Invoke-Button $Window 'Go to availability date'

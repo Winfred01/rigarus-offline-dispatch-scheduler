@@ -141,6 +141,49 @@ impl Sidecar {
         matches!(self.child.try_wait(), Ok(None))
     }
 
+    pub fn read_daily_evidence(
+        &self,
+        scope: &str,
+        id: i64,
+        start: &str,
+        end: &str,
+    ) -> Result<Value, String> {
+        let path = crate::daily_evidence::path(scope, id, start, end)?;
+        let read = |path: &str| -> Result<Value, String> {
+            let mut r = self
+                .client
+                .get(self.url(path))
+                .timeout(Duration::from_secs(15))
+                .bearer_auth(&self.token)
+                .send()
+                .map_err(|e| {
+                    if e.is_timeout() {
+                        "Daily evidence read timed out. Reload; no capacity certified.".into()
+                    } else {
+                        SERVICE_UNAVAILABLE.to_string()
+                    }
+                })?;
+            if !r.status().is_success() {
+                return Err("Daily evidence source is unavailable or busy. Reload; missing records were not assumed.".into());
+            }
+            let mut bytes = Vec::new();
+            r.by_ref()
+                .take(crate::daily_evidence::LIMIT as u64 + 1)
+                .read_to_end(&mut bytes)
+                .map_err(|_| "Daily evidence response could not be read.")?;
+            if bytes.len() > crate::daily_evidence::LIMIT {
+                return Err("Daily evidence response exceeds its limit.".into());
+            }
+            serde_json::from_slice(&bytes)
+                .map_err(|_| "Daily evidence response is invalid. Reload.".into())
+        };
+        let status = read("/daily-calendars/desktop-profile")?;
+        let identity = crate::daily_evidence::profile(&status)?;
+        let value = read(&path)?;
+        crate::daily_evidence::response(&value, identity, scope, id, start, end)?;
+        Ok(value)
+    }
+
     pub fn read_demo(&self) -> Result<DemoProject, String> {
         self.send(self.client.get(self.url("/demo")))
     }

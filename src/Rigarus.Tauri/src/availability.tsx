@@ -11,6 +11,7 @@ import {
   type AvailabilitySnapshot,
 } from "./availability-fields";
 import type { Person, Crew } from "./workspace-data";
+import { DailyEvidence, EvidenceModes } from "./daily-evidence";
 
 type Edit = {
   start_date: string;
@@ -30,6 +31,20 @@ type Change = {
 };
 
 export function AvailabilityCalendar() {
+  const [daily, setDaily] = useState(true);
+  const controls = <EvidenceModes daily={daily} onChange={setDaily} />;
+  return daily ? (
+    <DailyEvidence employee navigation={controls} />
+  ) : (
+    <LegacyAvailabilityCalendar navigation={controls} />
+  );
+}
+
+function LegacyAvailabilityCalendar({
+  navigation,
+}: {
+  navigation: React.ReactNode;
+}) {
   const [people, setPeople] = useState<Person[]>([]),
     [crews, setCrews] = useState<Crew[]>([]);
   const [selected, setSelected] = useState(0),
@@ -255,6 +270,11 @@ export function AvailabilityCalendar() {
     <main className="schedule-page project-master availability-page">
       <p className="breadcrumb">People / Availability</p>
       <h1>Employee availability</h1>
+      {navigation}
+      <p>
+        <strong>Legacy AM/PM — Existing Records.</strong> Full day here updates
+        AM and PM legacy cells, not independent Full Day Availability.
+      </p>
       <p>
         Record dates and half-days explicitly. Blank dates are Not recorded,
         including weekends. Availability is not a job assignment, leave approval
@@ -497,8 +517,10 @@ export function AvailabilityCalendar() {
             <p key={change.id}>
               Revision {change.revision} · {change.start_date} –{" "}
               {change.end_date} ·{" "}
-              {change.slot === "FullDay" ? "Full day" : change.slot} ·{" "}
-              {availabilityText(change.state)}
+              {change.slot === "FullDay"
+                ? "Full day (Legacy AM + PM)"
+                : change.slot}{" "}
+              · {availabilityText(change.state)}
               <br />
               <small>{change.recorded_at}</small>
             </p>
@@ -558,7 +580,7 @@ export function AvailabilityCalendar() {
                     })
                   }
                 >
-                  <option value="FullDay">Full day (AM + PM)</option>
+                  <option value="FullDay">Full day (Legacy AM + PM)</option>
                   <option>AM</option>
                   <option>PM</option>
                 </select>

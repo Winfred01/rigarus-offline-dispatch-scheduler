@@ -1,5 +1,19 @@
 # M0 acceptance walkthrough
 
+## Full Day daily-evidence desktop read-only check (#101/26/77)
+
+Follow the [fresh Design-First mapping](design/2026-11-29-daily-evidence-desktop.md)
+and [actual native/regression matrix](acceptance/2026-11-29-daily-evidence-desktop.md).
+Open Schedule Working calendars or People Availability: compare Full Day Daily
+Evidence with raw Legacy AM/PM for the same owner/week; check daily and source
+revision, missing/negative/Needs Review/Stale and notes. Current at load is not
+dispatch approval. Legacy's paired Full day remains two old slots; preserve its
+edit/history behavior and verify Cancel without business writes. Only use official
+Stores in an exact isolated synthetic profile for an intentional source edit,
+record its separate logical delta, then reload and check Stale/negative retention.
+No new daily Save, Apply, Publish or production switch. Actual native/offline/
+keyboard/Narrator/installer conditions must be recorded separately from contracts.
+
 ## Mixed Employee Week compatibility follow-up (#71,143)
 
 Use the [fresh plan](design/2026-11-28-issue-71-full-day-week.md) and

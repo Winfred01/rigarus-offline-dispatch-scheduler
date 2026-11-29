@@ -1,5 +1,10 @@
 # Issue143 — pre-export pilot capability audit and remaining gates
 
+Further G02 follow-up: [daily calendar/availability desktop evidence](2026-11-29-daily-evidence-desktop.md)
+adds read-only Full Day versus raw Legacy comparison, not a production daily
+editor. The source audit below remains historical. Global typed daily search,
+142, backup/recovery and remaining native/offline/customer gates stay independent.
+
 Follow-up: [Employee Week Full Day/legacy compatibility](2026-11-28-issue-71-full-day-week.md)
 addresses only that G02 personal-view gap. The dated audit below remains its
 original source snapshot; independent daily Availability/calendar editing,
