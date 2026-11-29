@@ -1,5 +1,18 @@
 # M0 acceptance walkthrough
 
+## Mixed Employee Week compatibility follow-up (#71,143)
+
+Use the [fresh plan](design/2026-11-28-issue-71-full-day-week.md) and
+[candidate-specific results](acceptance/2026-11-28-issue-71-full-day-week.md).
+On an isolated synthetic profile, choose a worker with a Full Day visit and old
+AM/PM visits. Check both typed equal IDs, exact actual Crew/borrowed marker, Rig,
+notes/revision/checks. Locate each kind, then return to Employee Week; no retained
+target may redirect the user back. Switch to an unassigned Home Crew peer and a
+borrowed worker, reload, preview, Escape and reopen. Preview is DRAFT NOT CONFIRMED;
+PDF/Excel remain disabled. Legacy availability remains labelled and cannot prove
+daily eligibility. Compare coherent all-table digest/integrity/FK and journals;
+record actual native conditions separately from offline/customer acceptance.
+
 ## Issue19 desktop downstream comparison
 
 Follow [synthetic preparation and native walkthrough](../samples/synthetic-only/downstream-preview.md)

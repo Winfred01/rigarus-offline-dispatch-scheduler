@@ -1,5 +1,11 @@
 # Issue143 — pre-export pilot capability audit and remaining gates
 
+Follow-up: [Employee Week Full Day/legacy compatibility](2026-11-28-issue-71-full-day-week.md)
+addresses only that G02 personal-view gap. The dated audit below remains its
+original source snapshot; independent daily Availability/calendar editing,
+global Full Day search, backup/recovery, qualification and142 remain separate.
+Formal exports are still deferred and no pilot release readiness is inferred.
+
 ## Decision, baseline and evidence scope
 
 The project owner's November28 instruction changes priority to existing desktop
