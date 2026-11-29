@@ -93,7 +93,7 @@ export function Schedule(props: ScheduleProps) {
     );
   return (
     <>
-      {props.view !== "Employee Week" && (
+      {props.view !== "Employee Week" && props.view !== "Working calendars" && (
         <div className="legacy-mode-banner">
           <strong>Legacy AM/PM compatibility</strong> — retained historical
           workflow, not new Full Day scheduling.{" "}

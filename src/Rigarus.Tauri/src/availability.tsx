@@ -517,8 +517,10 @@ function LegacyAvailabilityCalendar({
             <p key={change.id}>
               Revision {change.revision} · {change.start_date} –{" "}
               {change.end_date} ·{" "}
-              {change.slot === "FullDay" ? "Full day" : change.slot} ·{" "}
-              {availabilityText(change.state)}
+              {change.slot === "FullDay"
+                ? "Full day (Legacy AM + PM)"
+                : change.slot}{" "}
+              · {availabilityText(change.state)}
               <br />
               <small>{change.recorded_at}</small>
             </p>
@@ -578,7 +580,7 @@ function LegacyAvailabilityCalendar({
                     })
                   }
                 >
-                  <option value="FullDay">Full day (AM + PM)</option>
+                  <option value="FullDay">Full day (Legacy AM + PM)</option>
                   <option>AM</option>
                   <option>PM</option>
                 </select>

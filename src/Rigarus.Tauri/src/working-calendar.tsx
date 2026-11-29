@@ -591,7 +591,7 @@ function LegacyWorkingCalendar({ navigation }: { navigation: ReactNode }) {
                       })
                     }
                   >
-                    <option value="FullDay">Full day (AM + PM)</option>
+                    <option value="FullDay">Full day (Legacy AM + PM)</option>
                     <option>AM</option>
                     <option>PM</option>
                   </select>

@@ -79,6 +79,13 @@ is claimed; current components plus this explicit request specify the extension.
 
 ## Limits and outstanding evidence
 
+Native first-open inspection found the outer Schedule compatibility banner still
+labelled the whole Working calendars page Legacy even while its new Full Day
+mode was selected. Plan follow-up before correcting it: let the calendar's own
+mode controls describe its source, retaining the legacy banner only for actual
+legacy schedule views. Also distinguish a briefly unselected owner with loaded
+options from a truly empty directory. No source/write behavior changes.
+
 No customer-policy ambiguity is resolved by inventing defaults. Full Day evidence
 is not attendance/leave/driver/Rig/weekend/dispatch clearance. Source/profile errors
 fail closed. Existing Legacy writes remain available only through labelled old

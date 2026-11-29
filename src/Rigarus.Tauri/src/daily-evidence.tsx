@@ -318,7 +318,9 @@ export function DailyEvidence({
             : current
               ? `Loaded ${scope} #${id}. Evidence observed at last load; reload after source changes.`
               : !id && !rosterError
-                ? `No ${scope.toLowerCase()} records. Add master records in the existing directory.`
+                ? options.length
+                  ? "Choose an owner to read its daily evidence."
+                  : `No ${scope.toLowerCase()} records. Add master records in the existing directory.`
                 : ""}
       </p>
       {rosterError && (
