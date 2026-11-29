@@ -217,9 +217,7 @@ function App() {
             ? "Equipment"
             : module === "Reports"
               ? "Weekly Export"
-              : panel === "Demo note"
-                ? "Demo note"
-                : "Import preview";
+              : panel;
   useEffect(() => {
     if (!record) return;
     let active = true;

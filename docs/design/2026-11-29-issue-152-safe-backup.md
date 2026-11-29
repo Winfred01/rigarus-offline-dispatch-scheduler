@@ -183,6 +183,13 @@ backup validation or maintenance assertion was weakened. The initial Rust test
 fixture also needed an explicit string-to-JSON conversion; production compilation
 had succeeded. Added independent malformed ZIP/manifest size/compression and
 duplicate-field budget tests; these do not alter the format contract.
+
+Native visual inspection at054f318 showed the existing global definition-list
+grid interleaving backup labels/values. The next minimal UI correction uses an
+explicit two-column backup-detail grid, stacking at narrow widths; Help must also
+receive the actual Backups panel name instead of Import preview. Re-run the native
+lifecycle and keyboard/viewport checks on the corrected product build. No data
+contract, write scope, business policy or other UI module changes are required.
 Raw synthetic databases, packages, logs, screenshots and original design remain
 local. Only code/fixture definitions/sanitized results go to public GitHub. Each
 newly found issue updates this plan before an affected product change.

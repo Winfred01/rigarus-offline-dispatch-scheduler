@@ -1410,3 +1410,14 @@ kbd {
 .backup-dialog dd {
   margin: 0 0 8px;
 }
+.backup-dialog dl {
+  display: grid;
+  grid-template-columns: minmax(110px, 0.35fr) minmax(0, 1fr);
+  gap: 8px 12px;
+}
+@media (max-width: 600px) {
+  .backup-dialog dl {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+}
