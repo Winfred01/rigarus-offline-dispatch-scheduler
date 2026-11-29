@@ -1,5 +1,18 @@
 # Decision register
 
+## Typed global search read-only continuation (November29,2026)
+
+The owner's preceding explicit next task (global FullDayDraft/LegacyHalfDay
+search/Locate, then142) and current continuation authorize this bounded metadata
+reader after148's human merge. Preserve type+ID, source revisions, notes and
+legacy history; no conversion, scheduling inference, new business default or
+production writer. Search budgets and has_more are engineering bounds, not
+customer workload policy. Active saved visits only; cancelled history remains in
+existing history views. Read failures are not0results, and observed revisions
+must be rechecked before Locate. Source timestamps are not live approval. No
+customer UAT, Release, chain Apply, Daily/Restore/Publish gate opening or130 D10
+action follows. See [Design-First mapping](design/2026-11-29-typed-global-search.md).
+
 ## Full Day calendar/availability read-only desktop scope (November29 UTC,2026)
 
 Source: owner's explicit current Full Day Working Calendars and Availability

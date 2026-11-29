@@ -5,6 +5,7 @@ mod draft_journal;
 mod draft_restore;
 mod replanning;
 mod restore_faults;
+mod schedule_search;
 mod sidecar;
 
 use serde::{Deserialize, Serialize};
@@ -61,6 +62,11 @@ async fn read_daily_evidence(
         service.read_daily_evidence(&scope, entity_id, &start_date, &end_date)
     })
     .await
+}
+
+#[tauri::command]
+async fn search_saved_schedules(app: tauri::AppHandle, term: String) -> Result<Value, String> {
+    with_sidecar(app, move |service| service.search_saved_schedules(&term)).await
 }
 
 #[tauri::command]
@@ -384,6 +390,7 @@ fn main() {
             bulk_projects,
             read_demo,
             read_daily_evidence,
+            search_saved_schedules,
             save_demo_note,
             search_projects,
             day_recommendations,

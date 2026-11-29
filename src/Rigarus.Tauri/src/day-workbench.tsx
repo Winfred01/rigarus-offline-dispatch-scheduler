@@ -15,6 +15,7 @@ import { locateScroll, createLocateCue } from "./schedule-locate";
 import {
   savedKey,
   savedKind,
+  locateRevision,
   weekRange,
   revealTypedFilters,
   visitsForCell,
@@ -161,7 +162,11 @@ export function DayWorkbench({
     onDay(next);
     setAttempt((x) => x + 1);
   }
-  async function locate(recordKind: SavedKind, id: number) {
+  async function locate(
+    recordKind: SavedKind,
+    id: number,
+    expectedRevision?: number,
+  ) {
     if (!savedKind(recordKind) || !Number.isSafeInteger(id) || id <= 0) {
       setError("Choose a record type and a positive saved ID.");
       return false;
@@ -187,7 +192,8 @@ export function DayWorkbench({
         !row ||
         value.target?.record_kind !== recordKind ||
         value.target.id !== id ||
-        value.target.revision !== row.revision
+        value.target.revision !== row.revision ||
+        !locateRevision(expectedRevision, row)
       )
         throw Error("Wrong target");
       const revealed = revealTypedFilters({ crew, project }, row);
@@ -205,7 +211,7 @@ export function DayWorkbench({
     } catch {
       if (alive.current && epoch.current.current(ticket))
         setError(
-          "Locate failed: the typed record may be removed, cancelled or unreadable. Week and filters were retained; reload and check its type/ID.",
+          "Locate failed: the typed record may have changed, been removed, cancelled or become unreadable. Week and filters were retained; reload/search again and check its type/ID/revision.",
         );
       return false;
     } finally {
@@ -255,7 +261,11 @@ export function DayWorkbench({
   useEffect(() => {
     if (target && target !== consumed.current) {
       consumed.current = target;
-      void locate(target.record_kind ?? "LegacyHalfDay", target.id);
+      void locate(
+        target.record_kind ?? "LegacyHalfDay",
+        target.id,
+        target.revision,
+      );
     }
   }, [target]);
   useEffect(() => {

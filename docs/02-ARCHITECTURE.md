@@ -1,5 +1,25 @@
 # Architecture
 
+## Typed global saved-schedule search (#99/119/143)
+
+GlobalSearch retains master results and adds a fixed authenticated read-only
+`/schedule-search?term=...` projection. One pinned query-only schema/profile read
+selects both active FullDayDraft and LegacyHalfDay metadata without conversion or
+resource approval. Unicode casefold literal substring search is bounded to160
+query characters,200returned rows plus explicit has_more,1MiB and10s SQL budget.
+Rust binds the current profile and echoed query, validates complete typed shapes,
+dates/slots/revisions/false gates and bounds bytes before parsing;15s per read.
+No path/SQL/schema/writer or historical recovery action is exposed.
+
+The existing popover uses debounce, one physical saved-schedule read and latest-
+query replacement. Closed/superseded responses cannot populate a new search.
+Display at most100 loaded matches with an honest refine notice, not a complete
+count. Metadata is observed at read, not Current/dispatch permission. Opening
+carries kind+ID+revision to the existing coherent Workbench Locate; changed,
+missing or cancelled targets retain the prior week/filters and report failure.
+Master reader defaults remain unchanged; only GlobalSearch skips its redundant
+legacy-only assignment fan-out. See [pre-code plan](design/2026-11-29-typed-global-search.md).
+
 ## Full Day daily-evidence desktop compatibility (#101/26/77)
 
 Working Calendars and People Availability default to a shared read-only daily

@@ -16,6 +16,7 @@ import {
 } from "./system-tools";
 import { applyAppearance, parseAppearance, appearanceKey } from "./appearance";
 import { readWorkspace } from "./workspace-data";
+import { searchTarget } from "./search-records";
 import type { SavedTarget } from "./workbench-state";
 import { Dialog } from "./dialog";
 import { localToday, type AssignmentSeed } from "./assignment-fields";
@@ -258,11 +259,7 @@ function App() {
       setModule("Schedule");
       setView("Job Schedule");
       setAssignmentSeed(undefined);
-      setTarget({
-        id: value.id,
-        date: value.date,
-        record_kind: "LegacyHalfDay",
-      });
+      setTarget(searchTarget(value));
       return;
     }
     setModule(
@@ -470,8 +467,8 @@ function App() {
             </dl>
           )}
           <p>
-            Home Crew, default Rig and driver status are master data. Actual
-            staffing not assigned.
+            Home Crew, default Rig and driver status are master data. They do
+            not establish actual dated staffing or dispatch approval.
           </p>
           {record.type === "Person" && !recordError && !!details.length && (
             <button onClick={() => openEmployeeWeek(record.id)}>

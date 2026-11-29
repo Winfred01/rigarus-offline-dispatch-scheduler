@@ -184,6 +184,39 @@ impl Sidecar {
         Ok(value)
     }
 
+    pub fn search_saved_schedules(&self, term: &str) -> Result<Value, String> {
+        crate::schedule_search::query(term)?;
+        let term = term.trim();
+        let read = |request: RequestBuilder| -> Result<Value, String> {
+            let mut r=request.timeout(Duration::from_secs(15)).bearer_auth(&self.token).send()
+                .map_err(|_|"Saved schedule search timed out or the service is unavailable. Retry search.")?;
+            if !r.status().is_success() {
+                return Err("Saved schedule search is unavailable or busy. Retry; no empty result was assumed.".into());
+            }
+            let mut bytes = Vec::new();
+            r.by_ref()
+                .take(crate::schedule_search::LIMIT as u64 + 1)
+                .read_to_end(&mut bytes)
+                .map_err(|_| "Cannot read saved schedule search.")?;
+            if bytes.len() > crate::schedule_search::LIMIT {
+                return Err("Saved schedule search exceeds its response limit.".into());
+            }
+            serde_json::from_slice(&bytes)
+                .map_err(|_| "Saved schedule search response is invalid.".into())
+        };
+        let profile = read(
+            self.client
+                .get(self.url("/daily-calendars/desktop-profile")),
+        )?;
+        let identity = crate::daily_evidence::profile(&profile)?;
+        let mut endpoint = reqwest::Url::parse(&self.url("/schedule-search"))
+            .map_err(|_| "Saved search endpoint is unavailable.")?;
+        endpoint.query_pairs_mut().append_pair("term", term);
+        let value = read(self.client.get(endpoint))?;
+        crate::schedule_search::validate(&value, identity, term)?;
+        Ok(value)
+    }
+
     pub fn read_demo(&self) -> Result<DemoProject, String> {
         self.send(self.client.get(self.url("/demo")))
     }
