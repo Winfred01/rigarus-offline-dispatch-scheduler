@@ -13,6 +13,9 @@ from rigarus_backend.assignment_store import AssignmentStore
 from rigarus_backend.assignments import AssignmentDraft
 from rigarus_backend.staffing_store import StaffingStore
 from rigarus_backend.recommendation_adapter import SnapshotReadError
+from rigarus_backend.rig_store import RigStore
+from rigarus_backend.rigs import RigDraft
+from rigarus_backend.daily_rig_store import DailyRigStore, RigAllocationInput
 
 
 class WorkbenchTests(unittest.TestCase):
@@ -42,6 +45,106 @@ class WorkbenchTests(unittest.TestCase):
             "/schedule-workbench/week",
             params=dict(start_date="2026-11-22", end_date="2026-11-28"),
         )
+
+    def test_employee_week_mixed_actual_members_rig_notes_and_equal_id_are_readonly(
+        self,
+    ):
+        worker = self.employee(home=self.c1.id)
+        other = self.employee(home=self.c1.id)
+        day = DayDraftStore(self.database).save(
+            DayDraft(
+                self.work.id,
+                self.c1.id,
+                "2026-11-23",
+                "Synthetic full note",
+                (worker.id,),
+            ),
+            self.day["id"],
+            self.day["revision"],
+        )
+        StaffingStore(self.database).save(self.old.id, [worker.id], self.old.revision)
+        rig = RigStore(self.database).save(RigDraft("SYN-WEEK-R1", "Synthetic vehicle"))
+        DailyRigStore(self.database).save_allocation(
+            "FullDayDraft",
+            day["id"],
+            RigAllocationInput(
+                rig.id, rig.id, True, True, True, "Synthetic week evidence", 0
+            ),
+            day["revision"],
+            0,
+        )
+        with closing(sqlite3.connect(self.database)) as c:
+            before = list(c.iterdump())
+        result = self.read()
+        self.assertEqual(result.status_code, 200, result.text)
+        rows = result.json()["records"]
+        selected = [
+            r
+            for r in rows
+            if r["staffing_configured"]
+            and any(w["id"] == worker.id for w in r["workers"])
+        ]
+        self.assertEqual(
+            {(r["record_kind"], r["id"]) for r in selected},
+            {("FullDayDraft", day["id"]), ("LegacyHalfDay", self.old.id)},
+        )
+        self.assertEqual(day["id"], self.old.id)
+        self.assertFalse(any(w["id"] == other.id for r in rows for w in r["workers"]))
+        full = next(r for r in selected if r["record_kind"] == "FullDayDraft")
+        old = next(r for r in selected if r["record_kind"] == "LegacyHalfDay")
+        self.assertEqual(full["actual_rig_id"], rig.id)
+        self.assertEqual(full["notes"], "Synthetic full note")
+        self.assertEqual(old["slot"], "PM")
+        self.assertEqual(old["workers"][0]["home_crew_id"], self.c1.id)
+        self.assertEqual(old["crew_id"], self.c2.id)
+        for r in selected:
+            self.assertEqual(r["validation_status"], "Pending")
+            self.assertFalse(r["applyable"] or r["publishable"])
+            self.assertEqual(self.locate(r["record_kind"], r["id"]).status_code, 200)
+        with closing(sqlite3.connect(self.database)) as c:
+            self.assertEqual(list(c.iterdump()), before)
+            self.assertEqual(c.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+            self.assertEqual(c.execute("PRAGMA foreign_key_check").fetchall(), [])
+
+    def test_employee_week_cross_year_latest_members_and_cancelled_history_preserved(
+        self,
+    ):
+        worker = self.employee(home=self.c1.id)
+        row = DayDraftStore(self.database).save(
+            DayDraft(
+                self.work.id,
+                self.c1.id,
+                "2027-01-01",
+                "Synthetic new year",
+                (worker.id,),
+            ),
+            self.day["id"],
+            self.day["revision"],
+        )
+        query = dict(start_date="2026-12-27", end_date="2027-01-02")
+        result = self.client.get("/schedule-workbench/week", params=query)
+        self.assertEqual(result.status_code, 200, result.text)
+        full = result.json()["records"][0]
+        self.assertEqual(
+            (full["id"], full["revision"], full["workers"][0]["id"]),
+            (row["id"], 2, worker.id),
+        )
+        DayDraftStore(self.database).cancel(row["id"], row["revision"])
+        with closing(sqlite3.connect(self.database)) as c:
+            before = list(c.iterdump())
+        result = self.client.get("/schedule-workbench/week", params=query)
+        self.assertEqual(result.status_code, 200, result.text)
+        self.assertEqual(result.json()["records"], [])
+        self.assertEqual(self.locate("FullDayDraft", row["id"]).status_code, 409)
+        with closing(sqlite3.connect(self.database)) as c:
+            self.assertEqual(list(c.iterdump()), before)
+            self.assertEqual(
+                c.execute(
+                    "SELECT count(*) FROM DayDraftChanges WHERE AssignmentId=?",
+                    (row["id"],),
+                ).fetchone()[0],
+                3,
+            )
 
     def locate(self, kind, identity):
         return self.client.get(f"/schedule-workbench/locate/{kind}/{identity}")

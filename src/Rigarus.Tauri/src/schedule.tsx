@@ -93,19 +93,21 @@ export function Schedule(props: ScheduleProps) {
     );
   return (
     <>
-      <div className="legacy-mode-banner">
-        <strong>Legacy AM/PM compatibility</strong> — retained historical
-        workflow, not new Full Day scheduling.{" "}
-        <button
-          onClick={() => {
-            setIgnoredSeed(props.seed);
-            setLegacy(false);
-            props.onView("Job Schedule");
-          }}
-        >
-          Open Full Day workbench
-        </button>
-      </div>
+      {props.view !== "Employee Week" && (
+        <div className="legacy-mode-banner">
+          <strong>Legacy AM/PM compatibility</strong> — retained historical
+          workflow, not new Full Day scheduling.{" "}
+          <button
+            onClick={() => {
+              setIgnoredSeed(props.seed);
+              setLegacy(false);
+              props.onView("Job Schedule");
+            }}
+          >
+            Open Full Day workbench
+          </button>
+        </div>
+      )}
       <LegacySchedule
         {...props}
         seed={props.seed === ignoredSeed ? undefined : props.seed}
@@ -128,6 +130,7 @@ function LegacySchedule({
   onDay,
   employeeId,
   onEmployee,
+  onLocate,
 }: {
   seed?: AssignmentSeed;
   target?: { id: number; date: string };
@@ -137,6 +140,7 @@ function LegacySchedule({
   onDay: (value: string) => void;
   employeeId: number;
   onEmployee: (id: number) => void;
+  onLocate: (target: SavedTarget) => void;
 }) {
   const setDay = onDay;
   const [dateField, setDateField] = useState(day);
@@ -712,6 +716,7 @@ function LegacySchedule({
           days={days}
           employeeId={employeeId}
           onEmployee={onEmployee}
+          onLocate={onLocate}
           rosterBusy={busy}
           rosterError={blocked}
           onRosterReload={() => void refresh(true)}
