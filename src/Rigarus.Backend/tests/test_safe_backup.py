@@ -446,6 +446,59 @@ class SafeBackupTests(unittest.TestCase):
         self.assertEqual(self.run_job(kind="Verify", backup_id=key)["state"], "Failed")
         self.assertEqual(self.digest(), self.before)
 
+    def test_nonempty_draft_versions_and_receipts_preserved_without_restore(self):
+        import test_draft_apply as transaction_fixtures
+
+        # Existing synthetic Draft transaction generates genuine immutable
+        # version/audit/receipt content. No Restore endpoint or DB activation.
+        fixture = transaction_fixtures.TransactionTests()
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        result = fixture.post(fixture.request())
+        self.assertEqual(result.status_code, 200, result.text)
+        root = self.root / "new-history-fixture"
+        db = root / "data" / "rigarus.db"
+        db.parent.mkdir(parents=True)
+        with (
+            closing(sqlite3.connect(fixture.database)) as source,
+            closing(sqlite3.connect(db)) as target,
+        ):
+            source.backup(target)  # Construct a new fixture, never replace a DB.
+        manager = BackupManager(db, enable_test=True, test_root=root, commit="a" * 40)
+        self.addCleanup(manager.close)
+        identity = manager.identity()
+        (root / "safe-backup-test.json").write_text(
+            json.dumps(dict(format=1, synthetic_only=True, profile_id=identity))
+        )
+        with closing(sqlite3.connect(db)) as c:
+            before = logical_digest(c)
+            self.assertGreater(
+                c.execute("SELECT count(*) FROM DraftVersions").fetchone()[0], 0
+            )
+            # DraftVersions itself holds the immutable transaction receipt;
+            # there is no separate DraftTransactionReceipts table in schema21.
+            receipt = c.execute(
+                "SELECT RequestId,PayloadSha,ResultJson FROM DraftVersions LIMIT 1"
+            ).fetchone()
+            self.assertEqual(len(receipt[1]), 64)
+            self.assertEqual(json.loads(receipt[2])["request_id"], receipt[0])
+        key = str(uuid.uuid4())
+        manager.start(key, "Create", None, identity)
+        stop = time.monotonic() + 10
+        while time.monotonic() < stop:
+            job = manager.status(key, identity)["job"]
+            if job["state"] not in ("Queued", "Running"):
+                break
+            time.sleep(0.01)
+        self.assertEqual(job["state"], "Committed", job)
+        p = root / "independent-verification.db"
+        with zipfile.ZipFile(root / "backups" / (key + ".zip")) as z, p.open("xb") as f:
+            f.write(z.read("data/rigarus.db"))
+        with closing(fmt.readonly_database(p)) as c:
+            self.assertEqual(logical_digest(c), before)
+        with closing(sqlite3.connect(db)) as c:
+            self.assertEqual(logical_digest(c), before)
+
     def test_shutdown_during_verify_preserves_archive_and_source(self):
         path, result = self.archive()
         before = path.read_bytes()
