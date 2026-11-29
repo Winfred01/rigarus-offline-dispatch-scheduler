@@ -1,5 +1,16 @@
 # Issue142 — guided tour engineering acceptance
 
+## Current Issue143 follow-up
+
+The latest candidate ec93279 has a [new T01–T10 matrix and native evidence](2026-11-29-issue-143-tour-qualification.md).
+T08 is now PASS with real isolated WebView corruption and quota failure. T10
+remains NOT RUN: nine read/navigation groups passed, but full legacy UIA has
+Foreman-clear and Project-selector FAIL subcases, and some advanced workflows
+remain unexecuted. Exact480/606/613px keyboard/focus subsets PASS after bounded
+product fixes. Narrator, OS DPI and high contrast are still NOT RUN; licensed
+offline VM remains BLOCKED. The PR150 results below remain historical, not
+blanket passes for the new binary. No production/customer/release authorization.
+
 ## Sources, build and scope
 
 Base main `34955a3faffdae6c5043bd7618489eafd34a85b5`, main CI46233462898
@@ -36,7 +47,7 @@ revision's dismissal stays dismissed; upgrades do not force replay. Skip, Finish
 Close, Escape and View-section persist exit. Read/write exceptions are nonfatal;
 write failure warns it may return next launch. Only this key is touched.
 
-## Native T01–T10 matrix
+## Historical PR150 native T01–T10 matrix
 
 PASS is the actual stated scope below. A partial composite remains NOT RUN.
 
