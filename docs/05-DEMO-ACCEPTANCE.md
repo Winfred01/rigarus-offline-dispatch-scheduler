@@ -1,5 +1,18 @@
 # M0 acceptance walkthrough
 
+## First-ready nine-step guide (#142/143)
+
+Use the [fresh design/state contract](design/2026-11-29-issue-142-guided-tour.md)
+and [T01–T10 actual evidence](acceptance/2026-11-29-issue-142-guided-tour.md).
+In an isolated synthetic WebView/profile, first successful authenticated service
+readiness should introduce nine real modules/limits. Finish, step3 Skip, Close and
+Escape persist an exit marker; reopen must not force repetition. Help → Restart
+Guided Tour starts1. View-section actions leave the guide and navigate only;
+they do not create records, apply proposals or execute Restore. Compare coherent
+all-table logical digest, integrity/FK and pending files before/after. Distinguish
+host reopen, automated preference failures, actual Narrator/DPI and qualified
+offline install/upgrade/reboot. Tour completion is not UAT or dispatch approval.
+
 ## Full Day daily-evidence desktop read-only check (#101/26/77)
 
 Follow the [fresh Design-First mapping](design/2026-11-29-daily-evidence-desktop.md)

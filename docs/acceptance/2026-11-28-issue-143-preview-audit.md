@@ -1,5 +1,11 @@
 # Issue143 — pre-export pilot capability audit and remaining gates
 
+G04 follow-up: [first-ready guided tour](2026-11-29-issue-142-guided-tour.md)
+adds nine actual-module introductions, local dismissal and Help replay. Its
+candidate-specific T01–T10 evidence does not qualify the full customer release,
+backup/disaster recovery, disconnected install/upgrade/reboot, final accessibility
+or UAT. Historical tour-absent entries below remain dated audit observations.
+
 Next G02 follow-up: [typed global search plan](../design/2026-11-29-typed-global-search.md)
 adds read-only FullDayDraft/LegacyHalfDay search and revision-bound Locate. The
 dated gap table remains historical;142, backup/recovery and actual native/offline/

@@ -2,14 +2,14 @@
 
 [中文使用说明书](USER-GUIDE.zh-CN.md) · [Project README](../README.md)
 
-**Edition:** November28,2026 downstream engineering preview. **Source baseline:** main
-`8bfdfc8` plus product `7c876f5` (human review pending). This is not an assigned preview release. The desktop
+**Edition:** November29,2026 guided-tour engineering preview. **Source baseline:** main
+`34955a3` plus the Issue142 guided-tour slice (human review pending). This is not an assigned preview release. The desktop
 interface is English. Confirm the commit of your installed build.
 It is an operator reference, not customer acceptance or production authorization.
 
 The owner now prioritizes a limited feature review before formal exports. PDF/Excel
 is a **Future Update**, excluded from that review. The first-run guided tour and
-Help replay are not yet available. Read-only downstream comparison now
+Help replay are described below. Read-only downstream comparison now
 accepts explicitly supplied synthetic review inputs; it is not a saved dependency
 manager or operational chain writer. See the
 [current results and remaining gates](acceptance/2026-11-28-issue-19-desktop.md).
@@ -87,7 +87,7 @@ or assume an AM/PM record proves a whole day.
 | --- | --- |
 | Projects, Crews, employees, Foreman, Rig inventory | Desktop management available |
 | Weekly boards, existing Drafts, actual worker selection, Locate | Desktop legacy compatibility available |
-| Working calendars and employee availability | Desktop half-day controls; independent daily backend also exists |
+| Working calendars and employee availability | Read-only Full Day Daily Evidence and raw Legacy AM/PM comparison; Legacy editors/history retained |
 | Full-day Drafts, daily date generation and resource checks | Backend engineering; production daily writes remain closed |
 | Full-day WorkItem Auto-Recommend | Read-only date alternatives, explanations and Current/Stale checks |
 | Full-day weekly boards | Read-only daily/legacy workbench, typed Locate and saved resource checks |
@@ -95,8 +95,8 @@ or assume an AM/PM record proves a whole day.
 | Exact unconfirmed Draft recording, versions and single-version Restore | Implemented with synthetic-only write opt-in and original-request recovery; production writers closed; qualification incomplete |
 | Multi-WorkItem chain replanning | Auto-Recommend → Preview Downstream Impact: temporary synthetic review scope, Before/After, locks/reasons, dual sort and source Refresh; no chain Apply |
 | Locks, overrides and formal dispatch Apply/Publish | Not available as a complete production workflow |
-| Employee Week / schedule search | Legacy AM/PM workflow; Full Day coverage is not implemented here |
-| First-run guided tour / Help replay | Planned in142; unavailable at this baseline |
+| Employee Week / schedule search | Both typed FullDayDraft and LegacyHalfDay; actual saved workers and exact type/ID/revision Locate |
+| First-run guided tour / Help replay | Nine steps after local service readiness; persistent exit and Help → Restart Guided Tour |
 | Published schedules and company/Crew/employee PDF/Excel | Disabled / Future Update; excluded from the limited pre-export review |
 
 Every Draft/proposal remains **Validation Pending**. Do not distribute it as a
@@ -154,10 +154,11 @@ Details and review use the same typed Locate; Enter opens the focused card.
 Choose a WorkItem or its detail **Auto-Recommend** for the existing read-only
 Remaining Days preview. Neither the preview nor Locate saves an assignment.
 
-The independent daily editor is not available yet. **Legacy compatibility** keeps
+The independent daily editor remains synthetic-gated. **Legacy compatibility** keeps
 the old half-day workflow separately labeled; **Open Full Day workbench** returns.
-Global Schedule search currently indexes legacy visits; use the typed Locator
-for daily IDs. Employee Week and calendar entry still use legacy controls.
+Global Schedule search and Employee Week include both daily and legacy records.
+Calendar/Availability entry retains a separately labelled Legacy editor; the
+independent Daily Evidence display is read-only.
 
 <a id="startup"></a>
 ## 2. Install and start
@@ -177,6 +178,26 @@ for daily IDs. Employee Week and calendar entry still use legacy controls.
 Use a complete reviewed package. Copying the desktop EXE alone omits its local
 service/resources. Build instructions belong in the [README](../README.md#develop-and-test-windows);
 operators do not need to run source-code commands.
+
+### First-run guide
+
+After the local service is ready, **Welcome to Rigarus Dispatch** introduces:
+Welcome → Projects → People/Crews/Rigs → Calendars/Availability → Schedule/
+Employee Week → Auto-Recommend → Downstream Impact → History/Recovery → Help.
+Use **Previous**, **Next**, **Skip Tour**, **Finish Tour**, the close button or
+Escape. Step and total are announced; the text scrolls independently of controls.
+View-section links leave the guide and navigate only; they never create records,
+apply recommendations or load synthetic JSON. **Help → Restart Guided Tour**
+always returns to Step1, including after completion or skipping.
+
+An exit marker (format/content version and status only) is stored in this Windows
+user's local application WebView preferences, not in a business database. Reopen
+does not force the tour again, including content updates. Another Windows user or
+fresh WebView store has its own first-use state. Corrupt/missing state prompts
+again after readiness; blocked storage never prevents using the app and failed
+save warns that next launch may repeat. A service failure offers **Retry tour
+readiness**, without claiming business features are ready. The guide does not
+change business records or enable any production gate.
 
 <a id="navigation"></a>
 ## 3. Navigation and search
@@ -282,6 +303,10 @@ the desktop selection alone does not complete those checks.
 ## 8. Crew and Project working calendars
 
 1. Open **Schedule → Working calendars**.
+   **Full Day — Daily Evidence** is the default read-only view: select Crew or
+   Project/week, inspect recorded state, source and revision, then Reload.
+   Missing is not Working; Stale/Needs Review does not certify dispatch.
+   For the historical editing instructions below, switch to **Legacy AM/PM**.
 2. Select **Crew** or **Project**, choose the record and week.
 3. Inspect a cell or select **Record working dates**. Enter the inclusive dates,
    displayed legacy coverage and **Can work / Cannot work / Not recorded**.
@@ -300,6 +325,9 @@ new independent daily contract or an automatic historical conversion.
 ## 9. Employee availability
 
 1. Open **People → Availability**, select the employee and week.
+   The default Full Day daily view compares independent daily evidence with raw
+   AM/PM and their revisions. Two Available old halves do not prove Full Day
+   Available. Switch to **Legacy AM/PM** for the historical edit actions below.
 2. Select a cell or **Record availability**.
 3. Choose the inclusive date range, displayed coverage and **Available /
    Unavailable / Not recorded**, then **Save availability**.
@@ -337,7 +365,8 @@ sendable confirmed schedule or contact employees.
    consecutive Locate requests replace the old cue. Press Enter on the focused
    card to open details.
 
-Locate uses the stable assignment identity, so same-day AM and PM remain
+Locate uses record kind + stable ID and checked revision, so FullDayDraft #1,
+LegacyHalfDay #1, and same-day AM and PM remain
 distinguishable. It does not change SQLite. Cancelled/missing targets produce
 feedback instead of being recreated. Reload stale data before trying again.
 The review shows observed calendar/staffing feedback, not all backend daily
