@@ -92,15 +92,17 @@ D10 requests/pending/receipts were not inspected, retried or altered.
 | D source revision | PASS | Official separate edit above, final UI Reload resolves November23 NotWorking/Stale while detail still shows recorded Working; no renewed Current |
 | E Employee A→B→A | PASS | Native keyboard selections, B has no daily evidence and no A state; return restores A's own evidence |
 | E Project/Crew and inactive | PASS | Independent scope selection; inactive Employee3 retained Unavailable/history and long name, not deleted |
-| E forced delayed switching / rapid Crew race | NOT RUN | Normal sequential switching covered; cancellation/late-response guard covered in automated contract, no forced native delayed response |
+| E forced delayed switching / rapid Crew race | NOT RUN | Normal sequential switching covered; context guards tested and effect cleanup present in code, but forced UI timing itself was not exercised |
 | Legacy access and cancel | PASS | Both legacy modes, existing calendar controls/history and Availability Record dialog; Escape without save; enums/old writer unchanged |
 | Final source-mode presentation | PASS | Existing selected view style and no misleading whole-page Legacy banner in final EXE |
 | F native SQLite Busy/recovery | PASS | Explicit bounded exclusive-lock fixture, Source Error/unavailable, lock release/WAL restore/no DML, successful Reload |
 | F normal close/reopen | PASS | Owned process normal Alt+F4 and restart, same identity/digest and closed writer flags; not OS reboot evidence |
-| F empty/malformed/date/leap/year | NOT RUN | Real SQLite/API and frontend date/context contracts PASS; native empty DB, invalid date, cross-year/leap navigation not executed |
+| F invalid date/leap/year | PASS | Final native480px view: invalid2028-02-30 shows alert and disables Go;2028-02-29 loads Feb27–Mar4 with missing evidence Unknown;2027-01-01 loads Dec27–Jan2 |
+| F empty database | NOT RUN | Real SQLite/API empty-evidence contracts PASS; native empty database not executed |
 | F timeout/corrupt/truncated/sidecar restart | NOT RUN | Strict Rust/Python contracts PASS; no native HTTP timeout, corrupt response or sidecar termination executed |
 | F keyboard/accessibility | NOT RUN | Real combo keyboard, Escape detail/cancel and Tab to next date verified; UIA names/date/source present. Exhaustive Tab/Shift+Tab/Space and actual Narrator speech not executed |
-| F narrow/DPI | NOT RUN | Long inactive name checked at1442×992. Attempted border resize did not change size; no narrow/125–200% claim |
+| F narrow calendar/detail | PASS | Final EXE approximately480px client/482px outer width, same992px height: source modes and navigation wrap, page/table scrolling, detail close/back visible; Escape returns focus to the date button. Initial border drag did not resize; actual check used the app window Size menu |
+| F DPI | NOT RUN | No125–200% scaling or Narrator claim; long inactive name separately checked at1442×992 |
 | Job Schedule/Crew Board/Employee Week | PASS | Actual native mixed FullDayDraft#1 and LegacyHalfDay#1, explicit worker and separate notes retained; Employee Week shows no invented actual Rig |
 | Typed Locate/Auto-Recommend/BeforeAfter/history | NOT RUN | Full automated regressions PASS; no fresh end-to-end native path executed in this slice |
 | Daily production gate | PASS | Native launched without writer switches; readonly controls only; existing API write-denial and sidecar tests PASS |
