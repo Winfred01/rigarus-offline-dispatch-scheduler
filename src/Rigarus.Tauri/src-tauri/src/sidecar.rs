@@ -24,6 +24,38 @@ const OPEN_DATABASE: &str =
 const INCOMPATIBLE_DATABASE: &str =
     "This database needs a compatible version of Rigarus. Verify the selected database.";
 
+fn validate_desktop_ready(bytes: &[u8]) -> Result<(), String> {
+    if bytes.len() > 1024 {
+        return Err(SERVICE_UNAVAILABLE.into());
+    }
+    let value: Value = serde_json::from_slice(bytes).map_err(|_| SERVICE_UNAVAILABLE)?;
+    if value != serde_json::json!({"status":"ready"}) {
+        return Err(SERVICE_UNAVAILABLE.into());
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod readiness_tests {
+    use super::validate_desktop_ready;
+
+    #[test]
+    fn ready_requires_complete_bounded_health_contract() {
+        assert!(validate_desktop_ready(br#"{"status":"ready"}"#).is_ok());
+        for bytes in [
+            b"null".as_slice(),
+            b"{}",
+            b"[]",
+            b"broken",
+            br#"{"status":"starting"}"#,
+            br#"{"status":"ready","extra":true}"#,
+        ] {
+            assert!(validate_desktop_ready(bytes).is_err());
+        }
+        assert!(validate_desktop_ready(&[b' '; 1025]).is_err());
+    }
+}
+
 #[derive(Deserialize)]
 struct Ready {
     event: String,
@@ -39,6 +71,26 @@ pub struct Sidecar {
 }
 
 impl Sidecar {
+    pub fn desktop_ready(&self) -> Result<(), String> {
+        let mut response = self
+            .client
+            .get(self.url("/health"))
+            .bearer_auth(&self.token)
+            .timeout(Duration::from_secs(15))
+            .send()
+            .map_err(|_| SERVICE_UNAVAILABLE)?;
+        if !response.status().is_success() {
+            return Err(SERVICE_UNAVAILABLE.into());
+        }
+        let mut bytes = Vec::new();
+        response
+            .by_ref()
+            .take(1025)
+            .read_to_end(&mut bytes)
+            .map_err(|_| SERVICE_UNAVAILABLE)?;
+        validate_desktop_ready(&bytes)
+    }
+
     pub fn start(executable: PathBuf, database: PathBuf) -> Result<Self, String> {
         let client = Client::builder()
             .no_proxy()

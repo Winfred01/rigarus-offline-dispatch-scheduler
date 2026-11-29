@@ -1,5 +1,18 @@
 # Decision register
 
+## First-ready offline guided tour (#142, November29,2026)
+
+The owner's explicit current nine-step request authorizes a compact offline
+desktop introduction, Previous/Next/Skip/Finish/Close/Escape and Help replay,
+without business writes, sample creation, schema change or production switches.
+Engineering choice: reuse Appearance's localStorage mechanism, scoped to the
+current Windows user's application WebView store, not a business database.
+Only format/content version and exit status persist; content updates do not
+force replay. Broken/unavailable preferences never prevent normal app use.
+See [pre-code decisions, state diagram and plan](design/2026-11-29-issue-142-guided-tour.md).
+Tour completion is not customer acceptance, operational training certification,
+production permission or Release approval. Preserve mixed typed records and130 D10.
+
 ## Typed global search read-only continuation (November29,2026)
 
 The owner's preceding explicit next task (global FullDayDraft/LegacyHalfDay

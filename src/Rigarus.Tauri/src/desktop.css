@@ -895,13 +895,13 @@ kbd {
 }
 .employee-availability {
   font-size: 12px;
-  color: var(--muted);
+  color: #516783;
 }
 .employee-availability span {
   display: block;
 }
 .employee-unscheduled {
-  color: var(--muted);
+  color: #516783;
 }
 .board-actions[hidden],
 .filter-label[hidden] {
@@ -1264,5 +1264,103 @@ kbd {
 @media (max-width: 700px) {
   .chain-preview .day-preview-fields {
     grid-template-columns: 1fr;
+  }
+}
+
+/* First-ready tour: existing native Dialog, compact controls, scrollable copy. */
+.desktop-dialog.guided-tour-dialog {
+  width: min(660px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  padding: 0;
+  overflow: hidden;
+}
+.guided-tour-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.guided-tour-dialog .dialog-heading {
+  margin: 0;
+  padding: 16px 20px;
+  flex: none;
+}
+.tour-progress {
+  padding: 8px 20px 0;
+  color: #516783;
+  font-size: 0.9rem;
+  flex: none;
+}
+.tour-copy {
+  padding: 0 20px 16px;
+  overflow: auto;
+  min-height: 0;
+  overflow-wrap: anywhere;
+}
+.tour-copy h3 {
+  font-size: 1.15rem;
+  margin: 12px 0;
+}
+.tour-copy h4 {
+  margin: 16px 0 6px;
+}
+.tour-copy p {
+  line-height: 1.5;
+  margin: 6px 0 12px;
+}
+.tour-safety {
+  border-left: 3px solid var(--accent);
+  padding: 10px 12px;
+  background: #f3f6fa;
+}
+.tour-safety p {
+  margin-bottom: 0;
+}
+.tour-links {
+  margin-top: 16px;
+}
+.tour-links button {
+  margin: 0 6px 6px 0;
+}
+.tour-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 20px;
+  border-top: 1px solid #d7e1ef;
+  flex: none;
+  flex-wrap: wrap;
+}
+.tour-linear {
+  display: flex;
+  gap: 8px;
+}
+.tour-notice {
+  position: fixed;
+  bottom: 12px;
+  right: 12px;
+  max-width: min(480px, calc(100vw - 32px));
+  padding: 12px;
+  background: #ffffff;
+  color: #19283e;
+  border: 1px solid #d7e1ef;
+  z-index: 3;
+}
+.tour-notice button {
+  margin-left: 8px;
+}
+@media (forced-colors: active) {
+  .tour-safety {
+    border-color: Highlight;
+  }
+  .tour-footer,
+  .tour-notice {
+    border-color: CanvasText;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .guided-tour-dialog,
+  .tour-copy {
+    scroll-behavior: auto;
+    animation: none;
+    transition: none;
   }
 }

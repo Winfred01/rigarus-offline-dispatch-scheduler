@@ -2,12 +2,12 @@
 
 [English user guide](USER-GUIDE.en.md) · [中文项目概览](README.zh-CN.md)
 
-**文档版本：**2026-11-28 连锁工程预览。**源码基线：**main `8bfdfc8` 加产品提交 `7c876f5`（等待人工审核），并非已命名的预发行版。
+**文档版本：**2026-11-29 首次引导工程预览。**源码基线：**main `34955a3` 加 #142 引导切片（等待人工审核），并非已命名的预发行版。
 软件界面为英文，本文保留实际英文按钮名称，方便对照。使用前核对所安装构建的提交；
 本说明书不是客户验收签收或生产派工许可。
 
 所有者已将限定范围功能评审安排在正式导出之前。PDF/Excel 标注为 **Future Update**，
-不属于本次评审范围。首次启动引导尚未提供；多 WorkItem 连锁只读桌面对比现可使用
+不属于本次评审范围。首次启动九步引导和 Help 重播见下文；多 WorkItem 连锁只读桌面对比现可使用
 显式合成审核输入，不是已保存的依赖管理器或链级写入；参见
 [本轮实际结果及剩余门槛](acceptance/2026-11-28-issue-19-desktop.md)。
 
@@ -69,7 +69,7 @@ Rigarus 面向一名本地调度员，运行于 Windows，无需软件账号或�
 | --- | --- |
 | 项目、Crew、员工、Foreman、Rig 台账 | 桌面可管理 |
 | 周排班板、既有草稿、明确选人、Locate | 桌面旧数据兼容流程可用 |
-| 工作日历、员工可用性 | 桌面为半天控件；另有独立每日后端 |
+| 工作日历、员工可用性 | 只读 Full Day Daily Evidence 对照原始 Legacy AM/PM；保留旧编辑与历史 |
 | 整天 Draft、每日日期生成及资源检查 | 后端工程能力；生产每日写入仍关闭 |
 | 整天 WorkItem Auto-Recommend | 只读日期候选、解释及 Current/Stale 检查 |
 | 整天周排班板 | 只读新旧记录工作台、类型化 Locate 及已保存资源检查 |
@@ -77,8 +77,8 @@ Rigarus 面向一名本地调度员，运行于 Windows，无需软件账号或�
 | 精确未确认 Draft 记录、版本及单版本 Restore | 已实现合成测试写入与原请求恢复；生产写入关闭，验收未齐 |
 | 多 WorkItem 连锁重排 | Auto-Recommend → Preview Downstream Impact：临时合成审核范围、Before/After、锁／原因、双排序及来源复核；无链级 Apply |
 | 锁定、覆盖及正式派工 Apply/Publish | 尚无完整生产操作流程 |
-| Employee Week／排班全局搜索 | 旧 AM/PM 流程；此处尚未覆盖 Full Day |
-| 首次启动引导／Help 重新引导 |142 计划中，本基线尚不可用 |
+| Employee Week／排班全局搜索 | 支持 FullDayDraft 与 LegacyHalfDay；明确保存的实际人员及类型/ID/修订定位 |
+| 首次启动引导／Help 重新引导 | 本地服务就绪后九步介绍，保存退出状态；Help → Restart Guided Tour |
 | 正式排班及公司/Crew/员工 PDF、Excel | 禁用／Future Update，不属于导出前限定评审范围 |
 
 所有 Draft 和候选保持 **Validation Pending（待验证）**，不能当作已确认员工日程
@@ -125,9 +125,9 @@ Stale revision 会保留未提交输入；明确加载当前保存值会替换�
 选择 WorkItem 或详情的 **Auto-Recommend** 可打开原有只读 Remaining Days 推荐。
 推荐和 Locate 都不会保存排班。
 
-独立每日编辑器尚未提供。**Legacy compatibility** 单独保留旧半天流程，使用
-**Open Full Day workbench** 返回。全局 Schedule 搜索目前仅索引旧访问，整天 ID
-使用类型化 Locator；Employee Week 和日历录入仍为旧兼容控件。
+独立每日编辑器仍受合成测试门禁限制。**Legacy compatibility** 单独保留旧半天流程，使用
+**Open Full Day workbench** 返回。全局 Schedule 搜索和 Employee Week 均支持整天及旧半天。
+工作日历和 Availability 的每日证据视图只读；Legacy 编辑器独立保留并明确标注。
 
 <a id="startup"></a>
 ## 2. 安装与启动
@@ -144,6 +144,20 @@ Stale revision 会保留未提交输入；明确加载当前保存值会替换�
 
 必须保留完整安装内容；仅复制桌面 EXE 会缺少配套服务和资源。
 源码构建见[README](../README.md#develop-and-test-windows)，一般操作人员无需执行开发命令。
+
+### 首次启动功能引导
+
+本地服务就绪后，**Welcome to Rigarus Dispatch** 按九步介绍：欢迎 → 项目 →
+员工/Crew/Rig → 日历/Availability → 排班/员工周历 → 自动推荐 → 连锁影响 → 历史/恢复 → 帮助。
+使用 **Previous / Next / Skip Tour / Finish Tour**、关闭按钮或 Escape；正文可滚动，
+操作按钮独立保留。查看模块按钮会安全退出引导并导航，不创建记录、不应用建议、不自动装入 JSON。
+通过 **Help → Restart Guided Tour** 随时从第1步重看。
+
+仅将格式版本、内容版本及退出状态保存在当前 Windows 用户的应用 WebView 本地偏好，
+不写入业务数据库，也不保存项目、人员、数据库路径或 ID。完成、跳过、关闭或 Escape 后重开
+不会强制重播，内容升级也不强制重播。另一用户或全新 WebView 存储有独立首次使用状态。
+标记缺失/损坏时就绪后重新提示；存储失败不阻塞软件，退出会说明下次可能重复。
+服务未就绪时仅显示 **Retry tour readiness**，不冒称功能已可用。引导不开放任何生产开关。
 
 <a id="navigation"></a>
 ## 3. 导航与搜索
@@ -234,6 +248,8 @@ Employee Week 只使用已保存的明确选择，不会自动把整个 Home Cre
 ## 8. Crew 与 Project 工作日历
 
 1. 打开 **Schedule → Working calendars**。
+   默认 **Full Day — Daily Evidence** 只读显示所选 Crew/Project 的每日状态、来源、
+   修订和复核结果；Missing 不等于 Working，Stale 不等于许可。下列旧编辑步骤需先切换 **Legacy AM/PM**。
 2. 选择 **Crew** 或 **Project**，选择记录及周次。
 3. 点击日历格，或 **Record working dates**。填写包含首尾的日期范围、当前界面的
    旧覆盖范围，以及 **Can work / Cannot work / Not recorded**。
@@ -249,7 +265,8 @@ WorkItem 继承父 Project，没有单独覆盖日历。两套日历都明确允
 ## 9. 员工可用性
 
 1. 打开 **People → Availability**，选择员工与周次。
-2. 点击日历格或 **Record availability**。
+2. 默认每日证据视图对照独立 Full Day 与原 AM/PM、修订及来源。两个旧 Available 不证明
+   Full Day Available。下列旧编辑操作需先切换 **Legacy AM/PM**，再点击日历格或 **Record availability**。
 3. 选择包含首尾的日期范围、界面覆盖范围，以及
    **Available / Unavailable / Not recorded**，点击 **Save availability**。
 4. 放弃当前修改使用 **Cancel availability changes**。可查看界面历史；
@@ -281,7 +298,8 @@ Not recorded 保持未知。可用性与实际人员、请假批准、认可司�
 4. 高亮约两秒后清除。减少动态效果时使用静态强调，连续定位替换上一次提示。
    焦点停在卡片时可按 Enter 打开详情。
 
-Locate 按稳定排班身份定位，因此同一天 AM 与 PM 可区分，操作不修改 SQLite。
+Locate 按记录类型、稳定 ID 及检查过的修订定位，因此 FullDayDraft #1 与 LegacyHalfDay #1、
+同一天 AM 与 PM 均可区分，操作不修改 SQLite。
 已取消或找不到的目标会显示反馈，不会自动重建；数据过期先重新加载再试。
 当前 Review 显示日历和人员记录反馈，不等于完整的每日资源验证。
 **Publish schedule unavailable** 仍禁用。
