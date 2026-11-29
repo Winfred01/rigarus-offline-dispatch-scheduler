@@ -1,4 +1,14 @@
 import { useEffect, useRef, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import {
+  scheduleRecords,
+  searchType,
+  latestSearch,
+  type ScheduleSearch,
+  type SearchRead,
+  type SearchRecord,
+} from "./search-records";
+export type { SearchRecord } from "./search-records";
 import { Dialog } from "./dialog";
 import { readWorkspace, type Workspace } from "./workspace-data";
 import {
@@ -9,16 +19,6 @@ import {
   type Appearance,
 } from "./appearance";
 
-export type SearchRecord = {
-  key: string;
-  type: string;
-  id: number;
-  title: string;
-  summary: string;
-  destination: string;
-  projectId?: number;
-  date?: string;
-};
 export function searchRecords(data: Workspace): SearchRecord[] {
   return [
     ...data.projects.map((p) => ({
@@ -64,15 +64,6 @@ export function searchRecords(data: Workspace): SearchRecord[] {
       summary: `${r.type}${r.active ? "" : " · Inactive"}`,
       destination: "Items / Equipment",
     })),
-    ...data.assignments.map((a) => ({
-      key: `assignment-${a.id}`,
-      type: "Schedule",
-      id: a.id,
-      title: `${a.job_number} · ${a.work_type} · ${a.local_date} ${a.slot}`,
-      summary: `${a.site_name} · ${a.crew_name} · Draft · Actual staffing not assigned`,
-      destination: "Schedule / Job Schedule",
-      date: a.local_date,
-    })),
   ];
 }
 
@@ -81,14 +72,47 @@ export function GlobalSearch({
 }: {
   onOpen: (record: SearchRecord) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setIsOpen] = useState(false);
+  const isOpen = useRef(false);
   const [term, setTerm] = useState("");
   const [type, setType] = useState("All types");
   const [records, setRecords] = useState<SearchRecord[]>([]);
   const [index, setIndex] = useState(0);
-  const [busy, setBusy] = useState(false);
+  const [masterBusy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
+  const [saved, setSaved] = useState<SearchRead<ScheduleSearch>>();
+  const reader = useRef<ReturnType<typeof latestSearch<ScheduleSearch>>>(null);
+  if (!reader.current)
+    reader.current = latestSearch(
+      async (query) => {
+        const value = await invoke<ScheduleSearch>("search_saved_schedules", {
+          term: query,
+        });
+        scheduleRecords(value, query);
+        return value;
+      },
+      setSaved,
+      {
+        schedule: (run, ms) => window.setTimeout(run, ms),
+        cancel: (id) => window.clearTimeout(id),
+      },
+    );
+  function setOpen(value: boolean) {
+    if (value && !isOpen.current) {
+      setSaved(undefined);
+      setRecords([]);
+      setBusy(true);
+      setAttempt((n) => n + 1);
+    }
+    if (!value) reader.current?.close();
+    isOpen.current = value;
+    setIsOpen(value);
+  }
+  const query = term.trim();
+  const searchBusy = open && (saved?.term !== query || saved.loading);
+  const busy = masterBusy || searchBusy;
+  const sourceError = error || (saved?.term === query ? saved.error : "");
   const input = useRef<HTMLInputElement>(null);
   const container = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -118,7 +142,7 @@ export function GlobalSearch({
     setBusy(true);
     setError("");
     setRecords([]);
-    void readWorkspace()
+    void readWorkspace(false)
       .then((data) => {
         if (active) setRecords(searchRecords(data));
       })
@@ -132,16 +156,26 @@ export function GlobalSearch({
       active = false;
     };
   }, [open, attempt]);
-  const matches = records.filter(
-    (record) =>
-      (type === "All types" || record.type === type) &&
-      `${record.title} ${record.summary} ${record.id}`
-        .toLocaleLowerCase()
-        .includes(term.trim().toLocaleLowerCase()),
+  useEffect(() => {
+    if (open) reader.current!.search(query);
+    return () => reader.current?.close();
+  }, [open, query, attempt]);
+  const masterMatches = records.filter((record) =>
+    `${record.title} ${record.summary} ${record.id}`
+      .toLocaleLowerCase()
+      .includes(term.trim().toLocaleLowerCase()),
   );
+  const schedules =
+    saved?.term === query && saved.value && !saved.loading
+      ? scheduleRecords(saved.value, query)
+      : [];
+  const loaded = [...masterMatches, ...schedules].filter((r) =>
+    searchType(r, type),
+  );
+  const matches = loaded.slice(0, 100);
   useEffect(() => {
     setIndex(0);
-  }, [term, type]);
+  }, [term, type, saved]);
   useEffect(() => {
     document
       .getElementById(`search-result-${index}`)
@@ -169,9 +203,12 @@ export function GlobalSearch({
           aria-controls="global-results"
           aria-autocomplete="list"
           aria-activedescendant={
-            open && matches[index] ? `search-result-${index}` : undefined
+            open && !busy && !sourceError && matches[index]
+              ? `search-result-${index}`
+              : undefined
           }
           placeholder="Search across the workspace"
+          maxLength={160}
           value={term}
           onFocus={() => setOpen(true)}
           onChange={(event) => {
@@ -191,7 +228,13 @@ export function GlobalSearch({
                   : 0,
               );
             }
-            if (event.key === "Enter" && open && matches[index] && !busy) {
+            if (
+              event.key === "Enter" &&
+              open &&
+              matches[index] &&
+              !busy &&
+              !sourceError
+            ) {
               event.preventDefault();
               choose(matches[index]);
             }
@@ -216,16 +259,21 @@ export function GlobalSearch({
                 "Crew",
                 "Equipment",
                 "Schedule",
+                "Full Day Schedule",
+                "Legacy AM/PM Schedule",
               ].map((value) => (
                 <option key={value}>{value}</option>
               ))}
             </select>
           </label>
           {busy && <p role="status">Searching local records…</p>}
-          {error && (
+          <button disabled={busy} onClick={() => setAttempt((n) => n + 1)}>
+            Reload search
+          </button>
+          {sourceError && (
             <p className="error" role="alert">
-              {error}{" "}
-              <button onClick={() => setAttempt(attempt + 1)}>
+              {sourceError}{" "}
+              <button disabled={busy} onClick={() => setAttempt((n) => n + 1)}>
                 Retry search
               </button>
             </p>
@@ -236,7 +284,7 @@ export function GlobalSearch({
             aria-label="Local search results"
           >
             {!busy &&
-              !error &&
+              !sourceError &&
               matches.map((record, i) => (
                 <button
                   key={record.key}
@@ -256,13 +304,26 @@ export function GlobalSearch({
                 </button>
               ))}
           </div>
-          {!busy && !error && (
+          {!busy && !sourceError && (
             <p role="status">
               {matches.length
-                ? `${matches.length} results · ↑ ↓ to select · Enter to open`
+                ? `${matches.length} displayed of ${loaded.length} loaded matches · ↑ ↓ to select · Enter to open`
                 : "No matches. Try a shorter query or choose All types."}
             </p>
           )}
+          {!busy &&
+            !sourceError &&
+            (loaded.length > 100 || saved?.value?.has_more) && (
+              <p role="status">
+                More records exist. Refine the query; this is a bounded result
+                set, not a complete count.
+              </p>
+            )}
+          <small>
+            Active saved schedules observed at search time. Opening rechecks
+            kind, ID and revision. Cancelled visits remain in history;
+            Validation pending.
+          </small>
         </div>
       )}
     </div>

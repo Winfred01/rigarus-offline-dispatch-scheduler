@@ -5,6 +5,7 @@ export type SavedTarget = {
   id: number;
   date?: string;
   record_kind?: SavedKind;
+  revision?: number;
 };
 export type SavedVisit = {
   record_kind: SavedKind;
@@ -40,6 +41,17 @@ export const savedKey = (r: Pick<SavedVisit, "record_kind" | "id">) =>
   `${r.record_kind}-${r.id}`;
 export function savedKind(value: unknown): value is SavedKind {
   return value === "FullDayDraft" || value === "LegacyHalfDay";
+}
+export function locateRevision(
+  expected: number | undefined,
+  row: { revision: number },
+) {
+  return (
+    expected === undefined ||
+    (Number.isSafeInteger(expected) &&
+      expected > 0 &&
+      expected === row.revision)
+  );
 }
 export function weekRange(day: string) {
   const days = weekDays(day),

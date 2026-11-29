@@ -65,13 +65,17 @@ async function mapReads<T, R>(
   return result;
 }
 
-export async function readWorkspace(): Promise<Workspace> {
+export async function readWorkspace(
+  includeAssignments = true,
+): Promise<Workspace> {
   const [crews, people, rigs, summaries, assignments] = await Promise.all([
     invoke<Crew[]>("search_crews", { term: "" }),
     invoke<Person[]>("search_employees", { term: "" }),
     invoke<Rig[]>("search_rigs", { term: "" }),
     invoke<{ id: number }[]>("search_projects", { term: "" }),
-    invoke<DraftAssignment[]>("list_assignments", { query: {} }),
+    includeAssignments
+      ? invoke<DraftAssignment[]>("list_assignments", { query: {} })
+      : Promise.resolve([]),
   ]);
   const [projects, foremen] = await Promise.all([
     mapReads(summaries, ({ id }) => invoke<Project>("read_project", { id })),

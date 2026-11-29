@@ -14,6 +14,7 @@ from .replanning_api import replanning_router
 from .draft_apply_api import draft_apply_router
 from .draft_restore_api import draft_restore_router
 from .schedule_workbench import workbench_router
+from .schedule_search import schedule_search_router
 from .daily_calendar_api import daily_calendar_router
 from .assignment_api import assignment_router
 from .availability_api import availability_router
@@ -77,6 +78,7 @@ def create_app(
     app.include_router(
         day_draft_router(database_path, enable_writes=enable_day_draft_writes)
     )
+    app.include_router(schedule_search_router(database_path))
     app.include_router(availability_router(database_path))
     app.include_router(
         daily_calendar_router(database_path, enable_writes=enable_daily_calendar_writes)

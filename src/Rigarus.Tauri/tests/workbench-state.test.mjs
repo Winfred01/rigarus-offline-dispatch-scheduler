@@ -13,6 +13,7 @@ function sourceUrl(name, imports = {}) {
 const {
   savedKey,
   savedKind,
+  locateRevision,
   weekRange,
   revealTypedFilters,
   visitsForCell,
@@ -45,6 +46,12 @@ const day = {
   ],
 };
 const old = { ...day, record_kind: "LegacyHalfDay", slot: "PM" };
+test("search observation revision must match before changing Locate week or focus", () => {
+  assert.equal(locateRevision(2, { revision: 2 }), true);
+  for (const n of [0, -1, 1, NaN, 1.5])
+    assert.equal(locateRevision(n, { revision: 2 }), false);
+  assert.equal(locateRevision(undefined, { revision: 2 }), true);
+});
 test("equal integers remain distinct saved kinds, never proposal or generic IDs", () => {
   assert.notEqual(savedKey(day), savedKey(old));
   assert.ok(savedKind("FullDayDraft"));

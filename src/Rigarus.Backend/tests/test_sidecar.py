@@ -18,6 +18,23 @@ from rigarus_backend.storage import DRAFT_ASSIGNMENTS, initialize_database
 
 
 class SidecarTests(unittest.TestCase):
+    def test_typed_schedule_search_authenticated_readonly_and_default_gates(self):
+        initialize_database(self.database)
+        token = secrets.token_hex(32)
+        process = self.launch(token)
+        port = self.read_port(process)
+        self.assertEqual(self.request(port, "GET", "/schedule-search")[0], 401)
+        code, value = self.request(
+            port, "GET", "/schedule-search?term=Synthetic", token
+        )
+        self.assertEqual(code, 200, value)
+        self.assertEqual(value["records"], [])
+        self.assertTrue(value["readonly"])
+        self.assertFalse(value["applyable"] or value["publishable"])
+        self.assertEqual(self.request(port, "POST", "/schedule-search", token)[0], 405)
+        process.stdin.close()
+        self.assertEqual(process.wait(timeout=10), 0)
+
     def test_daily_evidence_desktop_auth_readonly_identity_and_restart(self):
         initialize_database(self.database)
         from rigarus_backend.roster import CrewDraft
