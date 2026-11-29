@@ -364,6 +364,11 @@ async fn with_sidecar<T: Send + 'static>(
     .map_err(|_| "Unable to start the local service. Reopen Rigarus to retry.")?
 }
 
+#[tauri::command]
+async fn desktop_ready(app: tauri::AppHandle) -> Result<(), String> {
+    with_sidecar(app, |service| service.desktop_ready()).await
+}
+
 fn database_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     let root = match std::env::var_os("RIGARUS_SMOKE_DATA_ROOT").filter(|root| !root.is_empty()) {
         Some(root) => PathBuf::from(root),
@@ -386,6 +391,7 @@ fn main() {
     tauri::Builder::default()
         .manage(Mutex::<Option<Sidecar>>::new(None))
         .invoke_handler(tauri::generate_handler![
+            desktop_ready,
             preview_import,
             bulk_projects,
             read_demo,

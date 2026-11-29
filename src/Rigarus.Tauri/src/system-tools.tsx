@@ -423,9 +423,23 @@ export function AppearanceSettings({
   );
 }
 
-export function Help({ view, onClose }: { view: string; onClose: () => void }) {
+export function Help({
+  view,
+  onClose,
+  onRestartTour,
+}: {
+  view: string;
+  onClose: () => void;
+  onRestartTour: () => void;
+}) {
   return (
     <Dialog title={`Help · ${view}`} onClose={onClose}>
+      <h3>First-run guide</h3>
+      <p>
+        Nine offline steps explain actual modules and current safety limits.
+        Replaying the guide does not change business data.
+      </p>
+      <button onClick={onRestartTour}>Restart Guided Tour</button>
       <h3>Find a record</h3>
       <p>
         Ctrl+K focuses local search. Filter by record type. Use ↑/↓ to select
@@ -443,11 +457,12 @@ export function Help({ view, onClose }: { view: string; onClose: () => void }) {
           </p>
           <h3>Plan a draft</h3>
           <p>
-            Expand Unscheduled work items or choose Assign Work Item. Save
-            places the visit in its week. Open a card to edit or cancel the
-            saved draft. Form Cancel makes no write. Actual staffing is separate
-            from Home roster. Review &amp; Publish explains the outstanding
-            safety gates.
+            The Full Day workbench and typed Legacy AM/PM cards retain separate
+            identities. Expand Locate &amp; Auto-Recommend for a saved WorkItem.
+            New daily Save and Restore require isolated engineering opt-in;
+            production writers remain closed. Form Cancel makes no write. Actual
+            staffing is separate from Home roster. Current/Pending is not
+            dispatch approval.
           </p>
         </>
       ) : (
@@ -464,9 +479,10 @@ export function Help({ view, onClose }: { view: string; onClose: () => void }) {
       <h3>Publication and exports</h3>
       <p>
         Formal export requires a validated immutable Published snapshot.
-        Personnel, time off, driver and resource checks are tracked in
-        #22/#15/#23; employee week/export follows #71 and company/Crew reports
-        follow #17/#32.
+        Employee Week already shows saved Full Day and Legacy AM/PM actual
+        assignments. Formal PDF/Excel is a Future Update after the first limited
+        customer feature review; production dispatch and customer UAT still
+        require separate approval.
       </p>
     </Dialog>
   );

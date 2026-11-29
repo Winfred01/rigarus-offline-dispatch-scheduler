@@ -19,6 +19,8 @@ import { readWorkspace } from "./workspace-data";
 import { searchTarget } from "./search-records";
 import type { SavedTarget } from "./workbench-state";
 import { Dialog } from "./dialog";
+import { GuidedTourHost } from "./guided-tour";
+import type { TourDestination } from "./guided-tour-state";
 import { localToday, type AssignmentSeed } from "./assignment-fields";
 import "./styles.css";
 import "./desktop.css";
@@ -195,6 +197,7 @@ function App() {
   const [record, setRecord] = useState<SearchRecord>();
   const [details, setDetails] = useState<[string, string][]>([]);
   const [recordError, setRecordError] = useState("");
+  const [tourReplay, setTourReplay] = useState(0);
   useEffect(() => {
     try {
       applyAppearance(parseAppearance(localStorage.getItem(appearanceKey)));
@@ -280,6 +283,34 @@ function App() {
     setModule("Schedule");
     setView("Employee Week");
   }
+  function tourNavigate(destination: TourDestination) {
+    setTool(undefined);
+    setRecord(undefined);
+    setAssignmentSeed(undefined);
+    setTarget(undefined);
+    setStatus("");
+    if (destination === "projects") setModule("Project Management");
+    else if (destination === "rigs") setModule("Items");
+    else if (["employees", "crews", "availability"].includes(destination)) {
+      setModule("People");
+      setPanel(
+        destination === "crews"
+          ? "Crews"
+          : destination === "availability"
+            ? "Availability"
+            : "Employees",
+      );
+    } else {
+      setModule("Schedule");
+      setView(
+        destination === "calendars"
+          ? "Working calendars"
+          : destination === "employee-week"
+            ? "Employee Week"
+            : "Job Schedule",
+      );
+    }
+  }
   return (
     <div className="desktop-shell">
       <aside className="module-rail">
@@ -316,7 +347,7 @@ function App() {
             <NavIcon kind="settings" />
             Settings
           </button>
-          <button onClick={() => setTool("help")}>
+          <button id="open-help" onClick={() => setTool("help")}>
             <NavIcon kind="help" />
             Help
           </button>
@@ -442,8 +473,16 @@ function App() {
         />
       )}
       {tool === "help" && (
-        <Help view={currentView} onClose={() => setTool(undefined)} />
+        <Help
+          view={currentView}
+          onClose={() => setTool(undefined)}
+          onRestartTour={() => {
+            setTool(undefined);
+            setTourReplay((n) => n + 1);
+          }}
+        />
       )}
+      <GuidedTourHost replay={tourReplay} onNavigate={tourNavigate} />
       {record && (
         <Dialog
           title={`${record.title} · #${record.id}`}
