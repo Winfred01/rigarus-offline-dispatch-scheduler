@@ -1,6 +1,7 @@
 """Bounded authenticated desktop projections. No writer or raw snapshot export."""
 
 import json
+import hashlib
 import sqlite3
 from collections import OrderedDict
 from contextlib import closing
@@ -41,7 +42,7 @@ from .replanning_snapshot import (
     replan_from_snapshot,
 )
 
-FORMAT = "rigarus-chain-desktop-v1"
+FORMAT = "rigarus-chain-desktop-v2"
 INPUT_LIMIT = 2_000_000
 OUTPUT_LIMIT = 4_000_000
 CACHE_SECONDS = 300
@@ -206,6 +207,23 @@ def flags():
     )
 
 
+def wire_hash(value):
+    return hashlib.sha256(
+        json.dumps(
+            value,
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=False,
+            allow_nan=False,
+        ).encode()
+    ).hexdigest()
+
+
+def sealed(value, original):
+    value = value | dict(request_fingerprint=wire_hash(original))
+    return value | dict(response_fingerprint=wire_hash(value))
+
+
 def arrangement(a):
     # Deliberate projection, not a serialization of private validator sources.
     return dict(
@@ -290,8 +308,16 @@ def replanning_router(path):
                 raise HTTPException(413, "CHAIN_INPUT_LIMIT")
             body.extend(part)
         try:
-            return model.model_validate_json(bytes(body))
-        except (ValidationError, ValueError):
+            return model.model_validate_json(bytes(body)), json.loads(body)
+        except ValidationError as error:
+            fields = [
+                ".".join(str(p) for p in e["loc"])[:160]
+                for e in error.errors(include_input=False)[:12]
+            ]
+            raise HTTPException(
+                422, dict(code="CHAIN_REVIEW_INVALID", fields=fields)
+            ) from None
+        except ValueError:
             raise HTTPException(
                 422, "Check the explicit synthetic review contract."
             ) from None
@@ -304,8 +330,17 @@ def replanning_router(path):
                 if expires < monotonic():
                     del retained[key]
             return fn()
-        except (SnapshotContextError, SnapshotNotFound):
-            raise HTTPException(409, "SOURCE_CONTEXT_CHANGED") from None
+        except (SnapshotContextError, SnapshotNotFound) as error:
+            reason = str(error)
+            allowed = {
+                "DATABASE_IDENTITY_CHANGED",
+                "SOURCE_WORK_ITEM_MISSING",
+                "TARGET_FULL_DAY_SCOPE_OUTSIDE_HORIZON",
+                "OUTSIDE_HORIZON_RIG_CLAIM_UNSUPPORTED",
+            }
+            raise HTTPException(
+                409, reason if reason in allowed else "SOURCE_CONTEXT_CHANGED"
+            ) from None
         except (
             SnapshotReadError,
             sqlite3.Error,
@@ -339,13 +374,13 @@ def replanning_router(path):
 
     @router.post("/preview")
     async def preview(request: HttpRequest):
-        review = await parse(request, Review)
+        review, original = await parse(request, Review)
 
         def read():
             snapshot = build_replanning_snapshot(path, review.query())
             result = replan_from_snapshot(snapshot)
             key = str(uuid4())
-            value = projection(snapshot, result, key)
+            value = sealed(projection(snapshot, result, key), original)
             if (
                 len(json.dumps(value, ensure_ascii=False, allow_nan=False).encode())
                 > OUTPUT_LIMIT
@@ -363,17 +398,20 @@ def replanning_router(path):
 
     @router.post("/freshness")
     async def freshness(request: HttpRequest):
-        body = await parse(request, Freshness)
+        body, original = await parse(request, Freshness)
 
         def read():
             item = retained.get(body.review_id)
             if item is None:
-                return dict(
-                    **flags(),
-                    review_id=body.review_id,
-                    input_fingerprint=body.input_fingerprint,
-                    status="Stale",
-                    reason="REVIEW_EXPIRED_RECOMPUTE",
+                return sealed(
+                    dict(
+                        **flags(),
+                        review_id=body.review_id,
+                        input_fingerprint=body.input_fingerprint,
+                        status="Stale",
+                        reason="REVIEW_EXPIRED_RECOMPUTE",
+                    ),
+                    original,
                 )
             snapshot = item[1]
             if body.input_fingerprint != snapshot.input_fingerprint:
@@ -381,12 +419,15 @@ def replanning_router(path):
             result = check_replanning_freshness(
                 path, snapshot, query=body.query.query()
             )
-            return dict(
-                **flags(),
-                review_id=body.review_id,
-                input_fingerprint=body.input_fingerprint,
-                status=result.status,
-                reason=result.reason,
+            return sealed(
+                dict(
+                    **flags(),
+                    review_id=body.review_id,
+                    input_fingerprint=body.input_fingerprint,
+                    status=result.status,
+                    reason=result.reason,
+                ),
+                original,
             )
 
         from starlette.concurrency import run_in_threadpool

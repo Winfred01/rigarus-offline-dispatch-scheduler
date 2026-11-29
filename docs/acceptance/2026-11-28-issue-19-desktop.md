@@ -1,5 +1,11 @@
 # Issue19 — downstream desktop comparison: actual engineering evidence
 
+Current failure/keyboard/input-help follow-up and C01–C18:
+[desktop qualification evidence](2026-11-28-issue-19-hardening.md).
+The dated145 evidence below retains its original scope. Its later PR supplement
+verified613×992 narrow input/table/scroll/Close/Escape PASS and exact-head CI178
+3/3 PASS. Those are existing baseline passes, not newly untested requirements.
+
 ## Baseline and design provenance
 
 Fresh main `8bfdfc835a842c32d8566416e8f6a4f97545d0ec`;140/141/144 verified
@@ -111,7 +117,8 @@ The native combo popup belonged to a WebView transient; pointer targeting failed
 so refreshed observations plus End/Return selected Earliest Start. After scrolling,
 one stale UIA bound was refreshed and the visible disclosure clicked from a fresh
 screenshot. These are test-driver observations, not patched scheduling rules.
-An attempted window resize did not change1442×992; **narrow window NOT RUN**.
+The initial resize attempt did not change1442×992; the later145 supplement
+actually verified613×992 PASS (not full Narrator/keyboard acceptance).
 Partial Tab/Escape/sort focus is not full keyboard or audible Narrator acceptance.
 Longest notes, rapid source switching, in-flight close, real HTTP timeout/busy/
 oversized-wire failures and full native malformed-response matrix remain NOT RUN.

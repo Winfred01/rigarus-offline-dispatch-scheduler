@@ -1,6 +1,22 @@
 import { PreviewEpoch } from "./day-preview-state.ts";
 export { PreviewEpoch };
-export const chainFormat = "rigarus-chain-desktop-v1";
+export const chainFormat = "rigarus-chain-desktop-v2";
+export function reviewSyntax(text: string): any {
+  try {
+    const value = JSON.parse(text);
+    if (!value || typeof value !== "object" || Array.isArray(value))
+      throw new Error("Review Scope must be a JSON object.");
+    return value;
+  } catch (e) {
+    if (!(e instanceof SyntaxError)) throw e;
+    const position = /position (\d+)/i.exec(e.message);
+    const offset = position ? Number(position[1]) : text.length;
+    const before = text.slice(0, offset).split("\n");
+    throw new Error(
+      `Review Scope JSON syntax error at line ${before.length}, column ${before.at(-1)!.length + 1}. Check quotes, commas and brackets. Nothing was submitted.`,
+    );
+  }
+}
 export type ChainQuery = {
   contract: string;
   expected_database_identity: string;
@@ -43,7 +59,34 @@ export function chainQuery(
     throw new Error(
       "Dependencies not confirmed — downstream planning needs review.",
     );
-  const query: ChainQuery = JSON.parse(text);
+  const query: ChainQuery = reviewSyntax(text);
+  for (const [key, max, nonempty] of [
+    ["nodes", 64, true],
+    ["edges", 256, false],
+    ["replacements", 512, false],
+  ] as const) {
+    const rows = (query as unknown as Record<string, unknown>)[key];
+    if (!Array.isArray(rows))
+      throw new Error(
+        `Review Scope: missing ${key} array. See Field guide / Synthetic Example.`,
+      );
+    if (rows.length > max || (nonempty && !rows.length))
+      throw new Error(
+        `Review Scope: ${key} requires ${nonempty ? "1–" : "0–"}${max} entries. Narrow the review scope.`,
+      );
+  }
+  if (
+    query.nodes.some(
+      (n) =>
+        !n ||
+        typeof n !== "object" ||
+        !Number.isSafeInteger(n.work_item_id) ||
+        !Number.isSafeInteger(n.expected_project_id),
+    )
+  )
+    throw new Error(
+      "Review Scope nodes: each node needs a positive WorkItem ID and matching Project ID. Read these from the matching synthetic profile.",
+    );
   if (
     query?.contract !== "rigarus-synthetic-fs-calendar-days-v1" ||
     !Array.isArray(query.nodes) ||

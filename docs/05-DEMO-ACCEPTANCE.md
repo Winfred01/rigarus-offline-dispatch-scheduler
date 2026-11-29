@@ -13,6 +13,15 @@ PDF/Excel remain disabled. Legacy availability remains labelled and cannot prove
 daily eligibility. Compare coherent all-table digest/integrity/FK and journals;
 record actual native conditions separately from offline/customer acceptance.
 
+## Current Issue19 interaction qualification
+
+Use the [native failure/keyboard/review-help follow-up](acceptance/2026-11-28-issue-19-hardening.md)
+for current C01–C18. Preserve prior613×992 PASS; native minimum configured480
+keyboard interaction now has separate evidence. Narrator/DPI and remaining service
+fault composites are still NOT RUN; offline installation/upgrade/reboot remain
+BLOCKED. Read the exact evidence layer rather than substituting automated tests
+or the historical pilot audit. No chain writing or client acceptance is enabled.
+
 ## Issue19 desktop downstream comparison
 
 Follow [synthetic preparation and native walkthrough](../samples/synthetic-only/downstream-preview.md)

@@ -9,7 +9,7 @@ from uuid import uuid4
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from test_replanning_snapshot import ReplanningSnapshotTests
-from rigarus_backend.replanning_api import projection
+from rigarus_backend.replanning_api import projection, sealed
 from rigarus_backend.replanning_snapshot import (
     build_replanning_snapshot,
     replan_from_snapshot,
@@ -25,8 +25,11 @@ def main():
             json.dumps(
                 dict(
                     query=asdict(fixture.query),
-                    response=projection(
-                        snapshot, replan_from_snapshot(snapshot), str(uuid4())
+                    response=sealed(
+                        projection(
+                            snapshot, replan_from_snapshot(snapshot), str(uuid4())
+                        ),
+                        asdict(fixture.query),
                     ),
                 )
             )

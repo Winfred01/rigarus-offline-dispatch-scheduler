@@ -55,6 +55,15 @@ impl Sidecar {
 
         let mut command = Command::new(executable);
         command.arg("--database").arg(&database);
+        if std::env::var("RIGARUS_CHAIN_PREVIEW_FAULT_TEST").as_deref() == Ok("1") {
+            let root = std::env::var_os("RIGARUS_SMOKE_DATA_ROOT")
+                .filter(|r| !r.is_empty())
+                .ok_or("Synthetic chain faults require a separate root.")?;
+            if database != PathBuf::from(root).join("data/rigarus.db") {
+                return Err("Synthetic chain database does not match root.".into());
+            }
+            command.arg("--synthetic-chain-faults");
+        }
         if std::env::var("RIGARUS_DAY_EDITOR_TEST").as_deref() == Ok("1") {
             let root = std::env::var_os("RIGARUS_SMOKE_DATA_ROOT")
                 .filter(|root| !root.is_empty())
@@ -197,7 +206,13 @@ impl Sidecar {
             .timeout(Duration::from_secs(60))
             .bearer_auth(&self.token)
             .send()
-            .map_err(|_| "Chain source unavailable or timed out. No schedule changes saved.")?;
+            .map_err(|e| {
+                if e.is_timeout() {
+                    "Chain preview timed out. No schedule changes saved. Recompute or close."
+                } else {
+                    "Chain source unavailable. No schedule changes saved."
+                }
+            })?;
         let status = response.status();
         let mut bytes = Vec::new();
         response
@@ -210,6 +225,39 @@ impl Sidecar {
         let value: Value = serde_json::from_slice(&bytes)
             .map_err(|_| "Invalid chain response. No Current certified.")?;
         if !status.is_success() {
+            if status.as_u16() == 409 {
+                return Err(match value["detail"].as_str() {
+                    Some("DATABASE_IDENTITY_CHANGED")=>"Review database UUID does not match the current profile. Use its exact synthetic fixture.",
+                    Some("SOURCE_WORK_ITEM_MISSING")=>"A WorkItem no longer exists in this profile. Re-read IDs and review scope.",
+                    Some("TARGET_FULL_DAY_SCOPE_OUTSIDE_HORIZON")=>"Saved FullDay dates fall outside the reviewed horizon. Expand and review the exact scope.",
+                    Some("OUTSIDE_HORIZON_RIG_CLAIM_UNSUPPORTED")=>"Rig evidence outside the horizon is unsupported. No complete safe preview certified.",
+                    _=>"Source context changed or review busy. Reload/recompute.",
+                }.into());
+            }
+            if status.as_u16() == 422 && value["detail"]["code"] == "CHAIN_REVIEW_INVALID" {
+                let fields = value["detail"]["fields"]
+                    .as_array()
+                    .ok_or("Invalid review error response.")?;
+                if fields.len() > 12 {
+                    return Err("Invalid review error response.".into());
+                }
+                let mut names = Vec::new();
+                for field in fields {
+                    let name = field
+                        .as_str()
+                        .filter(|s| {
+                            s.len() <= 160
+                                && s.chars()
+                                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_'))
+                        })
+                        .ok_or("Invalid review error response.")?;
+                    names.push(name);
+                }
+                return Err(format!(
+                    "Review Scope fields need correction: {}. See Field guide; nothing saved.",
+                    names.join(", ")
+                ));
+            }
             return Err(match status.as_u16() {
                 413 => "Chain input/response budget exceeded. Narrow scope.",
                 409 => "Source context changed or review busy. Reload/recompute.",

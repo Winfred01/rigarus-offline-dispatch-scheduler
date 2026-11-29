@@ -17,6 +17,19 @@ resource algorithm, writer or export change. See [plan](design/2026-11-28-issue-
 and [checks](acceptance/2026-11-28-issue-71-full-day-week.md). Earlier descriptions
 of legacy-only Employee Week retain historical context.
 
+## Downstream read-only qualification follow-up (#19)
+
+Desktop wire v2 binds canonical request/response JSON through SHA256 before
+Rust's existing strict nested validation. This is corruption/request binding,
+not independent business authority; token/Host and the controlled profile remain
+essential. Input edits invalidate the epoch while retaining the physical single-
+read guard until bounded completion. Unique Dialog labels, explicit entry focus,
+live loading/selection and foldable field guidance improve existing interactions.
+Separate process-only exact-root/UUID synthetic response faults have no HTTP
+control or business writes. No kernel/schema/policy/writer change. See the
+[pre-code plan](design/2026-11-28-issue-19-hardening.md) and
+[actual native/automated evidence and limits](acceptance/2026-11-28-issue-19-hardening.md).
+
 ## Read-only downstream desktop comparison (#19)
 
 `replanning_api.py` projects the existing coherent snapshot/kernel through fixed

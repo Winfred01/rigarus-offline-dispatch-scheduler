@@ -1,5 +1,17 @@
 # Decision register
 
+## Issue19 desktop qualification continuation (November28,2026)
+
+The owner's current explicit request authorizes bounded native timing/error,
+keyboard/accessibility qualification and synthetic review-input help after
+human-merged145. It does not authorize new dependency/lock policy, chain writes,
+schema, tour142, exports or distribution. Existing A/B/C preauthorization applies
+only after isolation/identity/synthetic checks and never overrides a platform
+refusal. Preserve130 D10. Fault tools have independent process-local gates and
+must not enable Restore/Apply/Publish. Record incomplete Narrator/DPI/service/VM
+evidence honestly. Next independent feature priority is Full Day Employee Week/
+calendar/search compatibility, then142. See [plan](design/2026-11-28-issue-19-hardening.md).
+
 ## Issue19 read-only desktop continuation (November28,2026)
 
 The owner's explicit current implementation request authorizes a real desktop

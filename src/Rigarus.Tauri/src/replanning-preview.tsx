@@ -188,8 +188,8 @@ export function ReplanningPreview({
   function edit() {
     state.current.edit();
     freshTicket.current++;
-    setBusy(false);
-    inFlight.current = false;
+    // An edit invalidates the result, not the physical read already in flight.
+    // Keep the existing synchronous guard until its bounded completion.
     setFresh(result ? "Stale" : "Not checked");
     setError("");
   }
@@ -239,7 +239,7 @@ export function ReplanningPreview({
         setFresh("Source Error");
       }
     } finally {
-      if (alive.current && state.current.epoch.current(ticket)) {
+      if (alive.current) {
         inFlight.current = false;
         setBusy(false);
       }
@@ -293,11 +293,7 @@ export function ReplanningPreview({
         setError(String(e));
       }
     } finally {
-      if (
-        alive.current &&
-        ticket === freshTicket.current &&
-        epoch.current(version)
-      ) {
+      if (alive.current) {
         inFlight.current = false;
         setBusy(false);
       }
@@ -333,11 +329,81 @@ export function ReplanningPreview({
           Validation Pending · Apply=false · Publish=false. Explicit review
           input — not saved dependency policy.
         </p>
-        <p>
+        <p id="chain-source">
           Source: Project #{projectId} / WorkItem #{workItemId}. Saved facts are
           read from the controlled local profile; dependencies, locks and effort
           are supplied assertions, not company approval.
         </p>
+        <details className="chain-guide">
+          <summary>Field guide / Synthetic Example — not saved policy</summary>
+          <p>
+            SQLite facts: database identity, existing Project / WorkItem / Crew
+            IDs, saved FullDay ID / Revision, notes and history. Read them from
+            this exact isolated profile. This form cannot create missing
+            records.
+          </p>
+          <dl>
+            <dt>Source WorkItem / Confirmed Remaining Days</dt>
+            <dd>
+              The selected WorkItem and Project must match a node. Enter a
+              positive whole number and explicitly confirm it. Saved Draft count
+              is not remaining effort.
+            </dd>
+            <dt>Nodes / Project / Crew</dt>
+            <dd>
+              Each node identifies one existing WorkItem, its parent Project,
+              original Crew and independent remaining confirmation. Maximum64
+              nodes.
+            </dd>
+            <dt>Explicit Dependencies / Finish-to-Start / lag</dt>
+            <dd>
+              Supply edges explicitly: successor starts after predecessor finish
+              +1+nonnegative calendar-day lag. Maximum256 edges. Adjacent dates
+              do not prove a dependency.
+            </dd>
+            <dt>Independent Locks</dt>
+            <dd>
+              Each node supplies confirmed Start Date, Crew and Full Assignment
+              observations, or null for Unknown. A contradictory Crew Lock can
+              block the candidate; no lock override is saved.
+            </dd>
+            <dt>Replacement ID / Revision</dt>
+            <dd>
+              List only reviewed FullDayDraft IDs and current revisions. A stale
+              revision needs a new source read and explicit review; never
+              substitute a LegacyHalfDay ID.
+            </dd>
+            <dt>Proposed Employees / Proposed Rig</dt>
+            <dd>
+              Provide actual proposed employee IDs and Rig evidence separately
+              for each local date and Crew. Missing evidence remains Pending;
+              old approval is not proof for a new date.
+            </dd>
+            <dt>Source database identity / Dependency coverage</dt>
+            <dd>
+              The profile UUID must match. Traversal and coverage describe only
+              the supplied synthetic graph, not company policy or confirmed
+              complete dependencies.
+            </dd>
+          </dl>
+          <details>
+            <summary>Synthetic Example: A → B → C</summary>
+            <p>
+              A remaining5→8 (or2), B2, C2; explicit A→B and B→C FinishToStart
+              edges, lag0 CalendarDaysAfterFinish. Example B Start Date
+              Lock2026-11-30 blocks the delayed chain. All IDs, dated people/Rig
+              and replacement revisions must come from the matching prepared
+              fixture.
+            </p>
+            <p>
+              Use the repository instructions
+              samples/synthetic-only/downstream-preview.md to generate
+              review.local.json from the official synthetic fixture. Its UUID is
+              generated for that profile, not a universal sample. No automatic
+              fill, database creation or business save occurs here.
+            </p>
+          </details>
+        </details>
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -349,6 +415,7 @@ export function ReplanningPreview({
               Explicit Remaining Days
               <input
                 id="chain-days"
+                aria-describedby="chain-source"
                 inputMode="numeric"
                 value={days}
                 onChange={(e) => {
@@ -419,7 +486,7 @@ export function ReplanningPreview({
             </p>
           )}
           {error && (
-            <p role="alert" className="error">
+            <p role="alert" className="error" id="chain-error">
               {error}
             </p>
           )}
@@ -445,11 +512,17 @@ export function ReplanningPreview({
             </button>
           </div>
         </form>
-        <p role="status" aria-live="polite">
+        <p role="status" aria-live="polite" aria-atomic="true">
+          {busy
+            ? "Loading — read-only request in progress. Close or Escape is available. "
+            : ""}
           Freshness: <strong>{fresh}</strong>
           {fresh === "Stale" ? " — Recompute with reviewed inputs." : ""}
           {data
             ? ` · ${data.status} · ${data.calculation_complete ? "Complete calculation" : "Incomplete"} · Dependency coverage ${data.coverage_complete ? "Complete for supplied scope" : "Incomplete"}`
+            : ""}
+          {option
+            ? ` · Selected candidate ${option.option_id} of ${data?.options.length}; Validation Pending.`
             : ""}
         </p>
         <p>
