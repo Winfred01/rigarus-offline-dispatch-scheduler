@@ -1,5 +1,10 @@
 # Issue143 — pre-export pilot capability audit and remaining gates
 
+Next G02 follow-up: [typed global search plan](../design/2026-11-29-typed-global-search.md)
+adds read-only FullDayDraft/LegacyHalfDay search and revision-bound Locate. The
+dated gap table remains historical;142, backup/recovery and actual native/offline/
+customer gates stay independent. No production writer or export is enabled.
+
 Further G02 follow-up: [daily calendar/availability desktop evidence](2026-11-29-daily-evidence-desktop.md)
 adds read-only Full Day versus raw Legacy comparison, not a production daily
 editor. The source audit below remains historical. Global typed daily search,
