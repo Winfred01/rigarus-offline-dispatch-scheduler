@@ -119,6 +119,7 @@ function GuidedTour({
     <Dialog
       title="Welcome to Rigarus Dispatch"
       className="guided-tour-dialog"
+      containFocus
       initialFocus="#tour-step-heading"
       onClose={() => onExit("dismissed")}
     >

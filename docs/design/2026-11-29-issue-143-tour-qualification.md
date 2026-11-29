@@ -145,3 +145,14 @@ Use its fresh supported Collapse pattern only after exact value matching, as
 the existing general selector does. Retain the total wait budget and final
 exact value plus Collapsed assertion. Re-run saved calendar checks; popup text
 alone is not evidence of a committed selection.
+
+### Native keyboard finding
+
+With the actual owned WebView foregrounded and document.hasFocus=true, Step1
+Tab from Skip to Next then falls onto body. The native dialog alone does not
+meet the owner's focus-containment requirement. Add opt-in focus containment
+to the existing Dialog, enabled only by GuidedTour. Preserve native traversal
+between interior controls; wrap first/last and route initial heading focus to
+the appropriate boundary. Exclude disabled/hidden controls. Test the small
+boundary model, then reproduce actual Tab/ShiftTab/Enter/Space/Escape at480,
+606 and613px. Other dialogs retain their previous behavior.
