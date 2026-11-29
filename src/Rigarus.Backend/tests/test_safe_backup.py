@@ -399,6 +399,53 @@ class SafeBackupTests(unittest.TestCase):
         for p, expected in files:
             self.assertEqual(p.read_bytes(), expected)
 
+    def test_zip_manifest_size_compression_extra_member_and_duplicate_json_budgets(
+        self,
+    ):
+        original, _ = self.archive()
+        with zipfile.ZipFile(original) as z:
+            member = z.read("data/rigarus.db")
+            original_manifest = json.loads(z.read("manifest.json"))
+        for variant in (
+            "manifest_size",
+            "compressed",
+            "extra",
+            "duplicate_json",
+            "missing_coverage",
+        ):
+            key = str(uuid.uuid4())
+            path = original.with_name(key + ".zip")
+            manifest = dict(original_manifest, backup_id=key)
+            if variant == "missing_coverage":
+                manifest["coverage"] = {"database": "Included"}
+            raw = json.dumps(manifest)
+            if variant == "manifest_size":
+                raw = " " * (fmt.MANIFEST_LIMIT + 1)
+            if variant == "duplicate_json":
+                raw = raw[:-1] + ',"backup_id":"' + key + '"}'
+            compression = (
+                zipfile.ZIP_DEFLATED if variant == "compressed" else zipfile.ZIP_STORED
+            )
+            with zipfile.ZipFile(path, "w", compression=compression) as z:
+                z.writestr("data/rigarus.db", member)
+                z.writestr("manifest.json", raw)
+                if variant == "extra":
+                    z.writestr("unexpected", b"Synthetic unsupported content")
+            self.assertEqual(
+                self.run_job(kind="Verify", backup_id=key)["state"], "Failed", variant
+            )
+        self.assertEqual(self.digest(), self.before)
+
+    def test_oversize_sparse_archive_is_rejected_before_reading_contents(self):
+        key = str(uuid.uuid4())
+        folder = self.root / "backups"
+        folder.mkdir()
+        with (folder / (key + ".zip")).open("xb") as f:
+            # Technical boundary test, not a host low-disk fault.
+            f.truncate(fmt.ARCHIVE_LIMIT + 1)
+        self.assertEqual(self.run_job(kind="Verify", backup_id=key)["state"], "Failed")
+        self.assertEqual(self.digest(), self.before)
+
     def test_shutdown_during_verify_preserves_archive_and_source(self):
         path, result = self.archive()
         before = path.read_bytes()

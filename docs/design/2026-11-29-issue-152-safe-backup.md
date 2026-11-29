@@ -170,6 +170,19 @@ or declared consistent. This is a database snapshot, not a disaster-recovery set
 | B21 | policy and release gates | open policy/DR incomplete/customer UAT retained; licensed offline install/upgrade/OS reboot BLOCKED |
 
 No original backup cleanup, rollback/activation/replacement API or #153 work.
+
+### Qualification correction before the next product build
+
+The first complete backend run exposed a real source-sidecar provenance lookup
+timeout: runtime Git inherited the parent's stdin pipe while the sidecar's
+parent-exit monitor owned that stream. A local bounded thread dump located the
+blocked subprocess readers. The minimal correction gives Git DEVNULL stdin and
+no Windows console; the same authenticated sidecar regression then passed.
+Frozen builds still read only the embedded exact build stamp. No test timeout,
+backup validation or maintenance assertion was weakened. The initial Rust test
+fixture also needed an explicit string-to-JSON conversion; production compilation
+had succeeded. Added independent malformed ZIP/manifest size/compression and
+duplicate-field budget tests; these do not alter the format contract.
 Raw synthetic databases, packages, logs, screenshots and original design remain
 local. Only code/fixture definitions/sanitized results go to public GitHub. Each
 newly found issue updates this plan before an affected product change.

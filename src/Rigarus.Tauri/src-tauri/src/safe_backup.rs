@@ -456,7 +456,7 @@ mod tests {
         assert!(response("context", &json!({}), &c, &"a".repeat(40)).is_ok());
         assert!(response("context", &json!({}), &c, &"b".repeat(40)).is_err());
         let (i, mut c) = status();
-        c["profile_id"] = ID;
+        c["profile_id"] = ID.into();
         assert!(response("status", &i, &c, &"a".repeat(40)).is_err());
     }
     #[test]

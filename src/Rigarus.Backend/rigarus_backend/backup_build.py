@@ -30,6 +30,8 @@ def build_commit():
                 "HEAD",
             ],
             capture_output=True,
+            stdin=subprocess.DEVNULL,
+            creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
             check=True,
             text=True,
             timeout=3,
