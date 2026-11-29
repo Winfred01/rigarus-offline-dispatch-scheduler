@@ -110,3 +110,38 @@ Narrator speech/global DPI cannot be inferred from ARIA/emulation. All new nativ
 subcases start NOT RUN; prior142 outcomes are historical, not inherited passes.
 No migration; rollback removes additive tools/minimal proven UI fixes, retaining
 all business records and owned local evidence.
+
+### Evidence-driven tool refinements
+
+The original official flow timed out on DEMO-001 after attempting navigation
+without tour handoff. New native FirstRun completed all9/Finish/reopen and clean
+sidecar exit. Full legacy regression then reached weekly checks but Windows
+PowerShell5 parsed the existing UTF8/no-BOM Sunday–Saturday string into wrong
+codepoints. A new exact-label AST assertion reproduced FAIL in the real PS5
+runtime. Preserve UTF8 BOM on that script; do not change the intended label or
+relax matching. The initial new controller also exposed a PowerShell dynamic-
+scope callback-name collision; rename that callback and retain the bounded
+normal/stuck/late/error contract tests. These are test-tool corrections, not
+scheduling rule changes. Add consistent snapshot equality around tour-only
+FirstRun/reopen, separate from the intentionally mutating legacy suite.
+
+### Native quota finding and bounded product correction
+
+A real owned WebView quota exhaustion reproduced the storage-write failure.
+At480px, the warning's computed z-index3 places it behind the sticky schedule
+toolbar (20); hit-testing its centre returns the date input, not the warning.
+The workspace and Help remain usable, but the required warning is unreadable.
+Raise this nonmodal notice above sticky navigation, constrain its width away
+from the rail, and add an accessible dismiss action. Re-run actual quota and
+hit-testing plus Help/keyboard/dismiss and logical SQLite equality. Do not
+change storage semantics, readiness, business data or test gates.
+
+### Legacy selector finding
+
+Full native regression passes tour handoff and reaches the existing Project
+calendar selector. Diagnostics show the intended Project selected but popup
+still Expanded, with focus on the owned HWND: Enter did not close the popup.
+Use its fresh supported Collapse pattern only after exact value matching, as
+the existing general selector does. Retain the total wait budget and final
+exact value plus Collapsed assertion. Re-run saved calendar checks; popup text
+alone is not evidence of a committed selection.

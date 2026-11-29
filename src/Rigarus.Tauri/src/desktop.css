@@ -1337,12 +1337,15 @@ kbd {
   position: fixed;
   bottom: 12px;
   right: 12px;
-  max-width: min(480px, calc(100vw - 32px));
+  max-width: min(480px, calc(100vw - 96px));
+  max-height: 40dvh;
+  overflow: auto;
   padding: 12px;
   background: #ffffff;
   color: #19283e;
   border: 1px solid #d7e1ef;
-  z-index: 3;
+  /* Above sticky workspace controls (20–30), below native modal dialogs. */
+  z-index: 31;
 }
 .tour-notice button {
   margin-left: 8px;

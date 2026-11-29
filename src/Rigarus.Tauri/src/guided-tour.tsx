@@ -89,9 +89,10 @@ export function GuidedTourHost({
         </div>
       )}
       {warning && (
-        <p className="tour-notice" role="status">
+        <div className="tour-notice" role="status">
           {warning}
-        </p>
+          <button onClick={() => setWarning("")}>Dismiss tour notice</button>
+        </div>
       )}
       {phase === "open" && <GuidedTour onExit={exit} />}
     </>
