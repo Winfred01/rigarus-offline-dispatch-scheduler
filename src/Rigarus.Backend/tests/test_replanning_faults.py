@@ -49,7 +49,7 @@ class ChainFaultTests(unittest.TestCase):
                 synthetic_only=True,
                 profile_id=self.fixture.identity,
                 case_id=str(uuid4()),
-            mode=selected_mode,
+                mode=selected_mode,
             )
             | patch
         )
