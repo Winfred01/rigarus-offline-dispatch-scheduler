@@ -18,6 +18,70 @@ from rigarus_backend.storage import DRAFT_ASSIGNMENTS, initialize_database
 
 
 class SidecarTests(unittest.TestCase):
+    def test_safe_backup_auth_gated_wal_snapshot_verify_and_restart_catalog(self):
+        import time
+        import uuid
+        from rigarus_backend.day_editor_store import profile
+        from rigarus_backend.day_backup import logical_digest
+
+        initialize_database(self.database)
+        root = self.database.parent.parent
+        with closing(sqlite3.connect(self.database)) as c:
+            identity = profile(c)
+            c.execute("PRAGMA journal_mode=WAL")
+            c.execute(
+                "UPDATE DemoProjects SET Note='Synthetic committed WAL backup' WHERE Id=1"
+            )
+            c.commit()
+            before = logical_digest(c)
+        (root / "safe-backup-test.json").write_text(
+            json.dumps(dict(format=1, synthetic_only=True, profile_id=identity))
+        )
+        token = secrets.token_hex(32)
+        process = self.launch(token, backup_test=True)
+        port = self.read_port(process)
+        self.assertEqual(self.request(port, "GET", "/backups")[0], 401)
+        status, context = self.request(port, "GET", "/backups", token)
+        self.assertEqual(status, 200, context)
+        self.assertTrue(context["creation_enabled"])
+        key = str(uuid.uuid4())
+        body = dict(request_id=key, profile_id=identity, kind="Create", backup_id=None)
+        self.assertEqual(
+            self.request(port, "POST", "/backups/jobs", token, payload=body)[0], 200
+        )
+        end = time.monotonic() + 10
+        while time.monotonic() < end:
+            status, result = self.request(
+                port, "GET", f"/backups/jobs/{key}?profile_id={identity}", token
+            )
+            self.assertEqual(status, 200, result)
+            if result["job"]["state"] not in ("Queued", "Running"):
+                break
+            time.sleep(0.03)
+        self.assertEqual(result["job"]["state"], "Committed", result)
+        self.assertEqual(result["job"]["inspection"]["validation_status"], "Verified")
+        self.assertFalse(result["coverage"]["disaster_recovery_complete"])
+        self.assertEqual(
+            self.request(port, "POST", "/backups/restore", token, payload={})[0], 404
+        )
+        process.stdin.close()
+        self.assertEqual(process.wait(timeout=10), 0)
+        restarted = self.launch(token)
+        port = self.read_port(restarted)
+        status, context = self.request(port, "GET", "/backups", token)
+        self.assertEqual(status, 200, context)
+        self.assertFalse(context["creation_enabled"])
+        self.assertEqual([x["backup_id"] for x in context["backups"]], [key])
+        status, result = self.request(
+            port, "GET", f"/backups/{key}/inspect?profile_id={identity}", token
+        )
+        self.assertEqual(status, 200, result)
+        self.assertEqual(result["inspection"]["validation_status"], "MetadataOnly")
+        with closing(sqlite3.connect(self.database)) as c:
+            self.assertEqual(logical_digest(c), before)
+        restarted.stdin.close()
+        self.assertEqual(restarted.wait(timeout=10), 0)
+
     def test_typed_schedule_search_authenticated_readonly_and_default_gates(self):
         initialize_database(self.database)
         token = secrets.token_hex(32)
@@ -670,6 +734,7 @@ class SidecarTests(unittest.TestCase):
         editor_test=False,
         draft_transaction_test=False,
         draft_restore_test=False,
+        backup_test=False,
     ):
         packaged = os.environ.get("RIGARUS_SIDECAR_TEST_EXE")
         command = (
@@ -682,6 +747,9 @@ class SidecarTests(unittest.TestCase):
         if editor_test:
             environment["RIGARUS_SMOKE_DATA_ROOT"] = str(self.database.parent.parent)
             extra.append("--synthetic-day-editor")
+        if backup_test:
+            environment["RIGARUS_SMOKE_DATA_ROOT"] = str(self.database.parent.parent)
+            extra.append("--synthetic-safe-backup")
         if draft_transaction_test:
             environment["RIGARUS_SMOKE_DATA_ROOT"] = str(self.database.parent.parent)
             extra.append("--synthetic-draft-transactions")

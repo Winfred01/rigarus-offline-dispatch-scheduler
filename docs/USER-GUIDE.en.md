@@ -477,7 +477,18 @@ Default database: `%LOCALAPPDATA%\RigarusDispatch\data\rigarus.db`.
 Use the same Windows account/profile. Keep customer information, attachments,
 WAL files, backups and diagnostics on authorized local storage.
 
-There is no complete operator Backup/Restore interface yet. Arrange a verified
+Data → Backups lists managed local archives, inspects metadata and verifies the
+complete archive/database. Create Backup is available only in explicitly enabled
+isolated synthetic profiles; default creation stays closed. After a known result,
+close details and acknowledge it before another operation. MetadataOnly inspection
+and an Unverified catalogue entry do not certify content. For an unknown result,
+keep the Original operation ID and Check original operation; do not blindly start
+a replacement. Cancel is best effort before publication; completed files remain.
+Reopen the app to list and independently verify files again. Packages exclude the
+unimplemented attachment model and external Apply/Restore recovery/pending/archive
+files. They are not complete disaster-recovery sets. SHA-256 is not encryption or
+source authentication. There is no Restore/Replace/Delete; recovery remains #153.
+Arrange a verified
 consistent backup with the maintainer before upgrades or recovery. Do not copy
 only a running WAL-mode `rigarus.db`, delete `-wal/-shm` files, edit SQL or erase
 migration history. For a maintenance copy, first close all Rigarus instances and

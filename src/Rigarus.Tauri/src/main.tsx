@@ -20,6 +20,7 @@ import { searchTarget } from "./search-records";
 import type { SavedTarget } from "./workbench-state";
 import { Dialog } from "./dialog";
 import { GuidedTourHost } from "./guided-tour";
+import { SafeBackups } from "./safe-backup";
 import type { TourDestination } from "./guided-tour-state";
 import { localToday, type AssignmentSeed } from "./assignment-fields";
 import "./styles.css";
@@ -216,9 +217,7 @@ function App() {
             ? "Equipment"
             : module === "Reports"
               ? "Weekly Export"
-              : panel === "Demo note"
-                ? "Demo note"
-                : "Import preview";
+              : panel;
   useEffect(() => {
     if (!record) return;
     let active = true;
@@ -442,7 +441,7 @@ function App() {
           {module === "Data" && (
             <>
               <nav className="view-tabs section-tabs" aria-label="Data tools">
-                {["Import preview", "Demo note"].map((name) => (
+                {["Import preview", "Demo note", "Backups"].map((name) => (
                   <button
                     key={name}
                     aria-current={panel === name ? "page" : undefined}
@@ -452,7 +451,9 @@ function App() {
                   </button>
                 ))}
               </nav>
-              {panel === "Demo note" ? (
+              {panel === "Backups" ? (
+                <SafeBackups />
+              ) : panel === "Demo note" ? (
                 <DemoDashboard active />
               ) : (
                 <ImportPreview />
