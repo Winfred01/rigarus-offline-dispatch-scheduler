@@ -16,6 +16,7 @@ import {
 } from "./system-tools";
 import { applyAppearance, parseAppearance, appearanceKey } from "./appearance";
 import { readWorkspace } from "./workspace-data";
+import type { SavedTarget } from "./workbench-state";
 import { Dialog } from "./dialog";
 import { localToday, type AssignmentSeed } from "./assignment-fields";
 import "./styles.css";
@@ -187,11 +188,7 @@ function App() {
   const [employeeId, setEmployeeId] = useState(0);
   const [panel, setPanel] = useState("Employees");
   const [assignmentSeed, setAssignmentSeed] = useState<AssignmentSeed>();
-  const [target, setTarget] = useState<{
-    id: number;
-    date: string;
-    record_kind: "LegacyHalfDay";
-  }>();
+  const [target, setTarget] = useState<SavedTarget>();
   const [tool, setTool] = useState<"settings" | "help">();
   const [status, setStatus] = useState("");
   const [record, setRecord] = useState<SearchRecord>();
@@ -341,6 +338,7 @@ function App() {
               target={target}
               view={view}
               onView={(next) => {
+                if (next !== "Job Schedule") setTarget(undefined);
                 if (next === "Working calendars") {
                   setAssignmentSeed(undefined);
                   setTarget(undefined);
@@ -351,6 +349,11 @@ function App() {
               onDay={setScheduleDay}
               employeeId={employeeId}
               onEmployee={setEmployeeId}
+              onLocate={(next) => {
+                setAssignmentSeed(undefined);
+                setTarget(next);
+                setView("Job Schedule");
+              }}
             />
           )}
           {module === "Project Management" && (

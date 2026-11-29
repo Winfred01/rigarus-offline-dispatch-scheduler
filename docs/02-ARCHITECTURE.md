@@ -1,5 +1,22 @@
 # Architecture
 
+## Mixed Full Day Employee Week (#71,143 G02)
+
+Employee Week now uses the existing authenticated query-only `schedule_workbench`
+week projection, shared with Job Schedule/Crew Board. Validate complete typed
+records and exact local range before filtering configured actual worker IDs.
+FullDayDraft and LegacyHalfDay remain separate keys, even when integer IDs match.
+Display real dated Crew/Rig/notes/checks; never expand Home Crew or default Rig.
+The existing independent availability panel is explicitly legacy AM/PM, not proof
+of daily capacity. No daily availability editor is added here.
+
+Read failures are distinct from an empty week; person/week effects discard old
+replies/details/previews. A typed detail handoff reuses existing Locate and clears
+its consumed navigation target on leaving Job Schedule. No schema/API/Rust route,
+resource algorithm, writer or export change. See [plan](design/2026-11-28-issue-71-full-day-week.md)
+and [checks](acceptance/2026-11-28-issue-71-full-day-week.md). Earlier descriptions
+of legacy-only Employee Week retain historical context.
+
 ## Downstream read-only qualification follow-up (#19)
 
 Desktop wire v2 binds canonical request/response JSON through SHA256 before

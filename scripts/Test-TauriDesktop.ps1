@@ -1,4 +1,4 @@
-﻿param(
+param(
     [Parameter(Mandatory = $true)]
     [string]$Executable,
     [switch]$RequireOffline,
@@ -1093,7 +1093,7 @@ function Test-EmployeeWeek($Window) {
     Show-SyntheticAssignmentDate $Window '2026-12-31'
     Invoke-Button $Window 'Employee Week'
     Select-AssignmentChoice $Window 'employee-week-person' '' "$staffingWorkerAName (#1)"
-    Find-Control $Window $automationId 'employee-visit-4' -Button | Out-Null
+    Find-Control $Window $automationId 'employee-visit-LegacyHalfDay-4' -Button | Out-Null
     Assert-SyntheticTextContains $Window 'AM: Unavailable'
     Invoke-Button $Window 'Export preview'
     Find-Control $Window $name 'DRAFT – NOT CONFIRMED' | Out-Null
@@ -1104,11 +1104,11 @@ function Test-EmployeeWeek($Window) {
     Invoke-Button $Window 'Close preview'
     Select-AssignmentChoice $Window 'employee-week-person' '' "$staffingWorkerBName (#2)"
     Find-Control $Window $name 'No actual assignments for this employee this week.' | Out-Null
-    $visitCondition = [Windows.Automation.PropertyCondition]::new($automationId, 'employee-visit-4')
+    $visitCondition = [Windows.Automation.PropertyCondition]::new($automationId, 'employee-visit-LegacyHalfDay-4')
     if ($Window.FindAll([Windows.Automation.TreeScope]::Descendants,$visitCondition).Count) { throw 'Previous employee visit remained visible.' }
     Invoke-Button $Window 'People'
     Invoke-Button $Window ('Open employee week for ' + $staffingWorkerAName)
-    Find-Control $Window $automationId 'employee-visit-4' -Button | Out-Null
+    Find-Control $Window $automationId 'employee-visit-LegacyHalfDay-4' -Button | Out-Null
     Invoke-Button $Window 'Job Schedule'
     if ((Get-SyntheticAssignmentDigest) -cne $employeeWeekBefore) { throw 'Read-only employee week changed synthetic logical SQLite records.' }
     Write-AcceptanceEvent 'PASS' 'employee-week' $timer 0 'explicitWorker=shown borrowedCrew=retained emptyEmployee=clear availability=recorded preview=draft export=disabled handoff=week-retained'

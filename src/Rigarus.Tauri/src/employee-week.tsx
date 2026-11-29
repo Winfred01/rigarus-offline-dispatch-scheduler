@@ -1,18 +1,29 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
-import { validLocalDate, type DraftAssignment } from "./assignment-fields";
+import { validLocalDate } from "./assignment-fields";
 import {
   availabilityText,
   stateAt,
   type AvailabilitySnapshot,
 } from "./availability-fields";
-import { employeeVisits } from "./employee-week-data";
+import {
+  employeeVisits,
+  readEmployeeWeek,
+  employeeSlot,
+  employeeRig,
+} from "./employee-week-data";
+import {
+  savedKey,
+  activeProblems,
+  type SavedVisit,
+  type SavedTarget,
+} from "./workbench-state";
 import type { Person, Crew } from "./workspace-data";
 import { displayDate } from "./week";
 import { Dialog } from "./dialog";
 
-type Snapshot = { key: string; rows: DraftAssignment[] };
-type Preview = { person: Person; days: string[]; rows: DraftAssignment[] };
+type Snapshot = { key: string; rows: SavedVisit[] };
+type Preview = { person: Person; days: string[]; rows: SavedVisit[] };
 
 export function EmployeeWeek({
   people,
@@ -23,6 +34,7 @@ export function EmployeeWeek({
   rosterBusy,
   rosterError,
   onRosterReload,
+  onLocate,
 }: {
   people: Person[];
   crews: Crew[];
@@ -32,6 +44,7 @@ export function EmployeeWeek({
   rosterBusy: boolean;
   rosterError: boolean;
   onRosterReload: () => void;
+  onLocate: (target: SavedTarget) => void;
 }) {
   const [search, setSearch] = useState("");
   const [snapshot, setSnapshot] = useState<Snapshot>();
@@ -44,7 +57,7 @@ export function EmployeeWeek({
   const [loading, setLoading] = useState(true);
   const [availabilityLoading, setAvailabilityLoading] = useState(true);
   const [retry, setRetry] = useState(0);
-  const [detail, setDetail] = useState<DraftAssignment>();
+  const [detail, setDetail] = useState<SavedVisit>();
   const [preview, setPreview] = useState<Preview>();
   const validDays = days.filter(validLocalDate),
     start = validDays[0],
@@ -52,7 +65,12 @@ export function EmployeeWeek({
   const person = people.find((p) => p.id === employeeId);
   const key = `${employeeId}/${start}/${end}`;
   const current =
-    !rosterBusy && !rosterError && person && snapshot?.key === key
+    !rosterBusy &&
+    !rosterError &&
+    !loading &&
+    !error &&
+    person &&
+    snapshot?.key === key
       ? snapshot
       : undefined;
   const recorded =
@@ -79,11 +97,13 @@ export function EmployeeWeek({
     }
     setLoading(true);
     setAvailabilityLoading(true);
-    void invoke<DraftAssignment[]>("list_assignments", {
-      query: { employee_id: employeeId, start_date: start, end_date: end },
+    void invoke<unknown>("schedule_workbench", {
+      action: "week",
+      input: { start_date: start, end_date: end },
     })
       .then((result) => {
-        if (active) setSnapshot({ key, rows: result });
+        if (active)
+          setSnapshot({ key, rows: readEmployeeWeek(result, start, end) });
       })
       .catch((f) => {
         if (active) setError(String(f));
@@ -180,7 +200,7 @@ export function EmployeeWeek({
         {rosterBusy || loading
           ? "Loading employee schedule…"
           : current
-            ? `${rows.length} explicit Draft visits this week. Validation pending.`
+            ? `${rows.length} explicit Draft visits this week (Full Day and legacy AM/PM). Validation pending.`
             : ""}
       </p>
       {error && (
@@ -264,14 +284,15 @@ export function EmployeeWeek({
                                 .filter((row) => row.local_date === date)
                                 .map((row) => (
                                   <button
-                                    key={row.id}
-                                    id={`employee-visit-${row.id}`}
+                                    key={savedKey(row)}
+                                    id={`employee-visit-${savedKey(row)}`}
                                     className={`schedule-card ${row.work_type.toLowerCase()}`}
-                                    aria-label={`Employee Draft ${row.id}, ${row.job_number}, ${date} ${row.slot}, ${row.crew_name}`}
+                                    aria-label={`Employee ${row.record_kind} ${row.id}, ${row.job_number}, ${date} ${employeeSlot(row)}, ${row.crew_name}`}
                                     onClick={() => setDetail(row)}
                                   >
                                     <strong>
-                                      {row.slot} · {row.work_type} · Draft
+                                      {employeeSlot(row)} · {row.work_type} ·
+                                      Draft
                                     </strong>
                                     <span>
                                       {row.job_number} · Site {row.site_id}
@@ -279,23 +300,39 @@ export function EmployeeWeek({
                                     <span>{row.site_name}</span>
                                     <span>
                                       {row.crew_name}
-                                      {row.crew_id !== person.home_crew_id &&
-                                        " · Borrowed"}
-                                      {!row.crew_active && " · Inactive"}
+                                      {row.crew_id !==
+                                        row.workers.find(
+                                          (w) => w.id === employeeId,
+                                        )?.home_crew_id && " · Borrowed"}
                                     </span>
                                     <small>
                                       Work Item #{row.work_item_id} · Revision{" "}
                                       {row.revision}
                                     </small>
-                                    <small>Actual Rig: Not assigned</small>
+                                    <small>
+                                      {row.record_kind} #{row.id}
+                                    </small>
+                                    <small>
+                                      Actual Rig: {employeeRig(row)}
+                                    </small>
+                                    {row.notes && (
+                                      <small className="preserve-lines">
+                                        {row.notes}
+                                      </small>
+                                    )}
+                                    <small>
+                                      {activeProblems(row).length} checks need
+                                      review · Validation pending
+                                    </small>
                                   </button>
                                 ))}
                             </>
                           )}
                           <p
                             className="employee-availability"
-                            aria-label={`${date} recorded availability; AM: ${slotState(date, "AM")}; PM: ${slotState(date, "PM")}`}
+                            aria-label={`${date} legacy AM/PM availability; AM: ${slotState(date, "AM")}; PM: ${slotState(date, "PM")}`}
                           >
+                            <span>Legacy AM/PM availability</span>
                             {(["AM", "PM"] as const).map((slot) => (
                               <span key={slot}>
                                 {`${slot}: ${slotState(date, slot)}`}
@@ -321,11 +358,14 @@ export function EmployeeWeek({
       <p>
         Explicit saved workers only; Home Crew is not attendance. Recorded
         availability is not approved leave, weekend consent or dispatch
-        clearance. Actual dated Rig is not configured.
+        clearance. Legacy AM/PM availability does not establish Full Day
+        capacity. Only recorded dated Rig IDs are shown; defaults are not actual
+        allocations. Active Draft visits only; cancelled history is preserved
+        separately.
       </p>
       {detail && current && (
         <Dialog
-          title={`Employee visit · Draft #${detail.id}`}
+          title={`Employee visit · ${detail.record_kind} #${detail.id}`}
           onClose={() => setDetail(undefined)}
         >
           <dl className="record-detail">
@@ -343,19 +383,42 @@ export function EmployeeWeek({
             </dd>
             <dt>Date / slot</dt>
             <dd>
-              {detail.local_date} · {detail.slot}
+              {detail.local_date} · {employeeSlot(detail)}
             </dd>
             <dt>Assigned Crew</dt>
             <dd>
               {detail.crew_name} · #{detail.crew_id}
             </dd>
             <dt>Actual Rig</dt>
-            <dd>Not assigned; default Rig is reference only.</dd>
+            <dd>{employeeRig(detail)}; default Rig is reference only.</dd>
             <dt>State</dt>
             <dd>Draft · Validation pending · Revision {detail.revision}</dd>
             <dt>Notes</dt>
             <dd className="preserve-lines">{detail.notes || "—"}</dd>
           </dl>
+          <details>
+            <summary>Validation checks · not dispatch clearance</summary>
+            <ul>
+              {detail.checks.map((check) => (
+                <li key={check.check}>
+                  {check.check}: {check.state} ·{" "}
+                  {check.reasons.join(", ") || "No additional reason recorded"}
+                </li>
+              ))}
+            </ul>
+          </details>
+          <button
+            onClick={() => {
+              setDetail(undefined);
+              onLocate({
+                record_kind: detail.record_kind,
+                id: detail.id,
+                date: detail.local_date,
+              });
+            }}
+          >
+            Locate in Job Schedule
+          </button>
           <button onClick={() => setDetail(undefined)}>
             Back to employee week
           </button>
@@ -379,11 +442,12 @@ export function EmployeeWeek({
             {preview.rows.length ? (
               <ul>
                 {preview.rows.map((row) => (
-                  <li key={row.id}>
-                    {row.local_date} · {row.slot} · {row.work_type} ·{" "}
+                  <li key={savedKey(row)}>
+                    {row.local_date} · {employeeSlot(row)} · {row.work_type} ·{" "}
                     {row.job_number} · Site {row.site_id} · {row.site_name} ·{" "}
-                    {row.crew_name} · Actual Rig: Not assigned · Draft #{row.id}
-                    , revision {row.revision}
+                    {row.crew_name} · Actual Rig: {employeeRig(row)} ·{" "}
+                    {row.record_kind} #{row.id}, revision {row.revision} ·
+                    Notes: {row.notes || "—"}
                   </li>
                 ))}
               </ul>
