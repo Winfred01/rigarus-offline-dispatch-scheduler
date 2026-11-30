@@ -228,3 +228,7 @@ and retained files locally. A row with incomplete native subcases stays NOT RUN;
 unit/CLI/Rust/frontend evidence cannot turn it into a native PASS. Changes to this
 protocol require a design update before affected product code. Encryption,
 retention, complete disaster recovery, real customer authorization and UAT remain Open.
+
+## Retained-request implementation review
+
+The UI must match the exact original request ID before any terminal status unlocks a new operation. A prior completed checkpoint cannot certify a later uncertain Restore. Clear the old in-memory job before IPC; preserve the new original UUID on failure and require original status/reconciliation. The versioned local preference binds only source-root UUID and request UUID, with no business data or paths. Maintenance cancellation uses an unbuffered owned pipe read so normal interpreter shutdown cannot deadlock on a buffered stdin reader. These are safety implementation details within the approved synthetic-only contract.

@@ -5,6 +5,7 @@ import {
   recoveryPreference,
   recoveryResult,
   recoveryTerminal,
+  originalResolved,
   retainedRequest,
   type RecoveryContext,
   type RecoveryPlan,
@@ -97,11 +98,7 @@ export function DatabaseRecovery() {
     }
   }
   function start(action: "checkpoint" | "restore") {
-    if (
-      lock.current ||
-      !context ||
-      (original && !recoveryTerminal(context.job))
-    )
+    if (lock.current || !context || !originalResolved(context.job, original))
       return;
     const id = crypto.randomUUID();
     try {
@@ -120,6 +117,7 @@ export function DatabaseRecovery() {
       return;
     }
     setOriginal(id);
+    setContext({ ...context, job: null });
     if (action === "restore") setPlan(undefined);
     void run(
       action,
@@ -129,8 +127,7 @@ export function DatabaseRecovery() {
       id,
     );
   }
-  const unresolved =
-    !!original && (!context?.job || !recoveryTerminal(context.job));
+  const unresolved = !originalResolved(context?.job, original);
   return (
     <section aria-label="Synthetic database recovery" className="panel">
       <h2>Database recovery — isolated synthetic lab</h2>

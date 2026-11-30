@@ -57,6 +57,11 @@ const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 export const recoveryTerminal = (job: RecoveryJob | null) =>
   !!job &&
   ["Committed", "RolledBack", "Rejected", "Cancelled"].includes(job.phase);
+export const originalResolved = (
+  job: RecoveryJob | null | undefined,
+  original: string | null,
+) =>
+  !original || (!!job && job.request_id === original && recoveryTerminal(job));
 // Rust verifies the entire bounded response first. Repeat identity and safety
 // assertions at the UI boundary, especially for an original uncertain request.
 export function recoveryResult(

@@ -10,9 +10,24 @@ const code = stripTypeScriptTypes(
     "utf8",
   ),
 );
-const { recoveryResult, recoveryTerminal, retainedRequest } = await import(
-  `data:text/javascript;base64,${Buffer.from(code).toString("base64")}`
-);
+const { recoveryResult, recoveryTerminal, retainedRequest, originalResolved } =
+  await import(
+    `data:text/javascript;base64,${Buffer.from(code).toString("base64")}`
+  );
+test("old terminal checkpoint cannot unlock a new uncertain restore request", () => {
+  const old = {
+    request_id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+    phase: "Committed",
+  };
+  const next = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
+  assert.equal(originalResolved(old, next), false);
+  assert.equal(originalResolved(null, next), false);
+  assert.equal(originalResolved(old, old.request_id), true);
+  assert.equal(
+    originalResolved({ ...old, phase: "RecoveryBlocked" }, old.request_id),
+    false,
+  );
+});
 const backend = new URL("../../Rigarus.Backend/", import.meta.url);
 const fixture = JSON.parse(
   execFileSync(
