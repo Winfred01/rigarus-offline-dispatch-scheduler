@@ -111,17 +111,19 @@ foreach ($bad in @(@{ Id = 'working-owner'; Index = 0 }, @{ Id = 'foreman-employ
     Write-Host 'PASS: Foreman protocol invalid-contract'
 }
 
-foreach ($case in @('home-crew', 'skill', 'dropped-first-down', 'dropped-second-down', 'required-wrong-commit')) {
+foreach ($case in @('home-crew', 'skill', 'crew-type', 'dropped-first-down', 'dropped-second-down', 'required-wrong-commit', 'required-no-commit')) {
     $script:model = New-ForemanChoiceModel
     $model.labels = @('Select a crew', 'Synthetic Civil 02 (Civil #1)', 'Synthetic Tower Home (Tower #2)')
     $id = 'employee-home-crew'; $index = 2
     if ($case -eq 'skill') { $id = 'employee-skill'; $index = 1; $model.labels = @('Select a level', '1', '2', '3') }
+    if ($case -eq 'crew-type') { $id = 'crew-type'; $index = 1; $model.labels = @('Civil', 'Tower') }
+    if ($case -eq 'required-no-commit') { $model.ignoreEnter = $true }
     if ($case -eq 'dropped-first-down') { $model.dropDown = 1 }
     if ($case -eq 'dropped-second-down') { $model.dropDown = 2 }
     if ($case -eq 'required-wrong-commit') { $model.wrongCommit = $true }
     $failure = $null
     try { Select-ForemanField $model.window $id $index } catch { $failure = $_ }
-    if (($case -in @('home-crew', 'skill')) -eq [bool]$failure) { throw "Wrong required Employee result: $case / $failure" }
+    if (($case -in @('home-crew', 'skill', 'crew-type')) -eq [bool]$failure) { throw "Wrong required Employee result: $case / $failure" }
     if ($model.downCalls -gt $index -or @($model.keys | Where-Object { $_ -eq '{HOME}' }).Count -ne 1) { throw 'Required choice retried navigation.' }
     if ($case -like 'dropped-*' -and $model.keys.Contains('{ENTER}')) { throw 'Unconfirmed required choice reached Enter.' }
     foreach ($clock in $model.timers) { if (-not [object]::ReferenceEquals($clock, $model.timers[0])) { throw 'Required choice reset deadline.' } }
