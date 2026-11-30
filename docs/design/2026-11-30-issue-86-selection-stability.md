@@ -87,3 +87,31 @@ merge, Issue closure, Release, host reboot or security/licensing/ACL change.
 130 D10 untouched;153 R13/R14/R19 NOT RUN; qualified offline VM install/upgrade/
 OS restart BLOCKED. Engineering, native GUI, customer UAT and production remain
 separate. No formal release approval is requested by this slice.
+
+## Evidence-driven experiment update
+
+New package9232da9: baseline full and reduced Normal/Hidden passed, but OS-only
+Hidden failed with28 complete injected key transitions, no Ctrl/Alt/drop, wrong
+SYN-WEEK-007/Expanded. Thin OS+renderer Hidden failed with SYN-WEEK-008/Expanded;
+DOM remained value empty/index0 and emitted no input/change. Native popup key
+handling is not exposed as DOM keydown; absence does not prove lost renderer
+input. Foreground thread HKL08040804 is observed, not proof of an IME cause.
+Full UIA/OS/renderer observation passed separately, so timing remains a confound.
+
+Controlled next alternative: one standard OS SendInput KEYEVENTF_UNICODE batch
+for the exact synthetic ASCII text, still verify the unchanged target value and
+Collapsed protocol under30s. No language/security setting, DOM value assignment,
+event dispatch, text retry or Save. Compare both modes and observer on/off before
+deciding whether a tool correction is supported. Partial OS injection must fail
+closed without retry. If ineffective, retain it as failed experiment, not a fix.
+
+The Unicode boundary passed the thin OS+renderer case with exact literal scan
+codes and trusted input/change to DOM value101/index1, then4 observer-off fresh
+reopen cases (Normal/Hidden each2) passed without input retries. Keep both old
+transport failures and the old transport baseline passes. This supports a narrow
+tool compatibility correction for literal delivery, not an IME/React root-cause
+claim or elimination of all platform intermittency. Adopt Unicode only for the
+exact synthetic Project text; Enter and the complete selection protocol remain
+unchanged. Add packet/layout-independence, owner, invalid-text and uncertain-
+partial-delivery regression plus matching acceptance-kit inclusion before final
+frozen full runs. No product Defect Issue is warranted by the current evidence.
