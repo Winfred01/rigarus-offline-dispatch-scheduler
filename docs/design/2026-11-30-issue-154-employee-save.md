@@ -69,3 +69,21 @@ No new business feature, schema, API, eligibility/default or production flag is
 planned. No customer data or130 D10 access,153 R13/R14/R19 NOT RUN; qualified
 offline install/upgrade/OS restart BLOCKED. No security/ACL/license/language/
 network change, host reboot, merge, Issue closure, Release or customer UAT.
+
+## Evidence update before the bounded correction
+
+Independent tool defect [161](https://github.com/Winfred01/rigarus-offline-dispatch-scheduler/issues/161).
+Two failure-only Hidden observations show required Home crew still Select a crew,
+Collapsed and focused; native Please select an item in the list. Both own synthetic
+DBs contain zero Employees, integrity ok/FK0. Baseline Normal/Hidden stopped on
+the second Employee (one row retained). No HTTP request was directly observed.
+One other diagnostic reached two appointments but failed Foreman exact-value
+acknowledgement. Preserve this distinct sample. No product defect is proved.
+
+Extend the existing exact-choice protocol to fixture Home crew/skill, replacing
+unacknowledged old index selection. Send Home once and acknowledge index0, then
+each Down once with its exact intermediate label before the next action. Same
+shared30s deadline; no uncertain input retry, fixed inter-key delay, repeated Save
+or relaxed final exact/Collapsed assertion. Existing active/eligibility/Foreman
+fields reuse this protocol. Test dropped intermediate Down and placeholder Home
+crew rejection before running observer-off native qualification.
