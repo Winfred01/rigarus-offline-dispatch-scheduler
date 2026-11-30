@@ -88,3 +88,17 @@ observe real states. No HTTP/Rust app/schema/migration or recovery semantics
 change. Ordinary master/legacy fixture writes are intentional and counted;
 preview-only reads must preserve complete logical digest. Rollback for tooling
 is a reviewed later commit, not destructive reset or database replacement.
+
+## Actual integration checkpoint
+
+Exactly3conflict files/3hunks, manually resolved in683ec6e. AcceptanceHarness
+auto-merged; imports/kit/hash checks contain both helpers.2b09a89 freezes their
+source. AST duplicate/old-parameter/native-type/route/budget checks and full
+PS5.1 harness pass;32script parse. Runtime trees/locks match9232da9 exactly.
+Main207CI was freshly observed successful but is not this candidate's CI.
+
+Four official same-tool/package runs completed: Normal2PASS, Hidden1PASS/1FAIL
+(Foreman Home acknowledgement, actualA/Expanded, no later Save). Do not retry
+the qualification or change protocol to make this a pass. Source cause remains
+Unconfirmed;154 retains follow-up. Supplementary native WebView audit has its
+own helpers/results and does not substitute for UIA. See new acceptance record.
