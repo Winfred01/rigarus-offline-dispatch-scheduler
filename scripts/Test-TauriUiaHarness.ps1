@@ -156,6 +156,10 @@ try {
         (Get-FileHash (Join-Path $PSScriptRoot 'TauriGuidedTour.ps1')).Hash) {
         throw 'Acceptance kit lost its matching first-run controller.'
     }
+    if ((Get-FileHash (Join-Path $kit 'TauriForemanChoice.ps1')).Hash -ne
+        (Get-FileHash (Join-Path $PSScriptRoot 'TauriForemanChoice.ps1')).Hash) {
+        throw 'Acceptance kit lost its matching Foreman choice protocol.'
+    }
     if ((Get-FileHash (Join-Path $kit 'TauriUiaDiagnostics.ps1')).Hash -ne
         (Get-FileHash (Join-Path $PSScriptRoot 'TauriUiaDiagnostics.ps1')).Hash) {
         throw 'Generated acceptance kit cannot load its matching diagnostic support.'

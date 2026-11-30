@@ -41,6 +41,7 @@ $staffingWorkerBName = if ($IncludeForemen) { 'Synthetic Foreman B renamed' } el
 . (Join-Path $PSScriptRoot 'TauriUiaDiagnostics.ps1')
 . (Join-Path $PSScriptRoot 'TauriSqliteSnapshot.ps1')
 . (Join-Path $PSScriptRoot 'TauriGuidedTour.ps1')
+. (Join-Path $PSScriptRoot 'TauriForemanChoice.ps1')
 $waits = Get-AcceptanceWaits $Profile $PSBoundParameters
 $acceptanceLog = Get-AcceptanceLogPath $DiagnosticLog
 $uiaDiagnosticLog = Get-AcceptanceLogPath $(if ($UiaDiagnosticLog) { $UiaDiagnosticLog } else { $acceptanceLog + '.uia.jsonl' })
@@ -182,7 +183,13 @@ function Invoke-Button($Window, [string]$Label) {
     if ($Label -eq 'Rigs') { Invoke-Button $Window 'Items'; return }
     if ($Label -eq 'Crews' -or $Label -eq 'Employees') { Invoke-Button $Window 'People' }
 
+    # Bind failures to this action before even locating the button. An earlier
+    # Tour Skip or select operation is not the owner of a disabled Save timeout.
+    $script:uiaLastOperation = "button:${Label}:locate"
+    $script:uiaLastControl = $null; $script:uiaLastOption = $null
     $button = Find-Control $Window $name $Label -Button
+    $script:uiaLastOperation = "button:${Label}:enabled"
+    $script:uiaLastControl = $button
     Wait-For "$Label to be enabled" { $button.Current.IsEnabled } | Out-Null
     $button.SetFocus()
     if ($Label -match '^Copy (TSV|CSV) example$') {
@@ -272,6 +279,10 @@ function Test-Crews($Window) {
 }
 
 function Select-FieldIndex($Window, [string]$Id, [int]$Index) {
+    if ($Id -in @('foreman-employee', 'employee-active', 'employee-foreman-eligible')) {
+        Select-ForemanField $Window $Id $Index
+        return
+    }
     Add-Type -AssemblyName System.Windows.Forms
     $control = Find-Control $Window $automationId $Id
     $control.SetFocus()
