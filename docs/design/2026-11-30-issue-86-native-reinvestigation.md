@@ -69,3 +69,17 @@ Initial native cases NOT RUN. Customer UAT/production unapproved, disconnected
 VM install/upgrade/OS reboot BLOCKED.153 R13/R14/R19 remain NOT RUN. No130 D10,
 157 edits,86/154 combined PR, Release, host/security/license change or production
 write gate. All real paths/logs/screenshots/databases remain authorized local only.
+
+## Evidence-driven diagnostic refinement
+
+The untouched full Normal flow passed; untouched Hidden and reduced Normal
+reproduced text-acknowledgment timeout at the FIRST Project choice. Later calendar
+save/reopen is therefore NOT RUN in those failed cases, not a claimed reopen
+failure. One earlier reduced fixture omitted the existing required employee
+Level; its setup failure is retained, corrected in a NEW root, not retried Save.
+For an independent reopen-only probe, permit an explicitly labelled official
+test-API seeded calendar/roster in a new empty owned root, followed by actual
+native first-open/close/reopen/Employee Week/Project selection with complete
+read-only equality. It does not replace or make the original failed full flow
+PASS. No product/UI/choice-protocol or wait-budget change is authorized by this
+diagnostic refinement. OS key delivery remains unproven by send-boundary logs.
