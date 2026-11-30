@@ -13,7 +13,7 @@ function Wait-For { param($Description, $Probe, $Timer)
     do {
         if (& $Probe) { return }
         Start-Sleep -Milliseconds 5
-    } while ($Timer.ElapsedMilliseconds -lt 220)
+    } while ($Timer.ElapsedMilliseconds -lt 800)
     throw ('Synthetic timeout: ' + $Description)
 }
 function Send-ForemanChoiceKeys([string]$Keys) {
@@ -33,7 +33,7 @@ function New-ForemanChoiceModel {
         foreground = $true; ignoreFocus = $false; ignoreExpand = $false; ignoreKeys = $false
         ignoreEnter = $false; wrongCommit = $false; keysClose = $false; ambiguous = $false
         unsupported = $false; keys = [Collections.Generic.List[string]]::new()
-        timers = [Collections.Generic.List[object]]::new(); focusCalls = 0; expandCalls = 0
+        timers = [Collections.Generic.List[object]]::new(); focusCalls = 0; expandCalls = 0; silentExpands = 0
         value = [pscustomobject]@{ Current = [pscustomobject]@{ Value = 'Retained invalid B' } }
         expand = [pscustomobject]@{ Current = [pscustomobject]@{ ExpandCollapseState = [Windows.Automation.ExpandCollapseState]::Collapsed } }
         control = [pscustomobject]@{ Current = [pscustomobject]@{ IsEnabled = $true; IsOffscreen = $false; HasKeyboardFocus = $false } }
@@ -42,7 +42,9 @@ function New-ForemanChoiceModel {
     foreach ($item in @($m.expand, $m.control, $m.window)) { $item | Add-Member NoteProperty model $m }
     $m.expand | Add-Member ScriptMethod Expand {
         $this.model.expandCalls++
-        if (-not $this.model.ignoreExpand) { $this.Current.ExpandCollapseState = [Windows.Automation.ExpandCollapseState]::Expanded }
+        if (-not $this.model.ignoreExpand -and $this.model.expandCalls -gt $this.model.silentExpands) {
+            $this.Current.ExpandCollapseState = [Windows.Automation.ExpandCollapseState]::Expanded
+        }
     }
     $m.control | Add-Member ScriptMethod SetFocus {
         $this.model.focusCalls++
@@ -61,12 +63,13 @@ function New-ForemanChoiceModel {
     }
     $m
 }
-foreach ($case in @('normal', 'keys-close', 'already-selected', 'missing-focus', 'missing-expand',
+foreach ($case in @('normal', 'keys-close', 'already-selected', 'silent-expand-once', 'missing-focus', 'missing-expand',
         'dropped-keys', 'missing-enter', 'wrong-commit', 'ambiguous', 'unsupported', 'foreground-lost')) {
     $script:model = New-ForemanChoiceModel
     switch ($case) {
         'keys-close' { $model.keysClose = $true }
         'already-selected' { $model.value.Current.Value = 'Unassigned (clear appointment)' }
+        'silent-expand-once' { $model.silentExpands = 1 }
         'missing-focus' { $model.ignoreFocus = $true }
         'missing-expand' { $model.ignoreExpand = $true }
         'dropped-keys' { $model.ignoreKeys = $true }
@@ -79,11 +82,11 @@ foreach ($case in @('normal', 'keys-close', 'already-selected', 'missing-focus',
     $failure = $null
     try { Select-ForemanField $model.window 'foreman-employee' 0 }
     catch { $failure = $_ }
-    $expectedSuccess = $case -in @('normal', 'keys-close', 'already-selected')
+    $expectedSuccess = $case -in @('normal', 'keys-close', 'already-selected', 'silent-expand-once')
     if ($expectedSuccess -eq [bool]$failure) { throw "Wrong Foreman protocol result: $case / $failure" }
     if (@($model.keys | Where-Object { $_ -eq '{HOME}' }).Count -gt 1 -or
         @($model.keys | Where-Object { $_ -eq '{ENTER}' }).Count -gt 1) { throw 'Uncertain keys were resent.' }
-    if ($model.focusCalls -gt 1 -or $model.expandCalls -gt 1) { throw 'Focus/expand action repeated.' }
+    if ($model.focusCalls -gt 1 -or $model.expandCalls -gt 3) { throw 'Focus/expand action exceeded fixed bound.' }
     if ($case -in @('keys-close', 'already-selected', 'dropped-keys', 'missing-focus', 'missing-expand', 'foreground-lost') -and
         $model.keys.Contains('{ENTER}')) { throw 'Unacknowledged/closed choice received blind Enter.' }
     if ($model.timers.Count) {

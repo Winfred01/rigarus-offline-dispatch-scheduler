@@ -14,7 +14,7 @@ function Select-ForemanField($Window, [string]$Id, [int]$Index) {
     }
     if ($Index -lt 0 -or $Index -ge $labels.Count) { throw 'Invalid synthetic Foreman choice index.' }
     $expected = $labels[$Index]
-    $context = @{ control = $null; focusSent = $false; expandSent = $false }
+    $context = @{ control = $null; focusSent = $false; expandAttempts = 0; lastExpandMs = -1000 }
     $choiceTimer = [Diagnostics.Stopwatch]::StartNew()
     $condition = [Windows.Automation.PropertyCondition]::new($automationId, $Id)
     function Read-ForemanChoice {
@@ -58,8 +58,13 @@ function Select-ForemanField($Window, [string]$Id, [int]$Index) {
             Wait-ForemanChoice 'expanded' { param($state)
                 if (-not (Test-UiaOwnedForeground)) { return $false }
                 if ($state.expanded) { return $true }
-                if (-not $context.expandSent) {
-                    $context.expandSent = $true
+                # Known UIA Expand can return without opening. Re-read first;
+                # retry only still-Collapsed setup, at most3 times within the
+                # same deadline, spaced250ms. Never retry selection or Save.
+                if ($state.collapsed -and $context.expandAttempts -lt 3 -and
+                    $choiceTimer.ElapsedMilliseconds - $context.lastExpandMs -ge 250) {
+                    $context.expandAttempts++
+                    $context.lastExpandMs = $choiceTimer.ElapsedMilliseconds
                     Write-UiaOperation "choice:${Id}:expand" 'before' $Window $state.control
                     $state.expand.Expand()
                 }

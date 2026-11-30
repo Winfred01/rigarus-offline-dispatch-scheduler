@@ -121,3 +121,10 @@ provider regression for dropped input, delayed states, wrong final value,
 unsupported/ambiguous providers and no repeated keys. Preserve old failing runs.
 An auxiliary early probe choice-state call had wrong argument order; correct it
 and rerun; its independently named foreman-boundary snapshots remain separate.
+
+The initial bounded helper passed full Hidden, but full Normal failed closed at
+setup eligibility Expand returning with unchanged Collapsed. Add at most3
+Expand attempts only after a fresh still-Collapsed read,250ms apart, within the
+same30s deadline; never resend selection/Enter/Save. Add silent-Expand regression.
+Keep that failed run. Include the new required helper in generated acceptance
+kits and assert its hash; otherwise the configuration test fails before startup.
