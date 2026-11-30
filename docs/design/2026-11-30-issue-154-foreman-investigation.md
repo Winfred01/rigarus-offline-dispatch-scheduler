@@ -84,3 +84,40 @@ reopen, clear acknowledgement, single explicit Save, four-row history/reopen,
 owned-process exit, integrity/FK, owner attribution and exact-head CI.
 Offline install/upgrade/OS reboot BLOCKED without a qualified licensed VM.
 #153 R13/R14/R19 remain NOT RUN. Customer UAT and production remain unapproved.
+
+## Evidence-driven plan update before tool correction
+
+New e293849 package: original full Normal timed out at the second Save (A→B,
+before invalidation); Hidden saved B then failed the required inactive warning.
+Its database had eligible=false but active=true. These are retained failures,
+not the historical clear failure. Both errors incorrectly reported owner
+`tour:Skip Tour`; this diagnostic defect is confirmed.
+
+Separate official-API seeded A/B/invalid-B setup, actual native close/reopen,
+clear/save/reappoint/reopen passed Normal and Hidden with step observations.
+In both, Home changed the collapsed value and enabled Save, then blind Enter
+expanded the select. Do not infer that this explains the historical timeout or
+that diagnostic timing is neutral. The Issue154 root remains Unconfirmed.
+
+Scope now: fix only generic button diagnostic ownership; add exact regression
+for disabled Save/failure and preserve original selection/30s/Save behavior.
+Add optional bounded property observation to the independent Foreman probe,
+plus unobserved-choice seeded runs to distinguish observation effects. No
+product Defect Issue or product edit is justified by these samples.
+
+Further unobserved-choice Hidden seeded reopen reproduced the target timeout:
+before Save and after30.025s the value was still disabled retained B, collapsed,
+focused, enabled/visible, same RuntimeId and foreground owned HWND/PID. Save was
+correctly disabled and history still A/B. The original key sequence did not
+commit Unassigned. Low-level key delivery remains unproved; no product bug is
+inferred. Normal same original sequence passed. Observation timing matters.
+
+Next minimal tool correction: only the Foreman employee selector and its two
+eligibility/active setup selectors use a bounded exact-label protocol, explicit
+focus/foreground/expanded acknowledgement, one Home/arrows sequence, exact value
+acknowledgement, Enter only if expanded, and final same-value+Collapsed. Reuse
+existing UIA pattern/exception diagnostics and30s total, no Save retry. Add fake
+provider regression for dropped input, delayed states, wrong final value,
+unsupported/ambiguous providers and no repeated keys. Preserve old failing runs.
+An auxiliary early probe choice-state call had wrong argument order; correct it
+and rerun; its independently named foreman-boundary snapshots remain separate.
