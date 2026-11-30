@@ -52,7 +52,10 @@ function Get-UiaElementSnapshot($Element) {
         'NativeWindowHandle', 'ControlType', 'IsEnabled', 'IsOffscreen', 'HasKeyboardFocus', 'IsKeyboardFocusable', 'BoundingRectangle')) {
         try {
             $uiaProperty = [Windows.Automation.AutomationElement]::($property + 'Property')
-            $result[$property] = Protect-UiaDiagnosticText ([string]$Element.GetCurrentPropertyValue($uiaProperty))
+            $observed = $Element.GetCurrentPropertyValue($uiaProperty)
+            # ControlType.ToString() only reports the CLR type, losing ComboBox/ListItem.
+            if ($observed -is [Windows.Automation.ControlType]) { $observed = $observed.ProgrammaticName }
+            $result[$property] = Protect-UiaDiagnosticText ([string]$observed)
         }
         catch { $result[$property] = @{ error = @(Get-UiaExceptionChain $_.Exception) } }
     }
@@ -67,11 +70,17 @@ using System.Runtime.InteropServices;
 public static class RigarusUiaWindowState {
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
 }
 '@
         }
         $result.nativeVisible = [RigarusUiaWindowState]::IsWindowVisible([IntPtr]$handle)
         $result.isForeground = [RigarusUiaWindowState]::GetForegroundWindow() -eq [IntPtr]$handle
+        $foreground = [RigarusUiaWindowState]::GetForegroundWindow()
+        [uint32]$foregroundOwner = 0
+        [RigarusUiaWindowState]::GetWindowThreadProcessId($foreground, [ref]$foregroundOwner) | Out-Null
+        $result.foregroundHwnd = $foreground.ToInt64()
+        $result.foregroundProcessId = $foregroundOwner
     }
     try {
         $result.patterns = @($Element.GetSupportedPatterns() | ForEach-Object { $_.ProgrammaticName })
@@ -80,9 +89,12 @@ public static class RigarusUiaWindowState {
             $result.value = Protect-UiaDiagnosticText ([string]$pattern.Current.Value)
         }
         $pattern = $null
-        if ($Element.TryGetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern, [ref]$pattern)) {
+        $result.selectionItemPatternSupported = $Element.TryGetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern, [ref]$pattern)
+        if ($result.selectionItemPatternSupported) {
             $result.isSelected = $pattern.Current.IsSelected
         }
+        $pattern = $null
+        $result.selectionPatternSupported = $Element.TryGetCurrentPattern([Windows.Automation.SelectionPattern]::Pattern, [ref]$pattern)
         $pattern = $null
         if ($Element.TryGetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$pattern)) {
             $result.expandState = [string]$pattern.Current.ExpandCollapseState
