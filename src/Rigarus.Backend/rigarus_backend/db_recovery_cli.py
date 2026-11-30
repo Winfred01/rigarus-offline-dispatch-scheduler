@@ -88,7 +88,9 @@ def main(database):
 
             threading.Thread(target=watch, daemon=True).start()
         hook = None
-        if os.environ.get("RIGARUS_DATABASE_RECOVERY_FAULT_TEST") == "1":
+        if os.environ.get("RIGARUS_DATABASE_RECOVERY_FAULT_TEST") == "1" and request[
+            "action"
+        ] in ("restore", "reconcile"):
             from .db_recovery_faults import Faults
 
             hook = Faults(Path(database).parent.parent, request)

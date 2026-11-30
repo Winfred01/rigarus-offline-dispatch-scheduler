@@ -348,6 +348,18 @@ class DatabaseRecoveryTests(unittest.TestCase):
             )
             self.assertEqual(closed.returncode, 2)
             self.assertFalse(json.loads(closed.stdout)["enabled"])
+            env["RIGARUS_DATABASE_RECOVERY_TEST"] = "1"
+            env["RIGARUS_DATABASE_RECOVERY_FAULT_TEST"] = "1"
+            inspected = subprocess.run(
+                args,
+                input=b'{"action":"context","input":{}}\n',
+                capture_output=True,
+                env=env,
+                timeout=15,
+                creationflags=0x08000000,
+            )
+            self.assertEqual(inspected.returncode, 0, inspected.stdout)
+            self.assertTrue(json.loads(inspected.stdout)["enabled"])
 
 
 def failure_case(phase):
