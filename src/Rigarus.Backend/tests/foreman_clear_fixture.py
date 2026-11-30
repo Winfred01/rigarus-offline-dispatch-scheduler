@@ -1,9 +1,12 @@
 """Explicit seeded setup, not evidence of native A/B appointment operations."""
 
 import json
+import hashlib
 import re
+import sqlite3
 import sys
 import tempfile
+from contextlib import closing
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -12,6 +15,29 @@ from fastapi.testclient import TestClient  # noqa: E402
 from rigarus_backend.api import create_app  # noqa: E402
 from rigarus_backend.db_recovery import metadata  # noqa: E402
 from rigarus_backend.safe_backup import Budget  # noqa: E402
+
+
+def table_hashes(db):
+    with closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True)) as connection:
+        connection.execute("BEGIN")
+        names = [
+            row[0]
+            for row in connection.execute(
+                "SELECT name FROM sqlite_schema WHERE type='table' ORDER BY name"
+            )
+        ]
+        result = {}
+        for name in names:
+            quoted = '"' + name.replace('"', '""') + '"'
+            rows = connection.execute("SELECT * FROM " + quoted).fetchall()
+            encoded = [
+                json.dumps(row, ensure_ascii=True, default=lambda b: b.hex())
+                for row in rows
+            ]
+            result[name] = hashlib.sha256(
+                "\n".join(sorted(encoded)).encode()
+            ).hexdigest()
+        return result
 
 
 def seed(root):
@@ -73,6 +99,7 @@ def seed(root):
         "setup": "official API seeded A/B then invalid B; not native appointments",
         "proof": metadata(db, Budget()),
         "foreman": state,
+        "table_hashes": table_hashes(db),
     }
     (root / "foreman-fixture.local.json").write_text(
         json.dumps(proof), encoding="utf-8"
