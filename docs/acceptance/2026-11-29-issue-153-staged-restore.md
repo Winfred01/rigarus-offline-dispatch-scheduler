@@ -192,6 +192,14 @@ Test/build raw output, exact command drivers and timestamps are local.
 | staged privacy / diff whitespace / UTF8 / local document links | PASS before commits; final evidence staged and checked separately |
 | Windows CI | exact branch-head run tracked on the Draft PR after push; not substituted for native/offline acceptance |
 
+Initial branch CI196 (run46332470844) passed .NET and Tauri, and passed all870
+Python tests in827.279 seconds. It built the frozen sidecar, then the existing
+15-minute backend job timeout cancelled the packaged-sidecar repeat step (six
+cases had passed; the interrupted case is not counted as PASS). No unittest
+assertion failure was logged. The backend budget alone is raised to20 minutes;
+all commands/assertions/per-operation limits remain unchanged. The subsequent
+exact-head result is tracked on PR156; the initial cancellation is retained.
+
 **1,115 independent tests** =870 Python +159 frontend +51 Rust +35 .NET;
 **32 more than the1083 baseline** (24 Python,6 frontend,2 Rust). Cross-language
 fixture invocations are helper work, not extra independent test cases. Separate

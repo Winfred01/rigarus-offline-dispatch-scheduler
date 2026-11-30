@@ -236,3 +236,7 @@ The UI must match the exact original request ID before any terminal status unloc
 ## Native review-state defect and repair plan
 
 The 3452181 native run created an eligible checkpoint and cancelled the restore preview without DB replacement. A prepare response correctly has no operation receipt/catalogue; replacing the entire UI context discarded the previously verified checkpoint outcome and catalogue, incorrectly treating it as unresolved. Preserve the catalogue only for non-context responses; preserve an earlier terminal job only for read-only prepare and only when it exactly matches the retained original UUID. New maintenance requests must still clear the prior job before IPC. Add state regression for cancel/reopen and for a different uncertain UUID. Requalify with a new synthetic lab and matching binary; retain the failed scene.
+
+## Measured Windows CI budget adjustment
+
+Windows CI196 completed all870 Python tests successfully in827.279 seconds and built the frozen sidecar, then its existing15-minute backend job budget cancelled the packaged-sidecar repeats. Keep every command, test, assertion and per-operation bound unchanged; increase only the backend job timeout to20 minutes, leaving headroom for setup, bundle and repeated loopback checks. Rerun the exact new PR head. This is engineering execution budget, not relaxed recovery safety or offline acceptance.
