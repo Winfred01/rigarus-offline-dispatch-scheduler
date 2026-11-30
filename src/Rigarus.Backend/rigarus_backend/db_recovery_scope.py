@@ -62,7 +62,7 @@ def unique(pairs):
 
 
 def read_json(path, limit=65536):
-    with pin(path, immutable=True), path.open("rb") as f:
+    with directories(path.parent), pin(path, immutable=True), path.open("rb") as f:
         raw = f.read(limit + 1)
     require(len(raw) <= limit, "RECOVERY_RECORD_LIMIT")
     return json.loads(
@@ -122,6 +122,10 @@ class Scope:
                     "INVALID_LABEL",
                 )
                 self.roots[key] = row
+            require(
+                len({r["profile_id"] for r in self.roots.values()}) == len(self.roots),
+                "DUPLICATE_LAB_LINEAGE",
+            )
             require(self.source_id in self.roots, "UNREGISTERED_RECOVERY_ROOT")
             for key in self.roots:
                 self.validate_root(key)

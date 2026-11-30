@@ -79,7 +79,10 @@ def main(database):
 
             def watch():
                 try:
-                    sys.stdin.buffer.readline(16)
+                    # Do not hold Python's buffered stdin lock across shutdown.
+                    # The worker must exit normally while the native parent keeps
+                    # its cancellation pipe open to retain the original request.
+                    os.read(sys.stdin.fileno(), 16)
                 finally:
                     cancel.set()
 

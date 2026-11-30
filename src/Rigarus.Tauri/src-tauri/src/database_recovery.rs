@@ -396,6 +396,9 @@ pub fn run(app: tauri::AppHandle, action: String, value: Value) -> Result<Value,
         .map_err(|_| ERROR)?;
     read.map_err(|_| ERROR)?;
     check(bytes.len() <= 131072)?;
+    // Output EOF is not evidence of success. Close only this owned control pipe
+    // before bounded exit verification; a still-running worker observes cancel.
+    CONTROL.lock().map_err(|_| ERROR)?.take();
     // No kill/replay on unknown outcome. EOF requests bounded rollback in worker.
     let decoded = crate::safe_backup::decode(&bytes)?;
     response(&decoded, &action, &value, key)?;

@@ -6,7 +6,7 @@ import os
 import uuid
 from ctypes import wintypes as w
 from .backup_paths import ordinary
-from .db_recovery_scope import canonical, require, RecoveryError
+from .db_recovery_scope import canonical, require, RecoveryError, directories
 
 
 def api():
@@ -54,6 +54,11 @@ def flush(stream):
 
 
 def new_json(path, value):
+    with directories(path.parent):
+        _new_json(path, value)
+
+
+def _new_json(path, value):
     """Only a new owned journal/marker. No overwrite of prior recovery evidence."""
     raw = canonical(value)
     require(len(raw) <= 65536, "RECOVERY_RECORD_LIMIT")

@@ -306,6 +306,7 @@ class Engine:
         for key in sorted(set(keys)):
             root = self.scope.path(key)
             stack.enter_context(directories(root))
+            stack.enter_context(directories(root / "data"))
             stack.enter_context(Lease(root, maintenance=True))
 
     def _quiesce(self, target, budget):
@@ -684,11 +685,40 @@ def bootstrap(root, *, enabled, commit):
         require(
             value["header_sha256"] == journal.header_sha, "JOURNAL_POINTER_MISMATCH"
         )
+        require(
+            (value["role"] == "Source" and key == engine.scope.source_id)
+            or (
+                value["role"] == "Target"
+                and key == journal.header["request"].get("target_root_id")
+            ),
+            "JOURNAL_ROLE_MISMATCH",
+        )
         if journal.phase not in TERMINAL:
             engine.reconcile(journal.id)
             journal = Journal(engine.scope, journal.id)
         require(journal.phase in TERMINAL, "DATABASE_RECOVERY_REQUIRED")
         with Lease(root, maintenance=True):
+            if value["role"] == "Target" and "old_sha256" in journal.proofs:
+                proofs = journal.proofs
+                wanted_sha = (
+                    proofs["new_sha256"]
+                    if journal.phase == "Committed"
+                    else proofs["old_sha256"]
+                )
+                identities = (
+                    [proofs["new_file"]]
+                    if journal.phase == "Committed"
+                    else [proofs["old_file"], proofs.get("rollback_file")]
+                )
+                with (
+                    directories(scope.path(key) / "data"),
+                    Image(scope.db(key)) as active,
+                ):
+                    require(
+                        active.identity in identities
+                        and active.checksum(Budget(seconds=90).check) == wanted_sha,
+                        "TERMINAL_RECOVERY_FILE_MISMATCH",
+                    )
             observed = metadata(scope.db(key), Budget(seconds=90))
             if value["role"] == "Target":
                 plan = journal.header["request"]["plan"]

@@ -292,6 +292,63 @@ class DatabaseRecoveryTests(unittest.TestCase):
                 )
                 self.assertTrue((source / "backups" / (backup + ".zip")).exists())
 
+    def test_normal_maintenance_cli_exits_with_control_pipe_open_and_default_gate_closed(
+        self,
+    ):
+        with tempfile.TemporaryDirectory() as folder:
+            source, _ = lab(Path(folder) / "lab", build_commit())
+            request = str(uuid4())
+            env = os.environ | {
+                "RIGARUS_DATABASE_RECOVERY_TEST": "1",
+                "RIGARUS_SMOKE_DATA_ROOT": str(source),
+            }
+            env.pop("RIGARUS_DATABASE_RECOVERY_FAULT_TEST", None)
+            args = [
+                sys.executable,
+                "-m",
+                "rigarus_backend.sidecar",
+                "--database-maintenance",
+                "--database",
+                str(source / "data/rigarus.db"),
+            ]
+            child = subprocess.Popen(
+                args,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                env=env,
+                creationflags=0x08000000,
+            )
+            try:
+                child.stdin.write(
+                    (
+                        json.dumps(
+                            dict(action="checkpoint", input=dict(request_id=request))
+                        )
+                        + "\n"
+                    ).encode()
+                )
+                child.stdin.flush()
+                self.assertEqual(child.wait(timeout=45), 0)
+                result = json.loads(child.stdout.read())
+                self.assertEqual(result["job"]["phase"], "Committed", result)
+                self.assertEqual(child.stderr.read(), b"")
+            finally:
+                child.stdin.close()
+                child.stdout.close()
+                child.stderr.close()
+            env.pop("RIGARUS_DATABASE_RECOVERY_TEST")
+            closed = subprocess.run(
+                args,
+                input=b'{"action":"context","input":{}}\n',
+                capture_output=True,
+                env=env,
+                timeout=15,
+                creationflags=0x08000000,
+            )
+            self.assertEqual(closed.returncode, 2)
+            self.assertFalse(json.loads(closed.stdout)["enabled"])
+
 
 def failure_case(phase):
     def test(self):
