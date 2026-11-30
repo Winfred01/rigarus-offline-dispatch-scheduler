@@ -44,6 +44,7 @@ $staffingWorkerBName = if ($IncludeForemen) { 'Synthetic Foreman B renamed' } el
 . (Join-Path $PSScriptRoot 'TauriGuidedTour.ps1')
 . (Join-Path $PSScriptRoot 'TauriForemanChoice.ps1')
 . (Join-Path $PSScriptRoot 'TauriFixtureKeys.ps1')
+. (Join-Path $PSScriptRoot 'TauriProjectUnicode.ps1')
 $waits = Get-AcceptanceWaits $Profile $PSBoundParameters
 $acceptanceLog = Get-AcceptanceLogPath $DiagnosticLog
 $uiaDiagnosticLog = Get-AcceptanceLogPath $(if ($UiaDiagnosticLog) { $UiaDiagnosticLog } else { $acceptanceLog + '.uia.jsonl' })
@@ -864,6 +865,13 @@ function Get-WorkingProjectPattern($Control, $PatternId, [string]$Label) {
 }
 
 function Send-WorkingProjectKeys([string]$Keys) {
+    if ($Keys -ceq 'SYN-14-UI') {
+        # Literal Unicode avoids layout-dependent virtual-key typeahead. One OS
+        # batch only; a partial send fails closed, never retries text or Save.
+        Initialize-ProjectUnicodeInput
+        [RigarusProjectUnicode]::Send($script:uiaOwnedHandle, $process.Id, $Keys)
+        return
+    }
     Add-Type -AssemblyName System.Windows.Forms
     [Windows.Forms.SendKeys]::SendWait($Keys)
 }
@@ -1592,6 +1600,9 @@ try {
         Stop-Acceptance 'BLOCKED' 'environment' $timer 0 'activeNetworkAdapter=true'
     }
     Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+    # Prepare the native input type before launching the app, not as a delay
+    # between dropdown expansion and its one literal input operation.
+    Initialize-ProjectUnicodeInput
     $Executable = (Resolve-Path -LiteralPath $Executable).Path
     $runRoot = Join-Path ([IO.Path]::GetTempPath()) ('rigarus-tauri-smoke-' + [Guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $runRoot | Out-Null

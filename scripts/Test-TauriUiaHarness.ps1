@@ -165,6 +165,10 @@ try {
             throw 'Acceptance kit lost matching fixture input/evidence support.'
         }
     }
+    if ((Get-FileHash (Join-Path $kit 'TauriProjectUnicode.ps1')).Hash -ne
+        (Get-FileHash (Join-Path $PSScriptRoot 'TauriProjectUnicode.ps1')).Hash) {
+        throw 'Acceptance kit lost its matching literal Project input.'
+    }
     if ((Get-FileHash (Join-Path $kit 'TauriUiaDiagnostics.ps1')).Hash -ne
         (Get-FileHash (Join-Path $PSScriptRoot 'TauriUiaDiagnostics.ps1')).Hash) {
         throw 'Generated acceptance kit cannot load its matching diagnostic support.'
