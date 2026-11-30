@@ -4,7 +4,10 @@ param(
     [Parameter(Mandatory=$true)][string]$UiaDiagnosticLog,
     [switch]$PreserveSyntheticProfile,
     [switch]$ObserveChoice,
-    [switch]$SeededReadOnly
+    [switch]$SeededReadOnly,
+    [switch]$ObserveInput,
+    [ValidateRange(0,65535)][int]$RendererTracePort = 0,
+    [ValidateSet('Current','LegacySendKeys','Unicode')][string]$ProjectInputStrategy = 'Current'
 )
 $ErrorActionPreference='Stop'
 # Import function definitions only, never execute the full verifier's main flow.
@@ -15,7 +18,10 @@ foreach($f in $ast.EndBlock.Statements | Where-Object {$_ -is [Management.Automa
     Invoke-Expression $f.Extent.Text
 }
 foreach($file in @('TauriAcceptanceSupport.ps1','TauriUiaDiagnostics.ps1','TauriSqliteSnapshot.ps1','TauriGuidedTour.ps1','TauriUiaChoiceTrace.ps1')){. (Join-Path $PSScriptRoot $file)}
+. (Join-Path $PSScriptRoot 'TauriOwnedInputTrace.ps1')
+. (Join-Path $PSScriptRoot 'TauriProjectUnicode.ps1')
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+Initialize-ProjectUnicodeInput
 $Executable=(Resolve-Path -LiteralPath $Executable).Path
 $waits=Get-AcceptanceWaits 'Default' @{}
 $acceptanceLog=Get-AcceptanceLogPath $DiagnosticLog
@@ -29,6 +35,15 @@ New-Item -ItemType Directory -Path $runRoot | Out-Null
 $root=$runRoot;$process=$null;$sidecar=$null;$window=$null;$exitCode=0
 $timer=[Diagnostics.Stopwatch]::StartNew();$phase='project-reopen-probe'
 $uiaLastOperation='probe:startup';$uiaLastControl=$null;$uiaLastOption=$null
+if($RendererTracePort){
+    if(-not $SeededReadOnly){throw 'Renderer observation requires the new synthetic seeded fixture.'}
+    if($RendererTracePort -lt 1024){throw 'Diagnostic loopback port must be unprivileged.'}
+    $dashboardBody=${function:Start-Dashboard}.ToString()
+    $old="'--force-renderer-accessibility'"
+    $replacement="('--force-renderer-accessibility --remote-debugging-address=127.0.0.1 --remote-debugging-port={0}' -f `$RendererTracePort)"
+    if(-not $dashboardBody.Contains($old)){throw 'Diagnostic launch contract changed.'}
+    ${function:Start-Dashboard}=[scriptblock]::Create($dashboardBody.Replace($old,$replacement))
+}
 $originalButton=${function:Invoke-Button}
 function Invoke-Button($Window,[string]$Label){
     # A later setup failure must not inherit an earlier choice/tour owner.
@@ -66,6 +81,41 @@ if($ObserveChoice){
                 Write-UiaDiagnostic 'choice-trace-end' @{owner='working-owner';dropped=$script:choiceTrace.Dropped}
             }
         }
+    }
+}
+
+if($ObserveInput){
+    Initialize-OwnedInputTrace
+    $inputSelect=${function:Select-WorkingProject}
+    function Select-WorkingProject($Window,[string]$Owner){
+        $inputTrace=$null
+        try{
+            $inputTrace=[RigarusOwnedInputTrace]::new($script:uiaOwnedHandle,$process.Id)
+            & $inputSelect $Window $Owner
+        }
+        finally{
+            if($inputTrace){
+                try{$inputTrace.Dispose()}finally{Write-OwnedInputTrace $inputTrace}
+                Write-UiaDiagnostic 'owned-os-key-end' @{owner='working-owner';dropped=$inputTrace.Dropped}
+            }
+        }
+    }
+}
+
+if($ProjectInputStrategy -eq 'Unicode'){
+    Initialize-ProjectUnicodeInput
+    $unicodeOriginalKeys=${function:Send-WorkingProjectKeys}
+    function Send-WorkingProjectKeys([string]$Keys){
+        if($Keys -ceq 'SYN-14-UI'){
+            Write-UiaDiagnostic 'project-input-strategy' @{strategy='Unicode';senderLayout=[RigarusProjectUnicode]::GetKeyboardLayout(0).ToInt64()}
+            [RigarusProjectUnicode]::Send($script:uiaOwnedHandle,$process.Id,$Keys)
+        }else{& $unicodeOriginalKeys $Keys}
+    }
+}
+if($ProjectInputStrategy -eq 'LegacySendKeys'){
+    function Send-WorkingProjectKeys([string]$Keys){
+        Add-Type -AssemblyName System.Windows.Forms
+        [Windows.Forms.SendKeys]::SendWait($Keys)
     }
 }
 
