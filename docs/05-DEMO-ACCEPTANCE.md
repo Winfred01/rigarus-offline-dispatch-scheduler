@@ -864,3 +864,7 @@ retain the existing bounded Default/SlowVm parameters. Use FirstRun separately
 from mutating legacy fixture regressions. The matching controller is included
 in generated acceptance kits; never weaken identity, timeout or final selection
 assertions. Windows PowerShell5 requires the desktop verifier's UTF8 BOM.
+
+## #153 database-only synthetic recovery evidence
+
+The [staged recovery qualification](acceptance/2026-11-29-issue-153-staged-restore.md) records real native success, an injected postactivation verification failure with rollback, two target reopens, source/safety/typed-history proofs, and the R01–R20 layer matrix. It does not qualify customer database recovery, complete DR, disconnected installation, final UAT or Release. Existing #86/#154 and #130 D10 restrictions remain independent. Production gates stay closed.
