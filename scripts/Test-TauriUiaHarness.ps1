@@ -160,6 +160,11 @@ try {
         (Get-FileHash (Join-Path $PSScriptRoot 'TauriForemanChoice.ps1')).Hash) {
         throw 'Acceptance kit lost its matching Foreman choice protocol.'
     }
+    foreach ($support in @('TauriEmployeeEvidence.ps1', 'TauriFixtureKeys.ps1')) {
+        if ((Get-FileHash (Join-Path $kit $support)).Hash -ne (Get-FileHash (Join-Path $PSScriptRoot $support)).Hash) {
+            throw 'Acceptance kit lost matching fixture input/evidence support.'
+        }
+    }
     if ((Get-FileHash (Join-Path $kit 'TauriUiaDiagnostics.ps1')).Hash -ne
         (Get-FileHash (Join-Path $PSScriptRoot 'TauriUiaDiagnostics.ps1')).Hash) {
         throw 'Generated acceptance kit cannot load its matching diagnostic support.'
