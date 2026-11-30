@@ -58,3 +58,7 @@ Use the installed Windows x64 app in a disposable offline VM and a second isolat
 | Rollback failure | Make a required rollback file temporarily unavailable in the isolated environment. | Writable startup stays blocked. Recovery retains the available copies and reports the blocked phase. Retrying after access returns is safe. |
 
 These are future installed-product tests. Design review, a synthetic SQLite experiment and CI can check the approach before that implementation.
+
+## #153 limited implementation, 2026-11-29
+
+The [synthetic staged-recovery protocol](../design/2026-11-29-issue-153-staged-restore.md) implements only a fresh registered database-only lab subset. It does not approve or implement this ADR's full attachment, downgrade, customer or installed offline recovery matrix. v1 archive compatibility text is unchanged; separate immutable eligibility binds new synthetic checkpoints. Fixed-ID out-of-process maintenance stops the owned sidecar, holds both profile guards, verifies a safety archive, and uses Windows11 NTFS closed-image atomic activation with append-only phases. Unknown files, unresolved external state, incompatible builds or failed rollback block writable startup. Original input, safety and rollback copies are retained; no automatic retention or cleanup policy is established.

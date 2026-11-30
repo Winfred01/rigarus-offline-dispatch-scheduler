@@ -97,7 +97,7 @@ digest as well as source archive/evidence; any change invalidates it.
 ## Maintenance and atomic replacement / rollback protocol
 
 1. Current native service is normally closed before an out-of-process maintenance
-   mode of the matching signed-by-build-identity sidecar is launched. Check exact
+   mode of the matching build-stamped sidecar is launched. Check exact
    executable/resource build and owned lifecycle; no renderer-supplied executable.
 2. New qualified sidecars hold a per-root OS-exclusive admission guard for their
    lifetime, before SQLite initialization. Maintenance acquires source/target
@@ -116,6 +116,16 @@ digest as well as source archive/evidence; any change invalidates it.
    clean and guarded. Copy the closed old image to an exclusive rollback file,
    flush and verify its physical SHA and complete logical proof against the safety
    backup/review. This is not a copy of an active WAL database.
+
+Qualification is deliberately narrower than152 Verify: exact canonical current
+schema-object SHA (freshly generated from the current official schema and asserted
+by tests) is required in addition to migration/table identity. Altered/missing
+indexes/triggers cannot become eligible merely by updating manifest hashes.
+No signature/authentication claim is made by a build stamp. Normal source/target
+writers require a process admission lease in the registered lab; old/legacy
+processes are not eligible lab participants, and open incompatible file/SQLite
+handles independently refuse exclusive activation. No production permission or
+legacy business/UI behavior is changed.
 6. Verify staged source on target volume; acquire its equivalent exclusive
    handle. Record actual volume/file IDs and physical hashes. Before activation,
    persist ReplacementPrepared then ActivationInProgress. Windows11 NTFS

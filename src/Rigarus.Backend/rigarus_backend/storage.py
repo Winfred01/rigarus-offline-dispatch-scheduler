@@ -250,6 +250,10 @@ CREATE_EMPLOYEE_AVAILABILITY = (
 def connect(
     path: Path, *, create: bool = False, read_only: bool = False
 ) -> sqlite3.Connection:
+    if not read_only:
+        from .db_recovery_scope import assert_write_admission
+
+        assert_write_admission(path)
     if create and read_only:
         raise ValueError("A read-only connection cannot create a database.")
     mode = "ro" if read_only else "rw"
@@ -271,6 +275,9 @@ def connect(
 
 
 def initialize_database(path: Path) -> None:
+    from .db_recovery_scope import assert_initialization_allowed
+
+    assert_initialization_allowed(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     existing = path.is_file() and path.stat().st_size > 0
     with closing(connect(path, create=True)) as connection:

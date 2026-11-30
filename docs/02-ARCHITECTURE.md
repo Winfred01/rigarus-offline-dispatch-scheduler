@@ -1209,3 +1209,7 @@ Project and WorkItem are plain C# domain types. A project owns its work items an
 Domain, Application and Infrastructure have xUnit suites. Reporting tests begin with the first report behavior. The EF CLI uses the Infrastructure test project as its startup project so design tooling stays out of the desktop distribution.
 
 Windows development requires the .NET 10 SDK and Windows Desktop reference pack. The framework-dependent app requires the .NET 10 Windows Desktop runtime. The local self-contained Windows x64 package includes its runtime.
+
+## #153 synthetic whole-database maintenance
+
+`database_recovery.rs` runs the matching packaged sidecar in a fixed maintenance CLI mode, outside its HTTP service. React supplies only bounded action/UUID/verified-plan objects. The bridge stops its owned normal sidecar and prevents lazy restarts while maintenance runs. `db_recovery_scope.py` gates registered fresh roots and admission; `db_recovery.py` stages and verifies Online Backup safety and source images; `db_recovery_io.py` protects Windows11 NTFS closed files; `db_recovery_log.py` retains original request and append-only phases. Normal startup checks this independent whole-database journal before initialization. The existing Draft Apply/Restore journals and transactions are unchanged. See the [protocol and failure matrix](design/2026-11-29-issue-153-staged-restore.md).

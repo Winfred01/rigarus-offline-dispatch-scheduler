@@ -107,6 +107,14 @@ impl Sidecar {
 
         let mut command = Command::new(executable);
         command.arg("--database").arg(&database);
+        if std::env::var("RIGARUS_DATABASE_RECOVERY_TEST").as_deref() == Ok("1") {
+            let root = std::env::var_os("RIGARUS_SMOKE_DATA_ROOT")
+                .ok_or("Synthetic recovery requires a separate root.")?;
+            if database != PathBuf::from(root).join("data/rigarus.db") {
+                return Err("Synthetic recovery database does not match root.".into());
+            }
+            command.arg("--synthetic-database-recovery");
+        }
         if std::env::var("RIGARUS_SAFE_BACKUP_TEST").as_deref() == Ok("1") {
             let root = std::env::var_os("RIGARUS_SMOKE_DATA_ROOT")
                 .filter(|r| !r.is_empty())

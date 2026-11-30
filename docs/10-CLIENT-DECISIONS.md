@@ -454,3 +454,9 @@ Source for this draft is the November 2026 project plan and delivery playbook. C
 | Proposed | Bulk Add Projects uses Project Number, Site ID and Site Name only; Site ID stays required under Project Master. Existing and within-batch duplicate numbers are skipped, never updated or combined. Extra populated Excel fields are invalid for this flow. Confirmation requires the exact previewed input and unchanged matching-record classification; a stale or uncertain attempt requires a fresh preview. | Demo A / Issue #45 |
 | Open | Installer strategy, backup encryption, commercial source and support terms | RC or commercial agreement |
 | Out of scope | Cloud, Web/mobile, multi-user accounts, payroll, fleet tracking and automated message delivery | Both plans |
+
+## 2026-11-29 — #153 bounded engineering authorization
+
+Confirmed by the project owner's explicit #153 development request in this session: implement and test whole-database staged recovery only between newly created, verified isolated synthetic profiles. Require strict independent eligibility, source/target identity, pre-restore Online Backup safety archive, maintenance coordination, atomic activation, durable original-request journal, rollback or RecoveryBlocked, and deterministic restart verification. Keep #152 v1 verification semantics unchanged; no implicit qualification of existing archives.
+
+This authorization covers controlled faults in task-owned files/processes under A/B testing rules, subject to platform gates. It does not authorize customer database recovery, production Restore/Apply/Publish, external Draft state packaging, encryption/retention policy, complete disaster recovery, customer UAT, deployment, PR merge or Release. The earlier Open/Proposed policy records remain historical and unresolved. FullDayDraft and LegacyHalfDay remain distinct typed records; no conversions or history rewriting.

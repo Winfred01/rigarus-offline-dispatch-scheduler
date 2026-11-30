@@ -74,7 +74,7 @@ const ERROR: &str =
     "Backup response is incomplete or mismatched. Check original operation; no success certified.";
 const COMPATIBILITY: &str =
     "Verification only. Whole-database restore is not implemented or authorized by this package.";
-const MIGRATIONS: [&str; 21] = [
+pub(crate) const MIGRATIONS: [&str; 21] = [
     "20261112045924_InitialDemo",
     "20261112072258_AddProjectsAndWorkItems",
     "20261115031137_AddCrewRoster",
