@@ -10,10 +10,15 @@ const code = stripTypeScriptTypes(
     "utf8",
   ),
 );
-const { recoveryResult, recoveryTerminal, retainedRequest, originalResolved } =
-  await import(
-    `data:text/javascript;base64,${Buffer.from(code).toString("base64")}`
-  );
+const {
+  recoveryResult,
+  recoveryTerminal,
+  retainedRequest,
+  originalResolved,
+  recoveryTransition,
+} = await import(
+  `data:text/javascript;base64,${Buffer.from(code).toString("base64")}`
+);
 test("old terminal checkpoint cannot unlock a new uncertain restore request", () => {
   const old = {
     request_id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
@@ -41,6 +46,41 @@ const fixture = JSON.parse(
     },
   ).toString("utf8"),
 );
+test("read-only preview retains exact checkpoint and catalog across Cancel/reopen", () => {
+  const previous = {
+    ...fixture.context,
+    job: { ...fixture.result.job, kind: "Checkpoint" },
+  };
+  const prepared = {
+    ...fixture.prepared,
+    job: null,
+    targets: [],
+    checkpoints: [],
+  };
+  const next = recoveryTransition(
+    prepared,
+    previous,
+    previous.job.request_id,
+    "prepare",
+  );
+  assert.equal(next.job, previous.job);
+  assert.equal(originalResolved(next.job, previous.job.request_id), true);
+  assert.equal(next.targets, previous.targets);
+  assert.equal(next.checkpoints, previous.checkpoints);
+  assert.equal(
+    recoveryTransition(prepared, previous, crypto.randomUUID(), "prepare").job,
+    null,
+  );
+  assert.equal(
+    recoveryTransition(
+      { ...prepared, plan: null },
+      previous,
+      previous.job.request_id,
+      "context",
+    ).targets.length,
+    0,
+  );
+});
 test("genuine whole-database committed result retains safety and exact original identity", () => {
   assert.equal(recoveryResult(fixture.result, fixture.request), fixture.result);
   assert.equal(recoveryTerminal(fixture.result.job), true);

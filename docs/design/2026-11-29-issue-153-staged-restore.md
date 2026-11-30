@@ -232,3 +232,7 @@ retention, complete disaster recovery, real customer authorization and UAT remai
 ## Retained-request implementation review
 
 The UI must match the exact original request ID before any terminal status unlocks a new operation. A prior completed checkpoint cannot certify a later uncertain Restore. Clear the old in-memory job before IPC; preserve the new original UUID on failure and require original status/reconciliation. The versioned local preference binds only source-root UUID and request UUID, with no business data or paths. Maintenance cancellation uses an unbuffered owned pipe read so normal interpreter shutdown cannot deadlock on a buffered stdin reader. These are safety implementation details within the approved synthetic-only contract.
+
+## Native review-state defect and repair plan
+
+The 3452181 native run created an eligible checkpoint and cancelled the restore preview without DB replacement. A prepare response correctly has no operation receipt/catalogue; replacing the entire UI context discarded the previously verified checkpoint outcome and catalogue, incorrectly treating it as unresolved. Preserve the catalogue only for non-context responses; preserve an earlier terminal job only for read-only prepare and only when it exactly matches the retained original UUID. New maintenance requests must still clear the prior job before IPC. Add state regression for cancel/reopen and for a different uncertain UUID. Requalify with a new synthetic lab and matching binary; retain the failed scene.

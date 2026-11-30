@@ -62,6 +62,27 @@ export const originalResolved = (
   original: string | null,
 ) =>
   !original || (!!job && job.request_id === original && recoveryTerminal(job));
+
+export function recoveryTransition(
+  value: RecoveryContext,
+  previous: RecoveryContext | undefined,
+  original: string | null,
+  action: string,
+): RecoveryContext {
+  if (action === "context") return value;
+  return {
+    ...value,
+    targets: previous?.targets ?? value.targets,
+    checkpoints: previous?.checkpoints ?? value.checkpoints,
+    job:
+      value.job ??
+      (action === "prepare" &&
+      previous &&
+      originalResolved(previous.job, original)
+        ? previous.job
+        : null),
+  };
+}
 // Rust verifies the entire bounded response first. Repeat identity and safety
 // assertions at the UI boundary, especially for an original uncertain request.
 export function recoveryResult(

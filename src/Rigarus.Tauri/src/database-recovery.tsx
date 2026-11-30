@@ -6,6 +6,7 @@ import {
   recoveryResult,
   recoveryTerminal,
   originalResolved,
+  recoveryTransition,
   retainedRequest,
   type RecoveryContext,
   type RecoveryPlan,
@@ -62,7 +63,7 @@ export function DatabaseRecovery() {
           return;
         }
       }
-      setContext(value);
+      setContext(recoveryTransition(value, context, original, action));
       if (value.plan) {
         setPlan(value.plan);
         setConfirmed(false);
