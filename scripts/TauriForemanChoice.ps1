@@ -1,6 +1,6 @@
 # Acceptance-only exact choices. No Save, Store, HTTP or product state mutation.
 function Send-ForemanChoiceKeys([string]$Keys) {
-    [Windows.Forms.SendKeys]::SendWait($Keys)
+    Send-FixtureNavigation $Keys
 }
 
 function Select-ForemanField($Window, [string]$Id, [int]$Index) {
@@ -8,11 +8,17 @@ function Select-ForemanField($Window, [string]$Id, [int]$Index) {
         'foreman-employee' { @('Unassigned (clear appointment)',
                 ('Synthetic Foreman A (#1) ' + [char]0x2014 + ' Home: Synthetic Tower Home'),
                 ('Synthetic Foreman B (#2) ' + [char]0x2014 + ' Home: Synthetic Tower Home')) }
+        'crew-type' { @('Civil', 'Tower') }
+        'employee-home-crew' { @('Select a crew', 'Synthetic Civil 02 (Civil #1)', 'Synthetic Tower Home (Tower #2)') }
+        'employee-skill' { @('Select a level', '1', '2', '3') }
         'employee-active' { @('Active', 'Inactive') }
         'employee-foreman-eligible' { @('Not eligible', 'Eligible') }
         default { throw 'Unsupported synthetic Foreman field.' }
     }
     if ($Index -lt 0 -or $Index -ge $labels.Count) { throw 'Invalid synthetic Foreman choice index.' }
+    if ($Id -in @('employee-home-crew', 'employee-skill') -and $Index -eq 0) {
+        throw 'Required synthetic Employee field cannot select its placeholder.'
+    }
     $expected = $labels[$Index]
     $context = @{ control = $null; focusSent = $false; expandAttempts = 0; lastExpandMs = -1000 }
     $choiceTimer = [Diagnostics.Stopwatch]::StartNew()
@@ -74,7 +80,17 @@ function Select-ForemanField($Window, [string]$Id, [int]$Index) {
             # not continue to Save, and all waits share the original deadline.
             $script:uiaLastOperation = "choice:${Id}:keys"
             if (-not (Test-UiaOwnedForeground)) { throw 'Foreman choice lost owned foreground before input.' }
-            Send-ForemanChoiceKeys ('{HOME}' + ('{DOWN}' * $Index))
+            Send-ForemanChoiceKeys '{HOME}'
+            Wait-ForemanChoice 'home-acknowledged' { param($state) $state.value -ceq $labels[0] }
+            for ($choiceIndex = 1; $choiceIndex -le $Index; $choiceIndex++) {
+                $state = Read-ForemanChoice
+                if (-not $state.expanded -or -not (Test-UiaOwnedForeground)) {
+                    throw 'Synthetic choice lost expansion/foreground before one-time Down.'
+                }
+                $script:uiaLastOperation = "choice:${Id}:down-$choiceIndex"
+                Send-ForemanChoiceKeys '{DOWN}'
+                Wait-ForemanChoice "down-$choiceIndex-acknowledged" { param($state) $state.value -ceq $labels[$choiceIndex] }
+            }
             Wait-ForemanChoice 'value-acknowledged' { param($state) $state.value -ceq $expected }
         }
         $state = Read-ForemanChoice

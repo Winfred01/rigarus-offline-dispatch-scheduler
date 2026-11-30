@@ -234,10 +234,12 @@ try {
     & (Join-Path $PSScriptRoot 'Test-TauriUiaHarness.ps1')
     & (Join-Path $PSScriptRoot 'Test-TauriButtonOwnerHarness.ps1')
     & (Join-Path $PSScriptRoot 'Test-TauriForemanChoiceHarness.ps1')
+    & (Join-Path $PSScriptRoot 'Test-TauriFixtureKeysHarness.ps1')
     & (Join-Path $PSScriptRoot 'Test-TauriProjectChoiceHarness.ps1')
     & (Join-Path $PSScriptRoot 'Test-TauriChoiceTraceHarness.ps1')
     & (Join-Path $PSScriptRoot 'Test-TauriOwnedInputHarness.ps1')
     & (Join-Path $PSScriptRoot 'Test-TauriProjectUnicodeHarness.ps1')
+    & (Join-Path $PSScriptRoot 'Test-TauriDualProtocolHarness.ps1')
     Write-Host 'PASS: Weekly native date order, invalid dates, consistent logical SQLite snapshots and missing-card timeout diagnostics.'
     Write-Host 'PASS: Synthetic offline acceptance harness scenarios.'
 }

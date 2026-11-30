@@ -16,6 +16,7 @@
     [switch]$IncludeWorkingCalendars,
     [switch]$ReproduceCrewChoice,
     [switch]$PreserveSyntheticProfile,
+    [switch]$ObserveEmployeeFailure,
     [ValidateSet('Regression', 'FirstRun')]
     [string]$TourMode = 'Regression',
     [ValidateSet('Default', 'SlowVm')]
@@ -42,6 +43,7 @@ $staffingWorkerBName = if ($IncludeForemen) { 'Synthetic Foreman B renamed' } el
 . (Join-Path $PSScriptRoot 'TauriSqliteSnapshot.ps1')
 . (Join-Path $PSScriptRoot 'TauriGuidedTour.ps1')
 . (Join-Path $PSScriptRoot 'TauriForemanChoice.ps1')
+. (Join-Path $PSScriptRoot 'TauriFixtureKeys.ps1')
 . (Join-Path $PSScriptRoot 'TauriProjectUnicode.ps1')
 $waits = Get-AcceptanceWaits $Profile $PSBoundParameters
 $acceptanceLog = Get-AcceptanceLogPath $DiagnosticLog
@@ -280,7 +282,7 @@ function Test-Crews($Window) {
 }
 
 function Select-FieldIndex($Window, [string]$Id, [int]$Index) {
-    if ($Id -in @('foreman-employee', 'employee-active', 'employee-foreman-eligible')) {
+    if ($Id -in @('foreman-employee', 'employee-active', 'employee-foreman-eligible', 'employee-home-crew', 'employee-skill', 'crew-type')) {
         Select-ForemanField $Window $Id $Index
         return
     }
@@ -1609,6 +1611,7 @@ try {
     $automationId = [Windows.Automation.AutomationElement]::AutomationIdProperty
     $valuePattern = [Windows.Automation.ValuePattern]::Pattern
 
+    Initialize-FixtureKeys
     $process = Start-Dashboard
     Write-AcceptanceEvent 'START' $phase $timer 0 (Get-AcceptanceProcessState $process)
     $phase = 'desktop-functional-checks'
@@ -1675,6 +1678,7 @@ try {
     $sidecar.Dispose()
     $sidecar = $null
 
+    Initialize-FixtureKeys
     $process = Start-Dashboard
     Write-AcceptanceEvent 'START' 'desktop-reopen' $timer 0 (Get-AcceptanceProcessState $process)
     $window = Get-DashboardWindow $process
@@ -1757,8 +1761,16 @@ try {
     Write-AcceptanceEvent 'PASS' 'desktop-smoke' $timer 0 'note=reopened sidecar=exited startupError=displayed'
 }
 catch {
-    Write-UiaFailure $_ $uiaLastOperation $window $uiaLastControl $uiaLastOption
-    $exitCode = Get-AcceptanceExitCode $_ $phase $timer
+    $desktopFailure = $_
+    if ($ObserveEmployeeFailure -and $window -and $uiaLastOperation -like 'button:Save employee:*') {
+        try {
+            . (Join-Path $PSScriptRoot 'TauriEmployeeEvidence.ps1')
+            Write-EmployeeFailureEvidence $window $uiaLastOperation
+        }
+        catch { Write-UiaDiagnostic 'employee-evidence-error' @{ chain = @(Get-UiaExceptionChain $_.Exception) } }
+    }
+    Write-UiaFailure $desktopFailure $uiaLastOperation $window $uiaLastControl $uiaLastOption
+    $exitCode = Get-AcceptanceExitCode $desktopFailure $phase $timer
 }
 finally {
     Stop-AcceptanceProcess $process 'desktop-cleanup' $waits.ExitTimeoutSeconds
