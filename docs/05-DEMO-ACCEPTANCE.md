@@ -867,4 +867,10 @@ assertions. Windows PowerShell5 requires the desktop verifier's UTF8 BOM.
 
 ## #153 database-only synthetic recovery evidence
 
+The [native fault follow-up](acceptance/2026-11-29-issue-153-native-faults.md) adds
+7 fresh bounded native scenarios, verified safety copies and two-reopen checks
+for RolledBack, Committed and RecoveryBlocked. The full interruption matrix and
+qualified offline VM gates remain incomplete; engineering PASS is not customer
+recovery permission, UAT or Release readiness.
+
 The [staged recovery qualification](acceptance/2026-11-29-issue-153-staged-restore.md) records real native success, an injected postactivation verification failure with rollback, two target reopens, source/safety/typed-history proofs, and the R01–R20 layer matrix. It does not qualify customer database recovery, complete DR, disconnected installation, final UAT or Release. Existing #86/#154 and #130 D10 restrictions remain independent. Production gates stay closed.
