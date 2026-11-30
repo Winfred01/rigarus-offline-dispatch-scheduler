@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
 import { Dialog } from "./dialog";
+import { DatabaseRecovery } from "./database-recovery";
 import {
   backupActive,
   backupMessage,
@@ -403,6 +404,7 @@ export function SafeBackups() {
           </div>
         </Dialog>
       )}
+      <DatabaseRecovery />
     </main>
   );
 }

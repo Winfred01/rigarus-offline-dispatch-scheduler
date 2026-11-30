@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod daily_evidence;
+mod database_recovery;
 mod draft_journal;
 mod draft_restore;
 mod replanning;
@@ -354,8 +355,14 @@ async fn with_sidecar<T: Send + 'static>(
     operation: impl FnOnce(&Sidecar) -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
     tauri::async_runtime::spawn_blocking(move || {
+        if database_recovery::ACTIVE.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err("Database maintenance is running. Keep the original request.".into());
+        }
         let state = app.state::<Mutex<Option<Sidecar>>>();
         let mut slot = state.lock().map_err(|_| "Reopen Rigarus to retry.")?;
+        if database_recovery::ACTIVE.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err("Database maintenance is running. Keep the original request.".into());
+        }
         if slot.as_mut().is_some_and(|service| !service.is_running()) {
             *slot = None;
         }
@@ -373,6 +380,17 @@ async fn with_sidecar<T: Send + 'static>(
     })
     .await
     .map_err(|_| "Unable to start the local service. Reopen Rigarus to retry.")?
+}
+
+#[tauri::command]
+async fn database_recovery(
+    app: tauri::AppHandle,
+    action: String,
+    input: Value,
+) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || database_recovery::run(app, action, input))
+        .await
+        .map_err(|_| "Recovery outcome unknown; inspect the original request.".to_owned())?
 }
 
 #[tauri::command]
@@ -408,6 +426,7 @@ fn main() {
             read_demo,
             read_daily_evidence,
             safe_backups,
+            database_recovery,
             search_saved_schedules,
             save_demo_note,
             search_projects,

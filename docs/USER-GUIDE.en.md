@@ -538,3 +538,7 @@ With a maintainer-prepared isolated synthetic profile:
 This guide was checked against source labels/contracts. This documentation change
 does **not** constitute a newly executed native GUI/offline install/UAT run.
 See the [engineering acceptance index](05-DEMO-ACCEPTANCE.md) for actual conditions.
+
+### Whole-database recovery limitation
+
+Data → Backups still verifies v1 database snapshots. Whole-database recovery is available only in a separately enabled, newly registered synthetic engineering lab with independent eligibility and a verified safety backup. It is disabled for ordinary customer use. It does not restore excluded external Draft recovery files or attachments and is not a complete disaster-recovery service. Keep the original request when an engineering test outcome is unknown; do not create a replacement request. Customer recovery, encryption/retention policy and offline qualification remain pending.

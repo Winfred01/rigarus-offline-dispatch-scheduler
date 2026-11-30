@@ -15,3 +15,11 @@ Staging files are exclusively created, flushed and fully reverified. Same-volume
 See [format, inventory and failure boundaries](design/2026-11-29-issue-152-safe-backup.md) and [actual qualification evidence](acceptance/2026-11-29-issue-152-safe-backup.md). A verified package is not evidence of successful restoration, customer UAT or production approval.
 
 The [proposed SQLite backup and restore ADR](adr/ADR-002-sqlite-backup-restore.md) defines the maintenance boundary, archive format, recovery procedure and M7 test matrix.
+
+## #153 isolated synthetic database recovery
+
+The separate [recovery contract](design/2026-11-29-issue-153-staged-restore.md) qualifies only fresh registered synthetic A/B roots, exact current build, schema21 and canonical migration/schema objects. A v1 backup remains verification-only. A new, separately issued `rigarus-synthetic-db-eligibility-v1` proof binds its immutable bytes and checkpoint coverage; it is not source authentication or production authorization.
+
+Only a process-local `RIGARUS_DATABASE_RECOVERY_TEST=1` plus exact smoke root and lab registry enables the maintenance worker. The normal sidecar stops before maintenance; root admission guards and exclusive NTFS file handles refuse concurrent data access. A verified Online Backup safety archive precedes staging, checkpoint, closed-image rollback copy and atomic single-file activation. Append-only phase journals retain the original request. Startup reconciles that original request before SQLite initialization; ambiguity blocks writable startup. Source lineage remains explicit after activation into a different synthetic root.
+
+There is no customer restore, migration, attachment promotion or external Draft journal restoration. Old backups, safety archives and rollback evidence are retained. #130 D10 is never inspected. Database-only verification does not qualify full disaster recovery, UAT or release.

@@ -119,7 +119,7 @@ async def serve(
     return server.started or server.should_exit
 
 
-def main() -> int:
+def _ordinary_main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--database", required=True, type=Path)
     parser.add_argument("--synthetic-day-editor", action="store_true")
@@ -128,6 +128,7 @@ def main() -> int:
     parser.add_argument("--synthetic-restore-faults", action="store_true")
     parser.add_argument("--synthetic-chain-faults", action="store_true")
     parser.add_argument("--synthetic-safe-backup", action="store_true")
+    parser.add_argument("--synthetic-database-recovery", action="store_true")
     arguments = parser.parse_args()
     if arguments.synthetic_restore_faults and not arguments.synthetic_draft_restores:
         parser.error("Synthetic faults require the separate Restore test gate.")
@@ -137,6 +138,7 @@ def main() -> int:
         or arguments.synthetic_draft_restores
         or arguments.synthetic_chain_faults
         or arguments.synthetic_safe_backup
+        or arguments.synthetic_database_recovery
     ):
         root = os.environ.get("RIGARUS_SMOKE_DATA_ROOT", "")
         if (
@@ -197,6 +199,46 @@ def main() -> int:
         "Unable to start the local service. Reopen Rigarus to retry.", file=sys.stderr
     )
     return 1
+
+
+def main() -> int:
+    # Maintenance never enters normal initialization or starts an HTTP listener.
+    if "--database-maintenance" in sys.argv[1:]:
+        parser = argparse.ArgumentParser()
+        parser.add_argument("--database", required=True, type=Path)
+        parser.add_argument("--database-maintenance", action="store_true")
+        args = parser.parse_args()
+        from rigarus_backend.db_recovery_cli import main as maintenance_main
+
+        return maintenance_main(args.database)
+    parser = argparse.ArgumentParser(add_help=False)
+    parser.add_argument("--database", type=Path)
+    args, _ = parser.parse_known_args()
+    if args.database is None:
+        return _ordinary_main()
+    try:
+        from rigarus_backend.db_recovery import admission
+
+        enabled = (
+            "--synthetic-database-recovery" in sys.argv[1:]
+            and os.environ.get("RIGARUS_DATABASE_RECOVERY_TEST") == "1"
+        )
+        if (
+            enabled
+            and args.database.absolute()
+            != (
+                Path(os.environ.get("RIGARUS_SMOKE_DATA_ROOT", "")) / "data/rigarus.db"
+            ).absolute()
+        ):
+            raise ValueError("SMOKE_ROOT_MISMATCH")
+        with admission(args.database, enabled=enabled):
+            return _ordinary_main()
+    except (ValueError, OSError, sqlite3.Error):
+        print(
+            "Database recovery requires attention. No database initialization was performed.",
+            file=sys.stderr,
+        )
+        return 1
 
 
 if __name__ == "__main__":
