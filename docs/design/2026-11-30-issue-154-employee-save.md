@@ -87,3 +87,12 @@ shared30s deadline; no uncertain input retry, fixed inter-key delay, repeated Sa
 or relaxed final exact/Collapsed assertion. Existing active/eligibility/Foreman
 fields reuse this protocol. Test dropped intermediate Down and placeholder Home
 crew rejection before running observer-off native qualification.
+
+Intermediate experiment retained: two more failures, including Home crew showing
+Synthetic Tower Home (Civil #2), proving the preceding crew-type setup was also
+unacknowledged. Another Foreman Home acknowledgement failed. Do not interpret
+these as backend failures. Include exact crew-type labels in the same protocol.
+Bounded transport comparison uses standard one-pair Win32 virtual-key SendInput
+(Home/Down/Enter only), exact foreground HWND/PID, x64 ABI and partial-delivery
+fail-closed; prepare type before app launch. No text/selection retry or settings
+change. This is an experiment, not a proven native-popup root cause.
