@@ -1,5 +1,10 @@
 # #153 — isolated synthetic SQLite recovery qualification
 
+Later independent native fault qualification on main59d9f53 is recorded in the
+[follow-up report](2026-11-29-issue-153-native-faults.md). It adds actual held-reader,
+write-fault, worker-exit and two-reopen evidence without retroactively changing
+this historical build's results or marking the full interruption matrix complete.
+
 Engineering evidence only. Refs #153, #34, #143. No customer database recovery,
 complete disaster recovery, UAT, deployment or Release approval. #130 D10 and
 the independent #86/#154 failures were not accessed, retried or reclassified.
