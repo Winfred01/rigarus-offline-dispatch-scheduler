@@ -7,6 +7,7 @@ function Test-UiaOwnedForeground { $model.foreground }
 function Park-FixturePointer {
     $model.parkCalls++
     if ($model.badPark) { throw 'Synthetic pointer guard failure.' }
+    $model.pointerOverPopup = $false
 }
 function Write-UiaOperation { param($Operation, $Stage, $Window, $Control)
     $script:uiaLastOperation = $Operation; $script:uiaLastControl = $Control
@@ -27,7 +28,7 @@ function Send-ForemanChoiceKeys([string]$Keys) {
         if ($model.wrongCommit) { $model.value.Current.Value = 'Wrong employee' }
     }
     elseif ($Keys -eq '{HOME}') {
-        if (-not $model.ignoreKeys) { $model.index = 0; $model.value.Current.Value = $model.labels[0] }
+        if (-not $model.ignoreKeys -and -not $model.pointerOverPopup) { $model.index = 0; $model.value.Current.Value = $model.labels[0] }
         if ($model.keysClose) { $model.expand.Current.ExpandCollapseState = [Windows.Automation.ExpandCollapseState]::Collapsed }
     }
     elseif ($Keys -eq '{DOWN}') {
@@ -40,7 +41,7 @@ function Send-ForemanChoiceKeys([string]$Keys) {
 }
 function New-ForemanChoiceModel {
     $m = [pscustomobject]@{
-        index = 0; downCalls = 0; dropDown = -1; parkCalls = 0; badPark = $false; labels = @('Unassigned (clear appointment)')
+        index = 0; downCalls = 0; dropDown = -1; parkCalls = 0; badPark = $false; pointerOverPopup = $false; labels = @('Unassigned (clear appointment)')
         foreground = $true; ignoreFocus = $false; ignoreExpand = $false; ignoreKeys = $false
         ignoreEnter = $false; wrongCommit = $false; keysClose = $false; ambiguous = $false
         unsupported = $false; keys = [Collections.Generic.List[string]]::new()
@@ -116,6 +117,19 @@ foreach ($bad in @(@{ Id = 'working-owner'; Index = 0 }, @{ Id = 'foreman-employ
     if (-not $rejected) { throw 'Unsupported choice accepted.' }
     Write-Host 'PASS: Foreman protocol invalid-contract'
 }
+
+$script:model = New-ForemanChoiceModel
+$model.labels = @('Unassigned (clear appointment)',
+    ('Synthetic Foreman A (#1) ' + [char]0x2014 + ' Home: Synthetic Tower Home'),
+    ('Synthetic Foreman B (#2) ' + [char]0x2014 + ' Home: Synthetic Tower Home'))
+$model.index = 1; $model.value.Current.Value = $model.labels[1]; $model.pointerOverPopup = $true
+Select-ForemanField $model.window 'foreman-employee' 2
+if ($model.parkCalls -ne 1 -or ($model.keys -join ',') -cne '{HOME},{DOWN},{DOWN},{ENTER}' -or
+    $model.value.Current.Value -cne $model.labels[2] -or
+    $model.expand.Current.ExpandCollapseState -ne [Windows.Automation.ExpandCollapseState]::Collapsed) {
+    throw 'Pointer overlap regression lost one-time safe navigation or exact commit.'
+}
+Write-Host 'PASS: pointer overlap guarded before unchanged Home/Down/Down/Enter and precise Collapsed commit'
 
 foreach ($case in @('home-crew', 'skill', 'crew-type', 'dropped-first-down', 'dropped-second-down', 'required-wrong-commit', 'required-no-commit')) {
     $script:model = New-ForemanChoiceModel

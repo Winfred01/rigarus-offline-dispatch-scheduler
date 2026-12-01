@@ -8,6 +8,7 @@ import sys
 import tempfile
 import time
 import urllib.request
+from contextlib import closing
 
 from native_webview_observer import diagnostic_socket, owned_listener
 
@@ -43,7 +44,7 @@ def fixture_root(raw):
         raise ValueError("Owned synthetic root required")
     fixture = json.loads((root / "choice-fixture.local.json").read_text())
     db = root / "data" / "rigarus.db"
-    with sqlite3.connect(db.as_uri() + "?mode=ro", uri=True) as connection:
+    with closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True)) as connection:
         actual = connection.execute(
             "SELECT ProfileId FROM DayEditorWorkspace WHERE Id=1"
         ).fetchone()[0]
