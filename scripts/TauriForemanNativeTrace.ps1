@@ -4,7 +4,13 @@ function Initialize-ForemanNativeTrace {
     Add-Type -TypeDefinition @'
 using System;using System.Collections.Generic;using System.Diagnostics;using System.Runtime.InteropServices;using System.Text;using System.Threading;
 public sealed class RigarusForemanNativeTrace : IDisposable {
- public sealed class Item {public uint Event,Pid,Thread,NativeTime;public int Object,Child;public long Hwnd,Owner,Root,Foreground,Tick,Qpc;public string Utc,Class;public bool Visible;}
+ public sealed class Item {public uint Event,Pid,Thread,NativeTime;public int Object,Child,Left,Top,Right,Bottom,CursorX,CursorY;public long Hwnd,Owner,Root,Foreground,Tick,Qpc,Hit;public string Utc,Class;public bool Visible;}
+ [StructLayout(LayoutKind.Sequential)] public struct POINT {public int x,y;}
+ [StructLayout(LayoutKind.Sequential)] public struct RECT {public int left,top,right,bottom;}
+ [DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT point);
+ [DllImport("user32.dll")] public static extern bool SetCursorPos(int x,int y);
+ [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(POINT point);
+ [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window,out RECT rect);
  delegate void Callback(IntPtr hook,uint ev,IntPtr hwnd,int obj,int child,uint thread,uint time);
  [StructLayout(LayoutKind.Sequential)] struct Message {public IntPtr hwnd;public uint message;public UIntPtr w;public IntPtr l;public uint time;public int x,y;public uint more;}
  [DllImport("user32.dll")] static extern IntPtr SetWinEventHook(uint min,uint max,IntPtr module,Callback cb,uint process,uint thread,uint flags);
@@ -41,8 +47,10 @@ public sealed class RigarusForemanNativeTrace : IDisposable {
   if(hwnd==IntPtr.Zero || !(ev>=3&&ev<=9 || ev>=0x8000&&ev<=0x8005))return;
   uint pid;GetWindowThreadProcessId(hwnd,out pid);if(!allowed.Contains(pid))return;
   var text=new StringBuilder(128);GetClassName(hwnd,text,128);
+  RECT rect;GetWindowRect(hwnd,out rect);POINT cursor;GetCursorPos(out cursor);
   var row=new Item{Event=ev,Pid=pid,Thread=tid,NativeTime=time,Object=obj,Child=child,Hwnd=hwnd.ToInt64(),Owner=GetWindow(hwnd,4).ToInt64(),
-   Root=GetAncestor(hwnd,2).ToInt64(),Foreground=GetForegroundWindow().ToInt64(),Tick=(long)GetTickCount64(),Qpc=Stopwatch.GetTimestamp(),Utc=DateTime.UtcNow.ToString("o"),Class=text.ToString(),Visible=IsWindowVisible(hwnd)};
+   Root=GetAncestor(hwnd,2).ToInt64(),Foreground=GetForegroundWindow().ToInt64(),Tick=(long)GetTickCount64(),Qpc=Stopwatch.GetTimestamp(),Utc=DateTime.UtcNow.ToString("o"),Class=text.ToString(),Visible=IsWindowVisible(hwnd),
+   Left=rect.left,Top=rect.top,Right=rect.right,Bottom=rect.bottom,CursorX=cursor.x,CursorY=cursor.y,Hit=WindowFromPoint(cursor).ToInt64()};
   lock(gate){if(disposed||clock.ElapsedMilliseconds>45000||items.Count>=512){Dropped++;return;}items.Add(row);}
  }catch{lock(gate){Dropped++;}}}
  public Item[] Drain(){lock(gate){var result=items.ToArray();items.Clear();return result;}}

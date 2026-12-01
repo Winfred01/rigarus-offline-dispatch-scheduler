@@ -4,7 +4,8 @@ param(
     [Parameter(Mandatory = $true)][string]$UiaDiagnosticLog,
     [switch]$PreserveSyntheticProfile,
     [ValidateSet('None', 'UIA', 'Renderer', 'Combined')][string]$Observer = 'None',
-    [ValidateRange(0, 65535)][int]$RendererTracePort = 0
+    [ValidateRange(0, 65535)][int]$RendererTracePort = 0,
+    [ValidateSet('Unchanged', 'OverOption', 'Parked')][string]$Pointer = 'Unchanged'
 )
 $ErrorActionPreference = 'Stop'
 $errors = $null; $tokens = $null
@@ -37,6 +38,8 @@ New-Item -ItemType Directory -Path $runRoot | Out-Null
 $root = $runRoot; $process = $null; $sidecar = $null; $window = $null; $exitCode = 0
 $timer = [Diagnostics.Stopwatch]::StartNew(); $phase = 'foreman-causal'
 $uiaLastOperation = 'foreman-causal:launch'; $uiaLastControl = $null; $uiaLastOption = $null
+$originalPointer = $null
+if ($Pointer -ne 'Unchanged' -and $Observer -ne 'Combined') { throw 'Pointer experiment requires exact Combined diagnostics.' }
 if ($Observer -in @('Renderer', 'Combined')) {
     $body = ${function:Start-Dashboard}.ToString()
     $original = "'--force-renderer-accessibility'"
@@ -67,6 +70,20 @@ try {
     [IO.File]::WriteAllText((Join-Path $root 'causal-before.txt'), $before)
     $process = Start-Dashboard; $window = Get-DashboardWindow $process
     $sidecar = Wait-For 'sidecar-process' { Get-Sidecar $process }
+    if ($Pointer -ne 'Unchanged') {
+        $transform = $window.GetCurrentPattern([Windows.Automation.TransformPattern]::Pattern)
+        $transform.Move(338, 338)
+        $position = $window.Current.BoundingRectangle
+        if ($position.X -ne 338 -or $position.Y -ne 338 -or $position.Width -ne 1000 -or $position.Height -ne 720) { throw 'Controlled window position mismatch.' }
+        $point = [RigarusForemanNativeTrace+POINT]::new()
+        if (-not [RigarusForemanNativeTrace]::GetCursorPos([ref]$point)) { throw 'Cannot retain original pointer.' }
+        $originalPointer = $point
+        $targetX = if ($Pointer -eq 'OverOption') { 535 } else { 358 }
+        $targetY = if ($Pointer -eq 'OverOption') { 806 } else { 350 }
+        if (-not $position.Contains($targetX, $targetY)) { throw 'Pointer target outside exact owned window.' }
+        if (-not [RigarusForemanNativeTrace]::SetCursorPos($targetX, $targetY)) { throw 'Owned pointer positioning failed.' }
+        Write-UiaDiagnostic 'causal-pointer' @{ mode = $Pointer; x = $targetX; y = $targetY; window = Get-UiaElementSnapshot $window }
+    }
     Invoke-AcceptanceTour -Mode Regression -TimeoutSeconds 30 -Observe {
         Get-AcceptanceTourObservation $window $process
     } -Activate { param($label) Invoke-AcceptanceTourButton $window $process $label }
@@ -126,6 +143,7 @@ catch {
 finally {
     Stop-AcceptanceProcess $process 'desktop-cleanup' $waits.ExitTimeoutSeconds
     Stop-AcceptanceProcess $sidecar 'sidecar-cleanup' $waits.ExitTimeoutSeconds
+    if ($null -ne $originalPointer) { [RigarusForemanNativeTrace]::SetCursorPos($originalPointer.x, $originalPointer.y) | Out-Null }
     Write-Host ('Synthetic profile retained: ' + $runRoot)
 }
 exit $exitCode
