@@ -1,5 +1,16 @@
 # M0 acceptance walkthrough
 
+## Latest-main offline qualification (#35, December1)
+
+Human-merged164 main fbcc849 has green engineering CI213; its prior candidate
+native PASS is not installed-main qualification. A fresh no-NIC QEMU overlay
+actually displays an expired Windows11 Evaluation license. Do not install or
+change licensing/clock/security to continue. New install/WebView2, installed
+upgrade, uninstall/reinstall and OS-restart persistence remain BLOCKED pending
+a qualified environment and exact retained package. See [current evidence and
+tool-only licensing preflight](acceptance/2026-12-01-issue-35-main-offline.md).
+No Release, UAT, production gate or153 composite approval follows.
+
 ## Safe backup qualification (#152)
 
 Data → Backups is a synthetic-gated database snapshot/inspect/verify slice, not a
