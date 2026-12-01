@@ -3,7 +3,7 @@ param(
     [Parameter(Mandatory = $true)][string]$DiagnosticLog,
     [Parameter(Mandatory = $true)][string]$UiaDiagnosticLog,
     [switch]$PreserveSyntheticProfile,
-    [ValidateSet('None', 'UIA', 'Renderer')][string]$Observer = 'None',
+    [ValidateSet('None', 'UIA', 'Renderer', 'Combined')][string]$Observer = 'None',
     [ValidateRange(0, 65535)][int]$RendererTracePort = 0
 )
 $ErrorActionPreference = 'Stop'
@@ -21,9 +21,9 @@ foreach ($file in @('TauriAcceptanceSupport.ps1', 'TauriUiaDiagnostics.ps1', 'Ta
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 Initialize-FixtureKeys
 Initialize-ProjectUnicodeInput
-if ($Observer -eq 'UIA') { Initialize-UiaChoiceTrace }
-if ($Observer -eq 'Renderer') { Initialize-OwnedInputTrace; Initialize-ForemanNativeTrace }
-if (($Observer -eq 'Renderer') -ne ($RendererTracePort -ge 1024)) { throw 'Exact renderer mode/loopback port required.' }
+if ($Observer -in @('UIA', 'Combined')) { Initialize-UiaChoiceTrace }
+if ($Observer -in @('Renderer', 'Combined')) { Initialize-OwnedInputTrace; Initialize-ForemanNativeTrace }
+if (($Observer -in @('Renderer', 'Combined')) -ne ($RendererTracePort -ge 1024)) { throw 'Exact renderer mode/loopback port required.' }
 $Executable = (Resolve-Path -LiteralPath $Executable).Path
 $waits = Get-AcceptanceWaits 'Default' @{}
 $acceptanceLog = Get-AcceptanceLogPath $DiagnosticLog
@@ -37,7 +37,7 @@ New-Item -ItemType Directory -Path $runRoot | Out-Null
 $root = $runRoot; $process = $null; $sidecar = $null; $window = $null; $exitCode = 0
 $timer = [Diagnostics.Stopwatch]::StartNew(); $phase = 'foreman-causal'
 $uiaLastOperation = 'foreman-causal:launch'; $uiaLastControl = $null; $uiaLastOption = $null
-if ($Observer -eq 'Renderer') {
+if ($Observer -in @('Renderer', 'Combined')) {
     $body = ${function:Start-Dashboard}.ToString()
     $original = "'--force-renderer-accessibility'"
     if (-not $body.Contains($original)) { throw 'Diagnostic launch contract changed.' }
@@ -80,7 +80,7 @@ try {
         Write-UiaChoiceState 'causal-before' $window $control 'foreman-employee' $t
         $trace = $null; $inputTrace = $null; $nativeTrace = $null
         if ($Observer -eq 'UIA') { $trace = [RigarusChoiceTrace]::new($control, $script:uiaOwnedHandle, $process.Id, 'foreman-employee') }
-        if ($Observer -eq 'Renderer') {
+        if ($Observer -in @('Renderer', 'Combined')) {
             $browser = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($process.Id) AND Name='msedgewebview2.exe'")
             $children = @($browser.ProcessId)
             foreach ($pidValue in @($browser.ProcessId)) {
@@ -91,6 +91,7 @@ try {
             [IO.File]::WriteAllText((Join-Path $root "causal-request-$choiceNumber.json"), (@{ pid = $process.Id; hwnd = $script:uiaOwnedHandle.ToInt64() } | ConvertTo-Json -Compress))
             Wait-AcceptanceProbe 'renderer-observer-ready' 10 { Test-Path -LiteralPath (Join-Path $root "causal-ready-$choiceNumber.json") } { 'owned-buffer-install' } | Out-Null
         }
+        if ($Observer -eq 'Combined') { $trace = [RigarusChoiceTrace]::new($control, $script:uiaOwnedHandle, $process.Id, 'foreman-employee') }
         try { Select-ForemanField $window 'foreman-employee' 2 }
         finally {
             $savedOperation = $uiaLastOperation
