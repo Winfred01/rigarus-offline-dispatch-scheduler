@@ -1,5 +1,39 @@
 # Decision register
 
+## First Preview documents and conditional restricted trial (December1,2026)
+
+Source: the owner's current instruction to complete the first Preview's feature
+audit, release documents and installer checklist, and to disclose installation
+compatibility/data-retention risks and obtain the customer's agreement before a
+first customer install if no other test device is available. Status: **Confirmed
+for preparation and this conditional trial route**; no customer agreement or
+named distribution/install approval has yet been recorded. The source is a
+project-owner instruction, not a fabricated customer signature or legal status.
+
+This adds an explicitly **installation-unqualified restricted-trial** route to
+the earlier143 plan. It does not waive35 test results, certify an untested device,
+authorize public Release or enable production writing. Keep qualified release
+readiness separate. Before installation, give the exact package/device/scope,
+untested new install/WebView2/upgrade/reinstall/OS restart, data/settings loss or
+inaccessibility risk, and absence of verified customer rollback/complete DR;
+offer decline/postpone and stop conditions. Record affirmative agreement locally
+and obtain the owner's separate approval for the named asset/distribution/install
+scope. Silence, this template and prior engineering approval are not consent.
+
+Until real-data workflows receive separate approval, use only safely isolated
+synthetic data. Ordinary master/legacy writes are not disabled by Daily/Apply/
+Restore/Publish gates. No customer installer, licence acceptance, host change,
+reboot, deployment, Release, merge or security-policy workaround occurs in this
+documentation slice. Host restart is explicitly prohibited; the refused Hyper-V
+launch is not retried. Preserve130 D10 and153 unfinished recovery matrices.
+
+See [current audit](acceptance/2026-12-01-issue-143-preview-readiness.md),
+[release notes](release/PREVIEW-RELEASE-NOTES.md),
+[checklist](release/PREVIEW-INSTALL-CHECKLIST.md) and
+[blank private agreement record](release/PREVIEW-TRIAL-CONSENT.md).
+Existing Proposed/Confirmed records below remain historical; exports still
+follow limited feedback, and final UAT/production/Release approval stay separate.
+
 ## Safe consistent backup engineering scope (#152, November29,2026)
 
 The project owner's explicit #152 task authorizes implementation and isolated

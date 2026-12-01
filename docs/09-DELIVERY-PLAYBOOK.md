@@ -1,5 +1,24 @@
 # Delivery playbook for repository use
 
+## December1 qualification versus restricted first-install trial
+
+The owner's [new decision](10-CLIENT-DECISIONS.md#first-preview-documents-and-conditional-restricted-trial-december12026)
+permits preparation for an explicitly installation-unqualified restricted trial
+when no separate test device exists. Follow the [current audit](acceptance/2026-12-01-issue-143-preview-readiness.md),
+[bilingual disclosure/agreement](release/PREVIEW-TRIAL-CONSENT.md) and
+[exact-package checklist](release/PREVIEW-INSTALL-CHECKLIST.md). Compatibility,
+WebView2, upgrade/reinstall, OS-restart and data/settings retention risks must be
+explained and affirmatively agreed **before installation**; owner must separately
+approve that named asset/device/distribution. Refusal or unsafe isolation means
+no install. Customer consent is not qualification, a security-policy exception,
+real-data/production authorization, final UAT or public Release permission.
+
+The qualified-release gates below remain in force for their original route.
+Record the restricted route separately; never replace BLOCKED/NOT RUN with PASS
+because risk was accepted. Review documents alone requires no installation or
+host change. Completed agreements/device details stay private. No automated
+publication, production switch or recovery-scene cleanup is authorized.
+
 ## Current limited pre-export pilot gate (#143, November28)
 
 Follow the [owner-approved priority](10-CLIENT-DECISIONS.md#confirmed-pre-export-limited-customer-review-priority-november28-2026)

@@ -2,8 +2,16 @@
 
 [中文使用说明书](USER-GUIDE.zh-CN.md) · [Project README](../README.md)
 
-**Edition:** November29,2026 guided-tour engineering preview. **Source baseline:** main
-`34955a3` plus the Issue142 guided-tour slice (human review pending). This is not an assigned preview release. The desktop
+**Current Preview review:** December1,2026, inspected main `41f8271`. Read the
+[package-specific notes and limits](release/PREVIEW-RELEASE-NOTES.md),
+[current feature audit](acceptance/2026-12-01-issue-143-preview-readiness.md) and
+[prior installation risk agreement](release/PREVIEW-TRIAL-CONSENT.md) first.
+Independent installation/upgrade/OS-restart retention remains unqualified; no
+customer installation or public Release is approved by this guide. No real data.
+
+**Original guide edition:** November29,2026 guided-tour engineering preview.
+Sections retain their dated workflow scope; later synthetic backup/recovery is
+summarized below. This is not an assigned preview release. The desktop
 interface is English. Confirm the commit of your installed build.
 It is an operator reference, not customer acceptance or production authorization.
 
@@ -487,7 +495,11 @@ a replacement. Cancel is best effort before publication; completed files remain.
 Reopen the app to list and independently verify files again. Packages exclude the
 unimplemented attachment model and external Apply/Restore recovery/pending/archive
 files. They are not complete disaster-recovery sets. SHA-256 is not encryption or
-source authentication. There is no Restore/Replace/Delete; recovery remains #153.
+source authentication. The general backup actions do not restore/replace/delete
+customer databases. #153 now has a separate, explicitly registered synthetic-only
+maintenance recovery path; it is not a customer restore procedure, and its complete
+crash/reopen matrix remains unfinished. Do not enable engineering switches to
+obtain a trial safety backup or recovery promise.
 Arrange a verified
 consistent backup with the maintainer before upgrades or recovery. Do not copy
 only a running WAL-mode `rigarus.db`, delete `-wal/-shm` files, edit SQL or erase

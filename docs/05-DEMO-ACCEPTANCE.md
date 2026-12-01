@@ -1,5 +1,18 @@
 # M0 acceptance walkthrough
 
+## December1 first Preview audit and conditional customer trial
+
+Use the [current capability/remaining-gate audit](acceptance/2026-12-01-issue-143-preview-readiness.md)
+and [package/install/feature checklist](release/PREVIEW-INSTALL-CHECKLIST.md).
+This source/package review does not execute native or offline acceptance. The
+owner permits a conditional restricted first installation if no other device is
+available, only after [advance risk disclosure and affirmative customer agreement](release/PREVIEW-TRIAL-CONSENT.md)
+and separate named owner asset/device/distribution approval. Record actual
+outcomes and remaining gaps; no consent or test result is prefilled. Qualified
+Windows/offline install, upgrade and OS restart remain BLOCKED/NOT RUN. Exports,
+customer real data, production gates, full UAT and Release remain excluded.
+Older walkthroughs keep their dated evidence rather than becoming current PASS.
+
 ## Latest-main offline qualification (#35, December1)
 
 Human-merged164 main fbcc849 has green engineering CI213; its prior candidate
