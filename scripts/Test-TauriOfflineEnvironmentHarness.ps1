@@ -20,6 +20,13 @@ Assert-License @() $false 'missing-or-ambiguous-windows-license'
 Assert-License $null $false 'missing-or-ambiguous-windows-license'
 Assert-License @((New-SyntheticLicense), (New-SyntheticLicense)) $false 'missing-or-ambiguous-windows-license'
 Assert-License @((New-SyntheticLicense)) $true 'technical-license-ready-entitlement-separate'
+$utcEmpty = [datetime]::SpecifyKind([datetime]'1601-01-01', [DateTimeKind]::Utc)
+foreach ($empty in @($utcEmpty, $utcEmpty.ToLocalTime(), [datetime]::MinValue)) {
+    $record = New-SyntheticLicense; $record.EvaluationEndDate = $empty
+    Assert-License @($record) $true 'technical-license-ready-entitlement-separate'
+}
+$record = New-SyntheticLicense; $record.EvaluationEndDate = $now.AddDays(-1).ToLocalTime()
+Assert-License @($record) $false 'evaluation-expired'
 foreach ($status in @(0, 2, 3, 4, 5, 6)) {
     $record = New-SyntheticLicense; $record.LicenseStatus = $status
     Assert-License @($record) $false 'windows-not-currently-licensed'

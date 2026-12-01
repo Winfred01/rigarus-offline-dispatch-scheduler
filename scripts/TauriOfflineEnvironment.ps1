@@ -26,9 +26,11 @@ function Get-OfflineWindowsLicenseDecision {
     if ($null -ne $expiry -and $expiry -isnot [datetime]) {
         return (& $blocked 'evaluation-expiry-unreadable')
     }
-    # Only the recognized empty-date sentinels are absent; an old date is expired.
+    # CIM localizes its UTC empty-date sentinel; compare the represented instant.
+    $emptyTicks = ([datetime]'1601-01-01').Ticks
     $hasExpiry = $null -ne $expiry -and $expiry.Ticks -ne 0 -and
-        $expiry.Ticks -ne ([datetime]'1601-01-01').Ticks
+        -not ($expiry.Kind -eq [DateTimeKind]::Unspecified -and $expiry.Ticks -eq $emptyTicks) -and
+        $expiry.ToUniversalTime().Ticks -ne $emptyTicks
     if ($hasExpiry -and $expiry.ToUniversalTime() -le $ObservedUtc) {
         return (& $blocked 'evaluation-expired')
     }

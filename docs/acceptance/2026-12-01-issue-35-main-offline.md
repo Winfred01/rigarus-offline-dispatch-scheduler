@@ -37,6 +37,17 @@ installation. No product keys, machine names, raw CIM exceptions or absolute
 paths are logged. A technical-ready result is **not** proof of legal entitlement;
 the operator must still supply an authorized, legally usable environment.
 
+A subsequent actual read-only host component probe exposed a new-tool defect:
+CIM localizes the UTC empty-expiry sentinel. One licensed non-evaluation Windows
+record had DateTime.Kind=Local; UTC sentinel equality was true while raw ticks
+were unequal, causing false expired. Design amendment6c1c071 preceded the fix.
+Normalize the represented instant to UTC and retain explicit unspecified/MinValue
+sentinels; ordinary old dates still block. Before-fix actual component returned
+false/evaluation-expired; after-fix returned true/technical-license-ready-entitlement-separate.
+This is not a legal entitlement assertion or evidence that the expired guest is
+usable. Four added date cases use the host time zone (Eastern); CI may use UTC,
+so no universal time-zone or native-guest test claim is made.
+
 The helper is copied into the acceptance kit. New deterministic/entry-point tests
 are called by the existing harness. Remove only this installer entry's explicit
 child `ExecutionPolicy Bypass` argument: use the existing execution policy, never
@@ -50,8 +61,8 @@ worker/supervisor assertions. No duplicate input protocol or feature is added.
 | --- | --- | --- | --- |
 | Latest main/164 merge and source protection | Git / live GitHub | PASS | Main fbcc849; original dirty checkout preserved; separate worktree |
 | Current main Windows CI213 | Windows GitHub runner | PASS | [run46613711815](https://github.com/Winfred01/rigarus-offline-dispatch-scheduler/actions/runs/46613711815),3/3; not native installation |
-| Windows licensing property contract | Host read-only CIM class metadata | PASS | Required property names exist; no key/license values queried |
-| New licensing/kit/entry-point regression | Host Windows PowerShell5.1; synthetic CIM records + inert installer | PASS |32 checks;4 child entries return3 before installation. Not guest/installed GUI evidence |
+| Windows licensing property contract | Host read-only CIM class metadata | PASS | Required field names and actual Ready/Reason-only CIM component verified; no keys or raw records logged; host result is not guest qualification |
+| New licensing/kit/entry-point regression | Host Windows PowerShell5.1; synthetic CIM records + inert installer | PASS |36 checks;4 child entries return3 before installation. Not guest/installed GUI evidence |
 | PowerShell parser | Static,38 script files | PASS | No parse errors |
 | Staged privacy/diff | Git index | PASS |569 tracked/staged paths at tool commit; only source/tests/docs staged |
 | Full local acceptance harness | Developer host | BLOCKED | Automatic approval rejected possible install/environment modification through entry chain. Not executed, not retried via another path |
@@ -73,8 +84,8 @@ worker/supervisor assertions. No duplicate input protocol or feature is added.
 Initial synthetic harness run correctly failed its new test fixture because the
 wrapper did not propagate the child exit3. Corrected the fixture to return the
 entry-point exit; an additional old-expiry boundary prevents treating arbitrary
-past dates as empty expiry. Final standalone32checks passed (the earlier31-check
-run is a repeat subset, not31additional independent cases). This was not a product defect
+past dates as empty expiry. Final standalone36checks passed (the earlier31-check
+run and32-check intermediate run are repeat subsets, not additional independent cases). This was not a product defect
 or a native installation attempt. No failed sample was converted to native PASS.
 
 ## Package and CI traceability
