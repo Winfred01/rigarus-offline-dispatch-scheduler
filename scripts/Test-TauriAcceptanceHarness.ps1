@@ -1,5 +1,6 @@
 ﻿
 $ErrorActionPreference = 'Stop'
+& (Join-Path $PSScriptRoot 'Test-TauriOfflineEnvironmentHarness.ps1')
 . (Join-Path $PSScriptRoot 'TauriAcceptanceSupport.ps1')
 . (Join-Path $PSScriptRoot 'TauriSqliteSnapshot.ps1')
 $testRoot = Join-Path ([IO.Path]::GetTempPath()) ('rigarus-harness-' + [guid]::NewGuid().ToString('N'))

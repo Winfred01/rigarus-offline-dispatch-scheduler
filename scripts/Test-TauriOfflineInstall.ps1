@@ -14,6 +14,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'TauriAcceptanceSupport.ps1')
+. (Join-Path $PSScriptRoot 'TauriOfflineEnvironment.ps1')
 $waits = Get-AcceptanceWaits $Profile $PSBoundParameters
 $acceptanceLog = Get-AcceptanceLogPath $DiagnosticLog
 
@@ -53,6 +54,11 @@ try {
         [Environment]::GetEnvironmentVariable('PROCESSOR_ARCHITECTURE', 'Machine') -ne 'AMD64') {
         Stop-Acceptance 'BLOCKED' $phase $timer 0 'expected=Windows11-x64-client'
     }
+    $license = Get-OfflineWindowsLicenseReadiness
+    if (-not $license.Ready) {
+        Stop-Acceptance 'BLOCKED' $phase $timer 15 ("license=" + $license.Reason)
+    }
+    Write-AcceptanceEvent 'PASS' $phase $timer 15 ("license=" + $license.Reason)
     if ([Net.NetworkInformation.NetworkInterface]::GetIsNetworkAvailable()) {
         Stop-Acceptance 'BLOCKED' $phase $timer 0 'activeNetworkAdapter=true'
     }
@@ -116,7 +122,7 @@ try {
     $exe = Join-Path $destination 'rigarus-dispatch.exe'
     # Supervises the entire child, including a stuck synchronous UI Automation call.
     $workerLimit = [Math]::Min(2700, 60 * $waits.GuiTimeoutSeconds + 8 * $waits.ExitTimeoutSeconds)
-    $arguments = @('-NoProfile', '-ExecutionPolicy Bypass', '-STA', '-File', ('"{0}"' -f $smoke),
+    $arguments = @('-NoProfile', '-STA', '-File', ('"{0}"' -f $smoke),
         '-Executable', ('"{0}"' -f $exe), '-RequireOffline', '-IncludeProjects',
         '-Profile', $Profile, '-GuiTimeoutSeconds', $waits.GuiTimeoutSeconds, '-ExitTimeoutSeconds', $waits.ExitTimeoutSeconds,
         '-DiagnosticLog', ('"{0}"' -f $acceptanceLog))
