@@ -53,3 +53,22 @@ The current offline installer entry checks package identity, Windows build/x64, 
 |153 R13/R14/R19 and130 D10 | Out of scope; no access or inherited PASS | NOT RUN |
 
 Raw VM images, screenshots, logs, ZIPs, databases, keys and absolute paths remain local. Only sanitized code/tests/docs enter GitHub. Engineering, native GUI, offline installation, limited customer review, final UAT and production authorization are separate states.
+
+## Resumed preflight boundary inspection — actual CIM evidence
+
+Before adding further tool changes, a real read-only host component probe returned
+an unexpected expired decision. A sanitized follow-up established: one installed
+base Windows record, LicenseStatus1, non-evaluation edition, DateTime.Kind=Local,
+empty-date sentinel equal in UTC but unequal in raw local ticks. No keys, names,
+paths or actual date values were returned. This confirms a defect in the new
+preflight helper's empty-date comparison, not expired host licensing and not a
+Foreman/product defect. The actual guest's explicit expired watermark remains
+an independent BLOCKED observation; no guest install becomes authorized.
+
+Plan amendment: normalize typed expiry to UTC before recognizing the known
+empty sentinel, retain explicit unspecified/MinValue handling, reject all actual
+past non-sentinel dates. Add UTC/local sentinel and real-expiry regression cases,
+then repeat only the independent read-only component/contract checks. Do not
+rerun the rejected full host harness or change time zone/settings. A local-time
+case exercises the actual machine time zone (Eastern on this host; CI may be UTC)
+and must not be advertised as validation of every OS zone.
