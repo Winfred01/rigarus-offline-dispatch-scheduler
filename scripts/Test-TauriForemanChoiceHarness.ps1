@@ -4,6 +4,10 @@ Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 $automationId = [Windows.Automation.AutomationElement]::AutomationIdProperty
 $valuePattern = [Windows.Automation.ValuePattern]::Pattern
 function Test-UiaOwnedForeground { $model.foreground }
+function Park-FixturePointer {
+    $model.parkCalls++
+    if ($model.badPark) { throw 'Synthetic pointer guard failure.' }
+}
 function Write-UiaOperation { param($Operation, $Stage, $Window, $Control)
     $script:uiaLastOperation = $Operation; $script:uiaLastControl = $Control
 }
@@ -36,7 +40,7 @@ function Send-ForemanChoiceKeys([string]$Keys) {
 }
 function New-ForemanChoiceModel {
     $m = [pscustomobject]@{
-        index = 0; downCalls = 0; dropDown = -1; labels = @('Unassigned (clear appointment)')
+        index = 0; downCalls = 0; dropDown = -1; parkCalls = 0; badPark = $false; labels = @('Unassigned (clear appointment)')
         foreground = $true; ignoreFocus = $false; ignoreExpand = $false; ignoreKeys = $false
         ignoreEnter = $false; wrongCommit = $false; keysClose = $false; ambiguous = $false
         unsupported = $false; keys = [Collections.Generic.List[string]]::new()
@@ -71,7 +75,7 @@ function New-ForemanChoiceModel {
     $m
 }
 foreach ($case in @('normal', 'keys-close', 'already-selected', 'silent-expand-once', 'missing-focus', 'missing-expand',
-        'dropped-keys', 'missing-enter', 'wrong-commit', 'ambiguous', 'unsupported', 'foreground-lost')) {
+        'dropped-keys', 'missing-enter', 'wrong-commit', 'ambiguous', 'unsupported', 'foreground-lost', 'pointer-guard-failure')) {
     $script:model = New-ForemanChoiceModel
     switch ($case) {
         'keys-close' { $model.keysClose = $true }
@@ -85,6 +89,7 @@ foreach ($case in @('normal', 'keys-close', 'already-selected', 'silent-expand-o
         'ambiguous' { $model.ambiguous = $true }
         'unsupported' { $model.unsupported = $true }
         'foreground-lost' { $model.foreground = $false }
+        'pointer-guard-failure' { $model.badPark = $true }
     }
     $failure = $null
     try { Select-ForemanField $model.window 'foreman-employee' 0 }
@@ -94,6 +99,7 @@ foreach ($case in @('normal', 'keys-close', 'already-selected', 'silent-expand-o
     if (@($model.keys | Where-Object { $_ -eq '{HOME}' }).Count -gt 1 -or
         @($model.keys | Where-Object { $_ -eq '{ENTER}' }).Count -gt 1) { throw 'Uncertain keys were resent.' }
     if ($model.focusCalls -gt 1 -or $model.expandCalls -gt 3) { throw 'Focus/expand action exceeded fixed bound.' }
+    if ($model.parkCalls -gt 1 -or ($model.badPark -and $model.keys.Count)) { throw 'Pointer guard retried or unguarded input escaped.' }
     if ($case -in @('keys-close', 'already-selected', 'dropped-keys', 'missing-focus', 'missing-expand', 'foreground-lost') -and
         $model.keys.Contains('{ENTER}')) { throw 'Unacknowledged/closed choice received blind Enter.' }
     if ($model.timers.Count) {
@@ -125,6 +131,7 @@ foreach ($case in @('home-crew', 'skill', 'crew-type', 'dropped-first-down', 'dr
     try { Select-ForemanField $model.window $id $index } catch { $failure = $_ }
     if (($case -in @('home-crew', 'skill', 'crew-type')) -eq [bool]$failure) { throw "Wrong required Employee result: $case / $failure" }
     if ($model.downCalls -gt $index -or @($model.keys | Where-Object { $_ -eq '{HOME}' }).Count -ne 1) { throw 'Required choice retried navigation.' }
+    if ($model.parkCalls -ne 0) { throw 'Foreman-only pointer guard changed Employee/Crew navigation.' }
     if ($case -like 'dropped-*' -and $model.keys.Contains('{ENTER}')) { throw 'Unconfirmed required choice reached Enter.' }
     foreach ($clock in $model.timers) { if (-not [object]::ReferenceEquals($clock, $model.timers[0])) { throw 'Required choice reset deadline.' } }
     Write-Host ('PASS: required Employee protocol ' + $case)

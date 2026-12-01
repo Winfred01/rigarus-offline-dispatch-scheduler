@@ -60,6 +60,15 @@ function Select-ForemanField($Window, [string]$Id, [int]$Index) {
             $false
         }
         $state = Read-ForemanChoice
+        if ($Id -eq 'foreman-employee') {
+            # A stationary pointer over the native popup can suppress Home.
+            # Park without clicking; the worker restores it after app cleanup.
+            Park-FixturePointer
+            $state = Read-ForemanChoice
+            if (-not $state -or -not $state.control.Current.HasKeyboardFocus -or -not (Test-UiaOwnedForeground)) {
+                throw 'Foreman pointer guard lost owned focus.'
+            }
+        }
         if ($state.value -cne $expected) {
             Wait-ForemanChoice 'expanded' { param($state)
                 if (-not (Test-UiaOwnedForeground)) { return $false }

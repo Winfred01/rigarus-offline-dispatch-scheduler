@@ -141,9 +141,14 @@ catch {
     $exitCode = Get-AcceptanceExitCode $_ $phase $timer
 }
 finally {
-    Stop-AcceptanceProcess $process 'desktop-cleanup' $waits.ExitTimeoutSeconds
-    Stop-AcceptanceProcess $sidecar 'sidecar-cleanup' $waits.ExitTimeoutSeconds
-    if ($null -ne $originalPointer) { [RigarusForemanNativeTrace]::SetCursorPos($originalPointer.x, $originalPointer.y) | Out-Null }
+    try {
+        Stop-AcceptanceProcess $process 'desktop-cleanup' $waits.ExitTimeoutSeconds
+        Stop-AcceptanceProcess $sidecar 'sidecar-cleanup' $waits.ExitTimeoutSeconds
+    }
+    finally {
+        Restore-FixturePointer
+        if ($null -ne $originalPointer) { [RigarusForemanNativeTrace]::SetCursorPos($originalPointer.x, $originalPointer.y) | Out-Null }
+    }
     Write-Host ('Synthetic profile retained: ' + $runRoot)
 }
 exit $exitCode
