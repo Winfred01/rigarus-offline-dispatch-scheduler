@@ -26,7 +26,9 @@ function Get-OfflineWindowsLicenseDecision {
     if ($null -ne $expiry -and $expiry -isnot [datetime]) {
         return (& $blocked 'evaluation-expiry-unreadable')
     }
-    $hasExpiry = $null -ne $expiry -and $expiry.Year -gt 2000
+    # Only the recognized empty-date sentinels are absent; an old date is expired.
+    $hasExpiry = $null -ne $expiry -and $expiry.Ticks -ne 0 -and
+        $expiry.Ticks -ne ([datetime]'1601-01-01').Ticks
     if ($hasExpiry -and $expiry.ToUniversalTime() -le $ObservedUtc) {
         return (& $blocked 'evaluation-expired')
     }

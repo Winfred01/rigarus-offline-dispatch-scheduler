@@ -33,6 +33,8 @@ $record = New-SyntheticLicense; $record.Description = ''
 Assert-License @($record) $false 'license-edition-unverified'
 $record = New-SyntheticLicense; $record.EvaluationEndDate = 'unreadable'
 Assert-License @($record) $false 'evaluation-expiry-unreadable'
+$record = New-SyntheticLicense; $record.EvaluationEndDate = [datetime]'1999-01-01'
+Assert-License @($record) $false 'evaluation-expired'
 $record = New-SyntheticLicense; $record.Name = 'Windows Synthetic Evaluation'
 Assert-License @($record) $false 'evaluation-validity-unverified'
 $record.EvaluationEndDate = $now.AddDays(10); $record.GracePeriodRemaining = 10
