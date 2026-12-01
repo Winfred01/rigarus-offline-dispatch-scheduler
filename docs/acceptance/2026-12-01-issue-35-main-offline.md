@@ -51,7 +51,7 @@ worker/supervisor assertions. No duplicate input protocol or feature is added.
 | Latest main/164 merge and source protection | Git / live GitHub | PASS | Main fbcc849; original dirty checkout preserved; separate worktree |
 | Current main Windows CI213 | Windows GitHub runner | PASS | [run46613711815](https://github.com/Winfred01/rigarus-offline-dispatch-scheduler/actions/runs/46613711815),3/3; not native installation |
 | Windows licensing property contract | Host read-only CIM class metadata | PASS | Required property names exist; no key/license values queried |
-| New licensing/kit/entry-point regression | Host Windows PowerShell5.1; synthetic CIM records + inert installer | PASS |31 checks;4 child entries return3 before installation. Not guest/installed GUI evidence |
+| New licensing/kit/entry-point regression | Host Windows PowerShell5.1; synthetic CIM records + inert installer | PASS |32 checks;4 child entries return3 before installation. Not guest/installed GUI evidence |
 | PowerShell parser | Static,38 script files | PASS | No parse errors |
 | Staged privacy/diff | Git index | PASS |569 tracked/staged paths at tool commit; only source/tests/docs staged |
 | Full local acceptance harness | Developer host | BLOCKED | Automatic approval rejected possible install/environment modification through entry chain. Not executed, not retried via another path |
@@ -64,7 +64,7 @@ worker/supervisor assertions. No duplicate input protocol or feature is added.
 | Interrupted installer/upgrade recovery | Qualified guest | BLOCKED | No safe qualified test environment |
 | Current installed SQLite integrity/FK/logical digest | Installed current candidate | NOT RUN | No application database opened/created/modified in guest; no SQL PASS claimed |
 | Current main EXE/sidecar/NSIS hashes | Main push artifact | NOT RUN | Workflow upload restricted to PR/manual events; main213 retained0artifacts. Do not substitute212 or prior frozen binaries |
-| Current PR HEAD Windows CI/artifact | Windows GitHub runner | NOT RUN at this record | Run214 started on tool commit; final exact-head results in PR165. Artifact hashes, if obtained, are PR candidate provenance only |
+| Current PR HEAD Windows CI/artifact | Windows GitHub runner | NOT RUN at this record | Earlier CI runs are superseded for head qualification; final exact-head results in PR165. Artifact hashes, if obtained, are PR candidate provenance only |
 | Main installed full Normal/Hidden | Actual current installed package | NOT RUN |164 candidate2/2+2/2 remains historical; not inherited |
 |153 R13/R14/R19 | Separate recovery composite | NOT RUN | Outside35; unchanged |
 | Customer limited review / final UAT | Customer | NOT RUN | No customer decision requested or fabricated |
@@ -72,7 +72,9 @@ worker/supervisor assertions. No duplicate input protocol or feature is added.
 
 Initial synthetic harness run correctly failed its new test fixture because the
 wrapper did not propagate the child exit3. Corrected the fixture to return the
-entry-point exit; final standalone31checks passed. This was not a product defect
+entry-point exit; an additional old-expiry boundary prevents treating arbitrary
+past dates as empty expiry. Final standalone32checks passed (the earlier31-check
+run is a repeat subset, not31additional independent cases). This was not a product defect
 or a native installation attempt. No failed sample was converted to native PASS.
 
 ## Package and CI traceability
