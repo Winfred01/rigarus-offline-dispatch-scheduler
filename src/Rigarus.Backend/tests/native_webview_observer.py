@@ -72,6 +72,7 @@ def owned_listener(worker, executable, port, target="working-owner"):
     contracts = {
         "working-owner": ("Test-TauriProjectReopen.ps1", "SeededReadOnly"),
         "foreman-employee": ("Test-TauriForemanHome.ps1", "ObserveChoice"),
+        "foreman-causal": ("Test-TauriForemanCausal.ps1", "RendererTracePort"),
     }
     verifier, mode = contracts[target]
     command = f"""$ErrorActionPreference='Stop';

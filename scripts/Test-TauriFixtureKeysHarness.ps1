@@ -15,3 +15,8 @@ $rejected=$false
 try{[RigarusFixtureKeys]::Send([IntPtr]::Zero,0,0x24)}catch{$rejected=$true}
 if(-not $rejected){throw 'Unowned input accepted.'}
 Write-Host 'PASS: unsupported key and unowned input rejected without injection'
+$rejected=$false
+try{[RigarusFixtureKeys]::ParkPointer([IntPtr]::Zero,0)}catch{$rejected=$true}
+if(-not $rejected){throw 'Unowned pointer movement accepted.'}
+[RigarusFixtureKeys]::RestorePointer()
+Write-Host 'PASS: unowned pointer guard rejects before movement; empty restoration is inert'

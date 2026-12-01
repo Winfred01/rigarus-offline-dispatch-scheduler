@@ -1773,8 +1773,11 @@ catch {
     $exitCode = Get-AcceptanceExitCode $desktopFailure $phase $timer
 }
 finally {
-    Stop-AcceptanceProcess $process 'desktop-cleanup' $waits.ExitTimeoutSeconds
-    Stop-AcceptanceProcess $sidecar 'sidecar-cleanup' $waits.ExitTimeoutSeconds
+    try {
+        Stop-AcceptanceProcess $process 'desktop-cleanup' $waits.ExitTimeoutSeconds
+        Stop-AcceptanceProcess $sidecar 'sidecar-cleanup' $waits.ExitTimeoutSeconds
+    }
+    finally { Restore-FixturePointer }
     if ($runRoot -and (Test-Path -LiteralPath $runRoot -PathType Container)) {
         $resolvedRoot = (Resolve-Path -LiteralPath $runRoot).Path
         $temporaryParent = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\')

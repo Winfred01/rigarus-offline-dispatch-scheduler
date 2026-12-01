@@ -154,8 +154,11 @@ catch {
     $exitCode = Get-AcceptanceExitCode $_ $phase $timer
 }
 finally {
-    Stop-AcceptanceProcess $process 'desktop-cleanup' $waits.ExitTimeoutSeconds
-    Stop-AcceptanceProcess $sidecar 'sidecar-cleanup' $waits.ExitTimeoutSeconds
+    try {
+        Stop-AcceptanceProcess $process 'desktop-cleanup' $waits.ExitTimeoutSeconds
+        Stop-AcceptanceProcess $sidecar 'sidecar-cleanup' $waits.ExitTimeoutSeconds
+    }
+    finally { Restore-FixturePointer }
     Write-Host ('Synthetic profile retained: ' + $runRoot)
 }
 exit $exitCode
