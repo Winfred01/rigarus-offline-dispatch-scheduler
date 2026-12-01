@@ -32,6 +32,8 @@ SCRIPT = r"""(() => {
  const o=window.__rigarusChoiceObserver,t=document.getElementById('working-owner');
  return {events:o.events.splice(0),dropped:o.dropped,state:t?{value:t.value,index:t.selectedIndex,
   label:t.selectedOptions?.[0]?.label??null,options:t.options.length,disabled:t.disabled,
+  optionEvidence:Array.from(t.options).slice(0,120).map(x=>({label:x.label,
+    value:x.value,selected:x.selected,disabled:x.disabled})),
   active:document.activeElement?.id??null}:null};
 })()"""
 
@@ -64,12 +66,17 @@ def diagnostic_socket(raw, port):
     return address
 
 
-def owned_listener(worker, executable, port):
+def owned_listener(worker, executable, port, target="working-owner"):
     # Read only the child launched by this exact verifier and its browser child.
     exe = str(executable).replace("'", "''")
+    contracts = {
+        "working-owner": ("Test-TauriProjectReopen.ps1", "SeededReadOnly"),
+        "foreman-employee": ("Test-TauriForemanHome.ps1", "ObserveChoice"),
+    }
+    verifier, mode = contracts[target]
     command = f"""$ErrorActionPreference='Stop';
     $worker=Get-CimInstance Win32_Process -Filter "ProcessId={worker}";
-    if($worker.CommandLine -notmatch 'Test-TauriProjectReopen.ps1' -or $worker.CommandLine -notmatch 'SeededReadOnly'){{throw 'Synthetic verifier contract missing'}};
+    if($worker.CommandLine -notmatch '{verifier}' -or $worker.CommandLine -notmatch '{mode}'){{throw 'Synthetic verifier contract missing'}};
     $apps=@(Get-CimInstance Win32_Process -Filter "ParentProcessId={worker} AND Name='rigarus-dispatch.exe'"|Where-Object {{$_.ExecutablePath -eq '{exe}'}});
     if($apps.Count -ne 1){{throw 'Owned app unavailable'}};
     $children=@(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($apps[0].ProcessId) AND Name='msedgewebview2.exe'");
@@ -91,11 +98,15 @@ def owned_listener(worker, executable, port):
     return json.loads(result.stdout)
 
 
-def observe(worker, executable, port, output):
+def observe(worker, executable, port, output, target="working-owner"):
+    if (
+        target not in ("working-owner", "foreman-employee")
+        or not 1024 <= port <= 65535
+        or worker <= 0
+    ):
+        raise ValueError("Invalid diagnostic identity")
     from websockets.sync.client import connect
 
-    if not 1024 <= port <= 65535 or worker <= 0:
-        raise ValueError("Invalid diagnostic identity")
     executable = pathlib.Path(executable).resolve(strict=True)
     if executable.name != "rigarus-dispatch.exe":
         raise ValueError("Unexpected diagnostic executable")
@@ -112,7 +123,7 @@ def observe(worker, executable, port, output):
         last_error = None
         while time.monotonic() < deadline and not stop.exists():
             try:
-                owner = owned_listener(worker, executable, port)
+                owner = owned_listener(worker, executable, port, target)
                 with urllib.request.urlopen(
                     f"http://127.0.0.1:{port}/json/list", timeout=2
                 ) as response:
@@ -132,7 +143,9 @@ def observe(worker, executable, port, output):
                                     "id": request,
                                     "method": "Runtime.evaluate",
                                     "params": {
-                                        "expression": SCRIPT,
+                                        "expression": SCRIPT.replace(
+                                            "working-owner", target
+                                        ),
                                         "returnByValue": True,
                                     },
                                 }
@@ -162,4 +175,10 @@ def observe(worker, executable, port, output):
 
 
 if __name__ == "__main__":
-    observe(int(sys.argv[1]), sys.argv[2], int(sys.argv[3]), sys.argv[4])
+    observe(
+        int(sys.argv[1]),
+        sys.argv[2],
+        int(sys.argv[3]),
+        sys.argv[4],
+        sys.argv[5] if len(sys.argv) == 6 else "working-owner",
+    )
