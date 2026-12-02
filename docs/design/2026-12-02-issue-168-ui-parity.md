@@ -29,6 +29,11 @@ repository documents contain later merged implementation and acceptance limits.
 
 ## Design Compliance Checklist
 
+Tracked source revisions inspected:00/09/05/10 at73f5813,02 atc98e6df,
+03 atb20bd30,AGENTS at880c79b,checklist atd3b9bea. Checkout modification times
+were December2 10:14:11 UTC (not authority dates). External DOCX modification
+time December2 10:07:23 UTC; its verified hash above is authoritative identity.
+
 - Confirmed: six modules; bottom Settings/Help; real SQLite/API, synthetic test
   data, loading/error/empty distinctions and no simulated save/publication.
 - Confirmed: #99 Full Day for new scheduling; retain typed LegacyHalfDay IDs,
@@ -82,6 +87,20 @@ Rollback is code revert; existing SQLite needs no downgrade. Test synthetic
 all-table logical identity/integrity/FKs before/after reads.
 
 ## Acceptance and risks
+
+### Pre-code month-calendar amendment
+
+Inspection confirmed the current desktop evidence contract deliberately permits
+only seven dates. Add a separate employee-only monthly read route (at most31
+ordered dates within one calendar month), optional month argument on the fixed
+native reader and equivalent complete response checks in Rust/React. Preserve
+existing seven-date default and response format/profile binding/128KiB/10second
+SQL/15second HTTP bounds. Reuse one pinned `snapshot` read; never combine four
+independent weeks. UI month cells show actual daily plus raw AM/PM evidence and
+open existing evidence details. No daily, recurring, leave or approval writer is
+enabled. Disable recurring creation explicitly; latest-wins is prototype behavior,
+not an approved persisted rule. Test leap February, month/year boundaries, invalid
+cross-month range, missing evidence, legacy separation and zero SQL changes.
 
 The25-row [matrix](../acceptance/2026-12-02-issue-168-ui-parity.md) is the stage-one
 review surface. Engineering checks, native EXE inspection, disconnected VM UAT
