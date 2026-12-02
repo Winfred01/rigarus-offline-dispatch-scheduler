@@ -214,7 +214,7 @@ function App() {
         : module === "People"
           ? panel
           : module === "Items"
-            ? "Equipment"
+            ? panel
             : module === "Reports"
               ? "Weekly Export"
               : panel;
@@ -334,6 +334,7 @@ function App() {
                 setStatus("");
                 if (name === "People") setPanel("Employees");
                 if (name === "Data") setPanel("Import preview");
+                if (name === "Items") setPanel("Inventory");
               }}
             >
               <NavIcon kind={moduleIcons[i]} />
@@ -406,6 +407,23 @@ function App() {
                   </button>
                 ))}
               </nav>
+              <div className="actions">
+                <button
+                  onClick={() => {
+                    setModule("Schedule");
+                    setView("Actual Staffing");
+                    setTarget(undefined);
+                  }}
+                >
+                  Actual Staffing
+                </button>
+                <button
+                  disabled
+                  title="Availability import and impact scanning do not have a supported desktop backend."
+                >
+                  Bulk Upload Availability — unavailable
+                </button>
+              </div>
               {panel === "Crews" ? (
                 <CrewRoster />
               ) : panel === "Availability" ? (
@@ -415,7 +433,51 @@ function App() {
               )}
             </>
           )}
-          {module === "Items" && <RigInventory />}
+          {module === "Items" && (
+            <>
+              <nav className="view-tabs section-tabs" aria-label="Items views">
+                <button
+                  aria-current={
+                    panel !== "Maintenance Windows" ? "page" : undefined
+                  }
+                  onClick={() => setPanel("Inventory")}
+                >
+                  Inventory
+                </button>
+                <button
+                  aria-current={
+                    panel === "Maintenance Windows" ? "page" : undefined
+                  }
+                  onClick={() => setPanel("Maintenance Windows")}
+                >
+                  Maintenance Windows
+                </button>
+              </nav>
+              {panel === "Maintenance Windows" ? (
+                <main className="frame project-master">
+                  <p className="breadcrumb">Items / Maintenance Windows</p>
+                  <h1>Maintenance Windows</h1>
+                  <p>
+                    Maintenance editing and impact scanning are not available in
+                    this desktop version. Existing actual Rig condition checks
+                    remain visible in Schedule.
+                  </p>
+                  <button disabled>Add Maintenance Window — unavailable</button>
+                  <button
+                    onClick={() => {
+                      setModule("Schedule");
+                      setView("Rig Board");
+                      setTarget(undefined);
+                    }}
+                  >
+                    View actual Rig schedule and checks
+                  </button>
+                </main>
+              ) : (
+                <RigInventory />
+              )}
+            </>
+          )}
           {module === "Reports" && (
             <main className="frame project-master">
               <p className="breadcrumb">Reports / Weekly Export</p>
@@ -430,6 +492,12 @@ function App() {
                 <div className="actions">
                   <button disabled>Company PDF unavailable</button>
                   <button disabled>Crew PDF unavailable</button>
+                  <button
+                    disabled
+                    title="Requires a validated immutable Published snapshot."
+                  >
+                    Export Calendar PDF — unavailable
+                  </button>
                 </div>
                 <p>
                   Company weekly PDF: #17. Production Legal/Letter and Crew
@@ -451,6 +519,14 @@ function App() {
                   </button>
                 ))}
               </nav>
+              <div className="actions">
+                <button
+                  disabled
+                  title="Availability import and its impact scan are not implemented."
+                >
+                  Availability Import — unavailable
+                </button>
+              </div>
               {panel === "Backups" ? (
                 <SafeBackups />
               ) : panel === "Demo note" ? (

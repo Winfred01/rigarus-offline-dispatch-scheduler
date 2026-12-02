@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { localToday, validLocalDate } from "./assignment-fields";
 import { weekDays, shiftDay, displayDate } from "./week";
+import { adjacentMonth, calendarMonth } from "./schedule-window";
 import { Dialog } from "./dialog";
 import {
   evidenceText,
@@ -48,9 +49,11 @@ export function EvidenceModes({
 export function DailyEvidence({
   employee = false,
   navigation,
+  initialEmployeeId = 0,
 }: {
   employee?: boolean;
   navigation?: ReactNode;
+  initialEmployeeId?: number;
 }) {
   const [scope, setScope] = useState<EvidenceScope>(
     employee ? "Employee" : "Crew",
@@ -58,7 +61,7 @@ export function DailyEvidence({
   const [crews, setCrews] = useState<Crew[]>([]),
     [projects, setProjects] = useState<Project[]>([]),
     [people, setPeople] = useState<Person[]>([]);
-  const [id, setId] = useState(0),
+  const [id, setId] = useState(initialEmployeeId),
     [search, setSearch] = useState("");
   const [rosterBusy, setRosterBusy] = useState(true),
     [rosterError, setRosterError] = useState(""),
@@ -74,7 +77,9 @@ export function DailyEvidence({
     [failure, setFailure] = useState<{ key: string; message: string }>();
   const [detail, setDetail] = useState<DailyEntry>();
   const reading = useRef(false);
-  const days = weekDays(day),
+  const [monthly, setMonthly] = useState(employee);
+  const month = calendarMonth(day);
+  const days = monthly ? month.days : weekDays(day),
     validDays = days.filter(validLocalDate),
     start = validDays[0],
     end = validDays.at(-1)!;
@@ -160,10 +165,14 @@ export function DailyEvidence({
       entityId: id,
       startDate: start,
       endDate: end,
+      monthly,
     })
       .then((value) => {
         if (active)
-          setSnapshot({ key, value: evidenceFor(value, scope, id, validDays) });
+          setSnapshot({
+            key,
+            value: evidenceFor(value, scope, id, validDays, monthly),
+          });
       })
       .catch((e) => {
         if (active) setFailure({ key, message: String(e) });
@@ -177,7 +186,7 @@ export function DailyEvidence({
     return () => {
       active = false;
     };
-  }, [scope, id, start, end, reload, rosterBusy, rosterError]);
+  }, [scope, id, start, end, reload, rosterBusy, rosterError, monthly]);
   useEffect(() => {
     const refresh = () => {
       if (!document.hidden && !reading.current) setReload((n) => n + 1);
@@ -210,6 +219,16 @@ export function DailyEvidence({
         half-days do not confirm a Full Day.
       </p>
       <div className="week-toolbar">
+        {employee && (
+          <div role="group" aria-label="Availability span">
+            <button aria-pressed={!monthly} onClick={() => setMonthly(false)}>
+              1 Week
+            </button>
+            <button aria-pressed={monthly} onClick={() => setMonthly(true)}>
+              Month
+            </button>
+          </div>
+        )}
         {!employee && (
           <label>
             Calendar scope
@@ -228,19 +247,29 @@ export function DailyEvidence({
           </label>
         )}
         <button
-          aria-label="Previous daily evidence week"
-          onClick={() => move(shiftDay(day, -7))}
-          disabled={!validLocalDate(shiftDay(day, -7))}
+          aria-label="Previous daily evidence period"
+          onClick={() =>
+            move(monthly ? adjacentMonth(day, -1)! : shiftDay(day, -7))
+          }
+          disabled={
+            monthly
+              ? !adjacentMonth(day, -1)
+              : !validLocalDate(shiftDay(day, -7))
+          }
         >
-          Previous week
+          Previous {monthly ? "month" : "week"}
         </button>
         <button onClick={() => move(localToday())}>Today</button>
         <button
-          aria-label="Next daily evidence week"
-          onClick={() => move(shiftDay(day, 7))}
-          disabled={!validLocalDate(shiftDay(day, 7))}
+          aria-label="Next daily evidence period"
+          onClick={() =>
+            move(monthly ? adjacentMonth(day, 1)! : shiftDay(day, 7))
+          }
+          disabled={
+            monthly ? !adjacentMonth(day, 1) : !validLocalDate(shiftDay(day, 7))
+          }
         >
-          Next week
+          Next {monthly ? "month" : "week"}
         </button>
         <strong>
           {displayDate(start)} – {displayDate(end)}
@@ -335,104 +364,166 @@ export function DailyEvidence({
           Source Error: {error} No working capacity or availability was assumed.
         </p>
       )}
-      <div
-        className="week-scroll"
-        role="region"
-        aria-label={`${scope} daily and legacy evidence calendar`}
-        tabIndex={0}
-        aria-busy={busy || rosterBusy}
-      >
-        <table className="week-grid availability-grid">
-          <thead>
-            <tr>
-              <th scope="col">
-                {scope} ·{" "}
-                {options.find((o) => o.id === id)?.label ?? "Choose owner"}
-              </th>
-              {days.map((d, i) => (
-                <th
-                  key={d || i}
-                  scope="col"
-                  className={i === 0 || i === 6 ? "weekend" : ""}
-                >
-                  {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][i]}
-                  <br />
-                  {validLocalDate(d)
-                    ? displayDate(d)
-                    : "Outside supported dates"}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {(["Full Day", "Legacy AM", "Legacy PM"] as const).map((row) => (
-              <tr key={row}>
-                <th scope="row">{row}</th>
-                {days.map((d, i) => {
-                  const entry = current?.entries.find(
-                    (e) => e.local_date === d,
-                  );
-                  const half =
-                    row === "Legacy AM" ? entry?.legacy_am : entry?.legacy_pm;
-                  return (
-                    <td
-                      key={d || i}
-                      className={i === 0 || i === 6 ? "weekend" : ""}
-                    >
-                      {!validLocalDate(d) ? (
-                        "Outside supported dates"
-                      ) : !entry ? (
-                        <span>
-                          {error || rosterError
-                            ? "Evidence unavailable"
-                            : id
-                              ? "Loading…"
-                              : "Choose owner"}
-                        </span>
-                      ) : row === "Full Day" ? (
-                        <div
-                          className={`daily-evidence-cell working-${entry.state}`}
-                        >
-                          <strong>{evidenceText(entry.state)}</strong>
-                          <small>
-                            Review: {entry.review_status}
-                            {entry.review_status === "Current"
-                              ? " (at load)"
-                              : ""}
-                          </small>
-                          <small>
-                            {entry.source === "DailyEvidence"
-                              ? `Daily revision ${entry.revision}`
-                              : "No daily record"}
-                          </small>
-                          <button
-                            id={`daily-evidence-${d}`}
-                            aria-label={`${d} Full Day ${evidenceText(entry.state)}, ${entry.review_status}; view evidence`}
-                            onClick={() => setDetail(entry)}
-                          >
-                            View evidence
-                          </button>
-                        </div>
-                      ) : (
-                        <div
-                          className={`daily-evidence-cell working-${half!.state}`}
-                        >
-                          <strong>{evidenceText(half!.state)}</strong>
-                          <small>
-                            {half!.revision === null
-                              ? "No legacy record"
-                              : `Legacy revision ${half!.revision}`}
-                          </small>
-                        </div>
-                      )}
-                    </td>
-                  );
-                })}
-              </tr>
+      {monthly ? (
+        <section
+          className="month-evidence"
+          aria-label="Employee monthly availability"
+          aria-busy={busy || rosterBusy}
+        >
+          <div className="month-grid">
+            {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => (
+              <strong key={d}>{d}</strong>
             ))}
-          </tbody>
-        </table>
-      </div>
+            {month.cells.map((d, i) => {
+              const entry = current?.entries.find((e) => e.local_date === d);
+              return d ? (
+                <button
+                  key={d}
+                  disabled={!entry}
+                  className={`month-day working-${entry?.state ?? "Unknown"}`}
+                  aria-label={`${d} ${entry ? evidenceText(entry.state) : "Evidence unavailable"}; view evidence`}
+                  onClick={() => entry && setDetail(entry)}
+                >
+                  <time dateTime={d}>{Number(d.slice(-2))}</time>
+                  <strong>
+                    {entry
+                      ? evidenceText(entry.state)
+                      : error || rosterError
+                        ? "Evidence unavailable"
+                        : busy
+                          ? "Loading…"
+                          : "Choose employee"}
+                  </strong>
+                  {entry && (
+                    <>
+                      <small>{entry.review_status}</small>
+                      <small>AM: {evidenceText(entry.legacy_am.state)}</small>
+                      <small>PM: {evidenceText(entry.legacy_pm.state)}</small>
+                    </>
+                  )}
+                </button>
+              ) : (
+                <span key={`blank-${i}`} aria-hidden="true" />
+              );
+            })}
+          </div>
+          <p>
+            Click a date to inspect stored evidence. No daily availability or
+            recurrence writes are enabled.
+          </p>
+          <button
+            disabled
+            title="A persisted recurring availability policy and desktop writer are not implemented."
+          >
+            Add Recurring Rule — unavailable
+          </button>
+          <button
+            disabled
+            title="Daily availability writing is not enabled in this version. Existing Legacy AM/PM editing remains available in Legacy mode."
+          >
+            Add Leave / Exception (Full Day) — unavailable
+          </button>
+        </section>
+      ) : (
+        <div
+          className="week-scroll"
+          role="region"
+          aria-label={`${scope} daily and legacy evidence calendar`}
+          tabIndex={0}
+          aria-busy={busy || rosterBusy}
+        >
+          <table className="week-grid availability-grid">
+            <thead>
+              <tr>
+                <th scope="col">
+                  {scope} ·{" "}
+                  {options.find((o) => o.id === id)?.label ?? "Choose owner"}
+                </th>
+                {days.map((d, i) => (
+                  <th
+                    key={d || i}
+                    scope="col"
+                    className={i === 0 || i === 6 ? "weekend" : ""}
+                  >
+                    {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][i]}
+                    <br />
+                    {validLocalDate(d)
+                      ? displayDate(d)
+                      : "Outside supported dates"}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {(["Full Day", "Legacy AM", "Legacy PM"] as const).map((row) => (
+                <tr key={row}>
+                  <th scope="row">{row}</th>
+                  {days.map((d, i) => {
+                    const entry = current?.entries.find(
+                      (e) => e.local_date === d,
+                    );
+                    const half =
+                      row === "Legacy AM" ? entry?.legacy_am : entry?.legacy_pm;
+                    return (
+                      <td
+                        key={d || i}
+                        className={i === 0 || i === 6 ? "weekend" : ""}
+                      >
+                        {!validLocalDate(d) ? (
+                          "Outside supported dates"
+                        ) : !entry ? (
+                          <span>
+                            {error || rosterError
+                              ? "Evidence unavailable"
+                              : id
+                                ? "Loading…"
+                                : "Choose owner"}
+                          </span>
+                        ) : row === "Full Day" ? (
+                          <div
+                            className={`daily-evidence-cell working-${entry.state}`}
+                          >
+                            <strong>{evidenceText(entry.state)}</strong>
+                            <small>
+                              Review: {entry.review_status}
+                              {entry.review_status === "Current"
+                                ? " (at load)"
+                                : ""}
+                            </small>
+                            <small>
+                              {entry.source === "DailyEvidence"
+                                ? `Daily revision ${entry.revision}`
+                                : "No daily record"}
+                            </small>
+                            <button
+                              id={`daily-evidence-${d}`}
+                              aria-label={`${d} Full Day ${evidenceText(entry.state)}, ${entry.review_status}; view evidence`}
+                              onClick={() => setDetail(entry)}
+                            >
+                              View evidence
+                            </button>
+                          </div>
+                        ) : (
+                          <div
+                            className={`daily-evidence-cell working-${half!.state}`}
+                          >
+                            <strong>{evidenceText(half!.state)}</strong>
+                            <small>
+                              {half!.revision === null
+                                ? "No legacy record"
+                                : `Legacy revision ${half!.revision}`}
+                            </small>
+                          </div>
+                        )}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
       {current && (
         <p>
           Owner daily revision {current.revision}; Legacy source revision{" "}

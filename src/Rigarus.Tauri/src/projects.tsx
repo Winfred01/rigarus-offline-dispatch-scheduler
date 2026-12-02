@@ -90,6 +90,8 @@ export function ProjectMaster({
   const [term, setTerm] = useState("");
   const [appliedTerm, setAppliedTerm] = useState("");
   const [rows, setRows] = useState<Summary[]>([]);
+  const [page, setPage] = useState(1);
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(() => new Set());
   const [detail, setDetail] = useState<Project>();
   const [editor, setEditor] = useState<{ project?: Project }>();
   const [bulk, setBulk] = useState(false);
@@ -106,6 +108,24 @@ export function ProjectMaster({
     useState<SortState<(typeof projectColumns)[number][0]>>();
   const [workItemSort, setWorkItemSort] =
     useState<SortState<(typeof workItemColumns)[number][0]>>();
+  const pageCount = Math.max(1, Math.ceil(rows.length / 20));
+  const currentPage = Math.min(page, pageCount);
+  const pageRows = sortRows(rows, projectSort).slice(
+    (currentPage - 1) * 20,
+    currentPage * 20,
+  );
+  const allSelected =
+    pageRows.length > 0 && pageRows.every((r) => selectedIds.has(r.id));
+  function selectRows(ids: number[], selected: boolean) {
+    setSelectedIds((old) => {
+      const next = new Set(old);
+      for (const id of ids) {
+        if (selected) next.add(id);
+        else next.delete(id);
+      }
+      return next;
+    });
+  }
 
   async function refresh(search: string, preferredId?: number, reveal = false) {
     setError("");
@@ -122,6 +142,7 @@ export function ProjectMaster({
         search = "";
       }
       setRows(found);
+      setPage(1);
       setAppliedTerm(search);
       const selected = found.find((row) => row.id === preferredId) ?? found[0];
       setDetail(
@@ -234,11 +255,54 @@ export function ProjectMaster({
                 {error}
               </p>
             )}
+            <div className="actions">
+              <button
+                disabled
+                title="General batch scheduling is not implemented; open a Work Item for its real recommendation preview."
+              >
+                Schedule Selected ({selectedIds.size}) — unavailable
+              </button>
+              <button
+                disabled={!selectedIds.size}
+                onClick={() => setSelectedIds(new Set())}
+              >
+                Clear selection
+              </button>
+              <label>
+                Scheduling status
+                <select
+                  disabled
+                  title="Completion and partial progress cannot be inferred from Draft counts."
+                >
+                  <option>All projects — progress not inferred</option>
+                </select>
+              </label>
+            </div>
             {rows.length > 0 ? (
               <div className="project-table">
                 <table aria-label="Unscheduled projects">
                   <thead>
                     <tr>
+                      <th scope="col">
+                        <input
+                          type="checkbox"
+                          aria-label="Select projects on this page"
+                          checked={allSelected}
+                          ref={(el) => {
+                            if (el)
+                              el.indeterminate =
+                                !allSelected &&
+                                pageRows.some((r) => selectedIds.has(r.id));
+                          }}
+                          disabled={loading}
+                          onChange={(e) =>
+                            selectRows(
+                              pageRows.map((r) => r.id),
+                              e.target.checked,
+                            )
+                          }
+                        />
+                      </th>
                       {projectColumns.map(([key, label]) => (
                         <SortHeader
                           key={key}
@@ -250,16 +314,28 @@ export function ProjectMaster({
                               : undefined
                           }
                           disabled={loading}
-                          onSort={() =>
-                            setProjectSort((current) => nextSort(current, key))
-                          }
+                          onSort={() => {
+                            setPage(1);
+                            setProjectSort((current) => nextSort(current, key));
+                          }}
                         />
                       ))}
                     </tr>
                   </thead>
                   <tbody>
-                    {sortRows(rows, projectSort).map((row) => (
+                    {pageRows.map((row) => (
                       <tr key={row.id}>
+                        <td>
+                          <input
+                            type="checkbox"
+                            aria-label={`Select project ${row.job_number}`}
+                            checked={selectedIds.has(row.id)}
+                            disabled={loading}
+                            onChange={(e) =>
+                              selectRows([row.id], e.target.checked)
+                            }
+                          />
+                        </td>
                         <th scope="row">
                           <button
                             type="button"
@@ -290,6 +366,26 @@ export function ProjectMaster({
                     : "No projects yet. Create a project to start the backlog."}
                 </p>
               )
+            )}
+            {rows.length > 0 && (
+              <div className="actions" aria-label="Project pages">
+                <button
+                  disabled={loading || currentPage <= 1}
+                  onClick={() => setPage(currentPage - 1)}
+                >
+                  Previous page
+                </button>
+                <span role="status">
+                  Page {currentPage} of {pageCount} · {rows.length} matching
+                  projects · {selectedIds.size} selected
+                </span>
+                <button
+                  disabled={loading || currentPage >= pageCount}
+                  onClick={() => setPage(currentPage + 1)}
+                >
+                  Next page
+                </button>
+              </div>
             )}
           </section>
           {detail && (

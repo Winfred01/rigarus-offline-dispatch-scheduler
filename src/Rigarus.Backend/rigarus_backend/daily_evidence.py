@@ -32,9 +32,12 @@ def read_profile(path):
         return dict(format=FORMAT, database_identity=_profile(c), **_flags())
 
 
-def read_desktop(path, scope, entity_id, start, end):
+def read_desktop(path, scope, entity_id, start, end, *, monthly=False):
     dates = range_dates(start, end)
-    if len(dates) > 7:
+    if monthly:
+        if scope != "Employee" or len(dates) > 31 or start[:7] != end[:7]:
+            raise ValueError("Choose employee dates within one calendar month.")
+    elif len(dates) > 7:
         raise ValueError("Choose at most seven ordered local dates.")
     deadline = monotonic() + 10
     with closing(connect(path, read_only=True)) as c, c:

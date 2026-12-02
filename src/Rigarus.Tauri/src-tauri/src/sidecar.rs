@@ -216,8 +216,13 @@ impl Sidecar {
         id: i64,
         start: &str,
         end: &str,
+        monthly: bool,
     ) -> Result<Value, String> {
-        let path = crate::daily_evidence::path(scope, id, start, end)?;
+        let path = if monthly {
+            crate::daily_evidence::path_for_span(scope, id, start, end, true)?
+        } else {
+            crate::daily_evidence::path(scope, id, start, end)?
+        };
         let read = |path: &str| -> Result<Value, String> {
             let mut r = self
                 .client
@@ -249,7 +254,13 @@ impl Sidecar {
         let status = read("/daily-calendars/desktop-profile")?;
         let identity = crate::daily_evidence::profile(&status)?;
         let value = read(&path)?;
-        crate::daily_evidence::response(&value, identity, scope, id, start, end)?;
+        if monthly {
+            crate::daily_evidence::response_for_span(
+                &value, identity, scope, id, start, end, true,
+            )?;
+        } else {
+            crate::daily_evidence::response(&value, identity, scope, id, start, end)?;
+        }
         Ok(value)
     }
 
@@ -455,11 +466,15 @@ impl Sidecar {
             return Err("Weekly input is too large.".into());
         }
         let request = match action {
-            "week" => {
+            "week" | "window" => {
                 let start = input["start_date"].as_str().ok_or("Choose a start date.")?;
                 let end = input["end_date"].as_str().ok_or("Choose an end date.")?;
                 self.client.get(local_query_url(
-                    &self.url("/schedule-workbench/week"),
+                    &self.url(if action == "window" {
+                        "/schedule-workbench/window"
+                    } else {
+                        "/schedule-workbench/week"
+                    }),
                     &[("start_date", start), ("end_date", end)],
                 )?)
             }
@@ -475,9 +490,30 @@ impl Sidecar {
                 self.client
                     .get(self.url(&format!("/schedule-workbench/locate/{kind}/{id}")))
             }
-            _ => return Err("Choose week or typed Locate.".into()),
+            _ => return Err("Choose week, window or typed Locate.".into()),
         };
-        self.send(request.timeout(Duration::from_secs(60)))
+        let mut response = request
+            .timeout(Duration::from_secs(60))
+            .bearer_auth(&self.token)
+            .send()
+            .map_err(|_| SERVICE_UNAVAILABLE)?;
+        if !response.status().is_success() {
+            return Err(
+                "Saved schedule source is unavailable; no complete range certified.".into(),
+            );
+        }
+        let mut bytes = Vec::new();
+        response
+            .by_ref()
+            .take(8_388_609)
+            .read_to_end(&mut bytes)
+            .map_err(|_| "Saved schedule response could not be read.")?;
+        if bytes.len() > 8_388_608 {
+            return Err(
+                "Saved schedule response exceeds its bound; no partial range shown.".into(),
+            );
+        }
+        serde_json::from_slice(&bytes).map_err(|_| "Saved schedule response is invalid.".into())
     }
 
     pub fn day_editor(&self, action: &str, input: &Value) -> Result<Value, String> {

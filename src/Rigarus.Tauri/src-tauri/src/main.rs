@@ -59,9 +59,16 @@ async fn read_daily_evidence(
     entity_id: i64,
     start_date: String,
     end_date: String,
+    monthly: Option<bool>,
 ) -> Result<Value, String> {
     with_sidecar(app, move |service| {
-        service.read_daily_evidence(&scope, entity_id, &start_date, &end_date)
+        service.read_daily_evidence(
+            &scope,
+            entity_id,
+            &start_date,
+            &end_date,
+            monthly.unwrap_or(false),
+        )
     })
     .await
 }

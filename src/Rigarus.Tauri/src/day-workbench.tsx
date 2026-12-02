@@ -10,7 +10,8 @@ import type { DraftReceipt } from "./draft-confirmation-state";
 import type { DraftRecord } from "./day-editor-state";
 import { PreviewEpoch, reasonLabel } from "./day-preview-state";
 import { localToday, validLocalDate } from "./assignment-fields";
-import { displayDate, shiftDay } from "./week";
+import { dayNumber, displayDate, shiftDay } from "./week";
+import { scheduleWindow, visibleVisits } from "./schedule-window";
 import { locateScroll, createLocateCue } from "./schedule-locate";
 import {
   savedKey,
@@ -78,7 +79,9 @@ export function DayWorkbench({
   target?: SavedTarget;
   onLegacy: () => void;
 }) {
-  const range = weekRange(day),
+  const [span, setSpan] = useState<1 | 4 | "gantt">(1);
+  const [weeks, setWeeks] = useState(12);
+  const range = scheduleWindow(day, span === "gantt" ? weeks : span),
     rangeKey = `${range.start}/${range.end}`;
   const [data, setData] = useState<Weekly>(),
     [busy, setBusy] = useState(false),
@@ -87,6 +90,8 @@ export function DayWorkbench({
     [field, setField] = useState(day);
   const [crew, setCrew] = useState(""),
     [project, setProject] = useState("");
+  const [rig, setRig] = useState(""),
+    [statusFilter, setStatusFilter] = useState("");
   const [detail, setDetail] = useState<SavedVisit>(),
     [review, setReview] = useState(false),
     [recommend, setRecommend] = useState<Work>();
@@ -128,7 +133,7 @@ export function DayWorkbench({
     setData(undefined);
     setError("");
     void invoke<Weekly>("schedule_workbench", {
-      action: "week",
+      action: span === 1 ? "week" : "window",
       input: { start_date: range.start, end_date: range.end },
     })
       .then((value) => {
@@ -199,6 +204,9 @@ export function DayWorkbench({
       const revealed = revealTypedFilters({ crew, project }, row);
       setCrew(revealed.crew);
       setProject(revealed.project);
+      setRig("");
+      setStatusFilter("");
+      setSpan(1);
       const next = weekRange(row.local_date);
       if (`${next.start}/${next.end}` !== rangeKey)
         skipRange.current = `${next.start}/${next.end}`;
@@ -247,6 +255,7 @@ export function DayWorkbench({
         skipRange.current = `${next.start}/${next.end}`;
       setData(value);
       onDay(row.local_date);
+      setSpan(1);
       setError("");
       return true;
     } catch {
@@ -312,12 +321,15 @@ export function DayWorkbench({
     data?.start_date === range.start && data.end_date === range.end
       ? data
       : undefined;
-  const rows =
-    shown?.records.filter(
-      (r) =>
-        (!crew || r.crew_id === Number(crew)) &&
-        (!project || r.project_id === Number(project)),
-    ) ?? [];
+  const rows = visibleVisits(shown?.records ?? [], {
+    crew,
+    project,
+    rig,
+    status: statusFilter,
+  });
+  const rigs = [
+    ...new Set((shown?.records ?? []).map((r) => r.actual_rig_id)),
+  ].sort((a, b) => (a ?? 0) - (b ?? 0));
   const projects = [
     ...new Map(
       (shown?.work_items ?? []).map((w) => [w.project_id, w]),
@@ -327,19 +339,57 @@ export function DayWorkbench({
     view === "Crew Board"
       ? (shown?.crews ?? [])
           .filter((c) => !crew || c.id === Number(crew))
-          .map((c) => ({ id: c.id, title: c.name, sub: c.type, crew: true }))
-      : projects
-          .filter(
-            (p) =>
-              (!project || p.project_id === Number(project)) &&
-              rows.some((r) => r.project_id === p.project_id),
-          )
-          .map((p) => ({
-            id: p.project_id,
-            title: p.job_number,
-            sub: `${p.site_id} · ${p.site_name}`,
-            crew: false,
-          }));
+          .map((c) => ({
+            id: c.id,
+            title: c.name,
+            sub: c.type,
+            crew: true,
+            rig: false,
+          }))
+      : view === "Rig Board"
+        ? rigs
+            .filter((id) => rows.some((r) => r.actual_rig_id === id))
+            .map((id) => ({
+              id: id ?? 0,
+              title: id === null ? "Rig not assigned" : `Rig #${id}`,
+              sub: "Recorded actual Rig; stale context remains Needs Review",
+              crew: false,
+              rig: true,
+            }))
+        : projects
+            .filter(
+              (p) =>
+                (!project || p.project_id === Number(project)) &&
+                rows.some((r) => r.project_id === p.project_id),
+            )
+            .map((p) => ({
+              id: p.project_id,
+              title: p.job_number,
+              sub: `${p.site_id} · ${p.site_name}`,
+              crew: false,
+              rig: false,
+            }));
+  const tableView = [
+    "Needs Attention",
+    "Weekend Approvals",
+    "Actual Staffing",
+  ].includes(view);
+  const tableRows = rows.filter((r) =>
+    view === "Needs Attention"
+      ? activeProblems(r).length > 0
+      : view === "Weekend Approvals"
+        ? [0, 6].includes(new Date(r.local_date + "T12:00:00Z").getUTCDay())
+        : true,
+  );
+  function changeSpan(next: 1 | 4 | "gantt") {
+    epoch.current.next();
+    cue.clear();
+    setFocusKey(undefined);
+    setDetail(undefined);
+    skipRange.current = "";
+    setSpan(next);
+    setAttempt((n) => n + 1);
+  }
   function openRecommendation(w?: Work) {
     if (w) {
       setDetail(undefined);
@@ -355,7 +405,10 @@ export function DayWorkbench({
           [
             "Job Schedule",
             "Crew Board",
+            "Rig Board",
             "Employee Week",
+            "Needs Attention",
+            "Weekend Approvals",
             "Working calendars",
           ] as const
         ).map((v) => (
@@ -367,6 +420,12 @@ export function DayWorkbench({
             {v}
           </button>
         ))}
+        <button
+          disabled
+          title="Validated immutable Published snapshots are not implemented. Draft versions are available below."
+        >
+          Published History — unavailable
+        </button>
         <button id="legacy-schedule-mode" onClick={onLegacy}>
           Legacy compatibility
         </button>
@@ -411,17 +470,17 @@ export function DayWorkbench({
           New / Recover Full Day Draft
         </button>
         <button
-          aria-label="Previous week"
-          disabled={range.start < "0001-01-08"}
-          onClick={() => navigate(shiftDay(day, -7))}
+          aria-label="Previous period"
+          disabled={range.start < shiftDay("0001-01-01", range.days.length)}
+          onClick={() => navigate(shiftDay(range.start, -range.days.length))}
         >
           ‹
         </button>
         <button onClick={() => navigate(localToday())}>Today</button>
         <button
-          aria-label="Next week"
-          disabled={range.end > "9999-12-24"}
-          onClick={() => navigate(shiftDay(day, 7))}
+          aria-label="Next period"
+          disabled={range.end === "9999-12-31"}
+          onClick={() => navigate(shiftDay(range.end, 1))}
         >
           ›
         </button>
@@ -445,7 +504,40 @@ export function DayWorkbench({
         >
           Go
         </button>
-        <span>1 Week</span>
+        <div role="group" aria-label="Schedule span">
+          <button aria-pressed={span === 1} onClick={() => changeSpan(1)}>
+            1 Week
+          </button>
+          <button aria-pressed={span === 4} onClick={() => changeSpan(4)}>
+            4 Weeks
+          </button>
+          <button
+            aria-pressed={span === "gantt"}
+            onClick={() => changeSpan("gantt")}
+          >
+            12W Gantt
+          </button>
+        </div>
+        {span === "gantt" && (
+          <label>
+            Weeks
+            <select
+              value={weeks}
+              onChange={(e) => {
+                epoch.current.next();
+                cue.clear();
+                setFocusKey(undefined);
+                setDetail(undefined);
+                skipRange.current = "";
+                setWeeks(Number(e.target.value));
+              }}
+            >
+              {Array.from({ length: 41 }, (_, n) => n + 12).map((n) => (
+                <option key={n}>{n}</option>
+              ))}
+            </select>
+          </label>
+        )}
         <button
           onClick={() => {
             setDetail(undefined);
@@ -456,6 +548,12 @@ export function DayWorkbench({
           Review saved checks
         </button>
         <button disabled>Publish — not available</button>
+        <button
+          disabled
+          title="Formal calendar export requires a validated immutable Published snapshot."
+        >
+          Export Calendar PDF — unavailable
+        </button>
       </div>
       <div className="week-toolbar">
         <label>
@@ -473,6 +571,37 @@ export function DayWorkbench({
                 {c.name}
               </option>
             ))}
+          </select>
+        </label>
+        <label>
+          Rig filter
+          <select
+            value={rig}
+            onChange={(e) => {
+              cue.clear();
+              setRig(e.target.value);
+            }}
+          >
+            <option value="">All Rigs</option>
+            {rigs.map((id) => (
+              <option key={id ?? "unassigned"} value={id ?? "unassigned"}>
+                {id === null ? "Not assigned" : `Rig #${id}`}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Check status
+          <select
+            value={statusFilter}
+            onChange={(e) => {
+              cue.clear();
+              setStatusFilter(e.target.value);
+            }}
+          >
+            <option value="">All statuses</option>
+            <option value="blocked">Known blockers</option>
+            <option value="pending">Pending without known blockers</option>
           </select>
         </label>
         <label>
@@ -501,7 +630,7 @@ export function DayWorkbench({
             setAttempt((x) => x + 1);
           }}
         >
-          Reload week
+          Reload range
         </button>
       </div>
       <details ref={tools} className="workbench-tools">
@@ -564,131 +693,332 @@ export function DayWorkbench({
           {error}
         </p>
       )}
-      {busy && <p role="status">Reading a coherent saved week…</p>}
+      {busy && <p role="status">Reading a coherent saved range…</p>}
       {shown && (
         <>
           <p role="status">
-            {shown.records.length} saved record(s) in the complete loaded week ·{" "}
-            {rows.length} visible · Checks observed at load time; reload after
+            {shown.records.length} saved record(s) in the complete loaded range
+            · {rows.length} visible · Checks observed at load time; reload after
             changes.
           </p>
-          <div
-            className="week-scroll"
-            tabIndex={0}
-            aria-label="Full Day and legacy weekly schedule"
-          >
-            <table className="week-grid">
-              <thead>
-                <tr>
-                  <th>
-                    {view === "Crew Board"
-                      ? "Crew / reference roster"
-                      : "Project / Job number"}
-                  </th>
-                  {range.days.map((d) => (
-                    <th
-                      key={d}
-                      className={
-                        [0, 6].includes(range.days.indexOf(d)) ? "weekend" : ""
-                      }
-                    >
-                      {validLocalDate(d) ? (
-                        <>
-                          <time dateTime={d}>
-                            {new Intl.DateTimeFormat("en", {
-                              weekday: "short",
-                              timeZone: "UTC",
-                            }).format(new Date(d + "T12:00:00Z"))}
-                          </time>
+          {tableView ? (
+            <section>
+              <p>
+                {view === "Needs Attention"
+                  ? "Read-only current validation observations; this is not a persisted or resolved exception queue."
+                  : view === "Weekend Approvals"
+                    ? "Actual dated workers and saved consent checks. Approval editing is unavailable."
+                    : "Only explicitly assigned workers are shown. Home Crew does not imply attendance."}
+              </p>
+              {view === "Weekend Approvals" && (
+                <button disabled>Record approval — unavailable</button>
+              )}
+              <div className="week-scroll">
+                <table className="list">
+                  <thead>
+                    <tr>
+                      <th>Date / record</th>
+                      <th>Project / WorkItem</th>
+                      <th>Crew / actual Rig</th>
+                      <th>Actual workers / checks</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {tableRows.map((r) => (
+                      <tr key={savedKey(r)}>
+                        <td>
+                          {r.local_date} {r.slot ?? "Full Day"}
                           <br />
-                          {d}
-                        </>
-                      ) : (
-                        "Outside supported dates"
-                      )}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {groups.map((g) => (
-                  <tr key={g.id}>
-                    <th>
-                      <strong>{g.title}</strong>
-                      <p>{g.sub}</p>
-                      {g.crew && (
-                        <>
-                          <small>
-                            Home roster — reference only, not attendance
-                          </small>
-                          {shown.people
-                            .filter((p) => p.home_crew_id === g.id)
-                            .map((p) => (
-                              <div key={p.id}>
-                                {p.name}
-                                {p.active ? "" : " · Inactive"}
-                              </div>
-                            ))}
-                        </>
-                      )}
-                    </th>
-                    {range.days.map((d) => (
-                      <td key={d}>
-                        {visitsForCell(
-                          rows.filter((r) =>
-                            g.crew ? r.crew_id === g.id : r.project_id === g.id,
-                          ),
-                          d,
-                        ).map((r) => (
+                          {r.record_kind} #{r.id}
+                        </td>
+                        <td>
+                          {r.job_number} · {r.work_type}
+                        </td>
+                        <td>
+                          {r.crew_name} / {r.actual_rig_id ?? "Not assigned"}
+                        </td>
+                        <td>
+                          {r.staffing_configured
+                            ? r.workers.map((w) => w.name).join(", ") ||
+                              "Explicitly empty"
+                            : "Not configured"}
+                          <Checks row={r} />
+                        </td>
+                        <td>
+                          <button onClick={() => setDetail(r)}>Inspect</button>
                           <button
-                            key={savedKey(r)}
-                            id={`saved-${savedKey(r)}`}
-                            className={`schedule-card ${r.record_kind === "LegacyHalfDay" ? "workbench-legacy" : ""} ${highlight === savedKey(r) ? "locate-highlight" : ""}`}
-                            onClick={() => {
-                              setError("");
-                              setDetail(r);
-                            }}
-                            aria-label={`${r.record_kind} ${r.id} ${r.job_number} ${r.local_date} ${r.slot ?? "Full Day"}`}
+                            disabled={busy}
+                            onClick={() =>
+                              void locate(r.record_kind, r.id, r.revision)
+                            }
                           >
-                            <strong>
-                              {r.record_kind === "FullDayDraft"
-                                ? "Full Day"
-                                : `Legacy ${r.slot}`}{" "}
-                              · {r.work_type}
-                            </strong>
-                            <span>
-                              {r.job_number} · {r.crew_name}
-                            </span>
-                            <span>
-                              {r.record_kind} #{r.id} · Draft
-                            </span>
-                            <span>
-                              {r.staffing_configured
-                                ? `${r.workers.length} explicitly selected worker(s)`
-                                : "Actual staffing not assigned"}
-                            </span>
-                            <span>
-                              {activeProblems(r).some(
-                                (c) => c.state === "Blocked",
-                              )
-                                ? "Known blocker(s)"
-                                : "Validation pending"}
-                            </span>
+                            Locate
                           </button>
-                        ))}
-                      </td>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {!tableRows.length && (
+                <p>
+                  No saved records match this range and filters. This does not
+                  certify dispatch readiness.
+                </p>
+              )}
+            </section>
+          ) : span !== 1 ? (
+            <div
+              className="week-scroll"
+              tabIndex={0}
+              aria-label="Saved multiweek schedule"
+            >
+              <table
+                className="week-grid multiweek-grid"
+                style={{
+                  minWidth: `${240 + range.weeks.length * (span === 4 ? 220 : 110)}px`,
+                }}
+              >
+                <thead>
+                  <tr>
+                    <th>
+                      {view === "Crew Board"
+                        ? "Crew"
+                        : view === "Rig Board"
+                          ? "Actual Rig"
+                          : "Project"}
+                    </th>
+                    {range.weeks.map((w) => (
+                      <th key={w.start}>
+                        <time dateTime={w.start}>{w.start}</time>
+                        <br />
+                        Through {w.end}
+                      </th>
                     ))}
                   </tr>
-                ))}
-              </tbody>
-            </table>
-            {!groups.length && (
-              <p>
-                No saved records match this week/view. Empty dates do not imply
-                completed work.
-              </p>
-            )}
-          </div>
+                </thead>
+                <tbody>
+                  {groups.map((g) => (
+                    <tr key={g.id}>
+                      <th>
+                        {g.title}
+                        <p>{g.sub}</p>
+                      </th>
+                      {range.weeks.map((w) => {
+                        const visits = rows.filter(
+                          (r) =>
+                            (g.crew
+                              ? r.crew_id === g.id
+                              : g.rig
+                                ? (r.actual_rig_id ?? 0) === g.id
+                                : r.project_id === g.id) &&
+                            r.local_date >= w.start &&
+                            r.local_date <= w.end,
+                        );
+                        return (
+                          <td key={w.start}>
+                            {visits.length ? (
+                              <>
+                                <span>
+                                  {
+                                    visits.filter(
+                                      (r) => r.record_kind === "FullDayDraft",
+                                    ).length
+                                  }{" "}
+                                  Full Day /{" "}
+                                  {
+                                    visits.filter(
+                                      (r) => r.record_kind === "LegacyHalfDay",
+                                    ).length
+                                  }{" "}
+                                  legacy half-day records
+                                </span>
+                                <span>
+                                  {
+                                    visits.filter((r) =>
+                                      r.checks.some(
+                                        (c) => c.state === "Blocked",
+                                      ),
+                                    ).length
+                                  }{" "}
+                                  with known blockers
+                                </span>
+                                {span === "gantt" && (
+                                  <div
+                                    className="saved-week-segments"
+                                    aria-label="Saved date segments"
+                                  >
+                                    {visits.map((r) => (
+                                      <button
+                                        key={savedKey(r)}
+                                        style={{
+                                          gridColumn: `${dayNumber(r.local_date) - dayNumber(w.start) + 1} / span 1`,
+                                        }}
+                                        title={`${r.job_number} ${r.local_date} ${r.record_kind} #${r.id} ${r.slot ?? "Full Day"}`}
+                                        aria-label={`Locate ${r.record_kind} ${r.id} ${r.local_date} ${r.slot ?? "Full Day"}`}
+                                        disabled={busy}
+                                        onClick={() =>
+                                          void locate(
+                                            r.record_kind,
+                                            r.id,
+                                            r.revision,
+                                          )
+                                        }
+                                      >
+                                        {r.slot ?? "D"}
+                                      </button>
+                                    ))}
+                                  </div>
+                                )}
+                                <button
+                                  onClick={() => {
+                                    changeSpan(1);
+                                    navigate(w.start);
+                                  }}
+                                >
+                                  Open week
+                                </button>
+                              </>
+                            ) : (
+                              "No saved records"
+                            )}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {!groups.length && <p>No saved records match this range/view.</p>}
+            </div>
+          ) : (
+            <div
+              className="week-scroll"
+              tabIndex={0}
+              aria-label="Full Day and legacy weekly schedule"
+            >
+              <table className="week-grid">
+                <thead>
+                  <tr>
+                    <th>
+                      {view === "Crew Board"
+                        ? "Crew / reference roster"
+                        : view === "Rig Board"
+                          ? "Recorded actual Rig"
+                          : "Project / Job number"}
+                    </th>
+                    {range.days.map((d) => (
+                      <th
+                        key={d}
+                        className={
+                          [0, 6].includes(range.days.indexOf(d))
+                            ? "weekend"
+                            : ""
+                        }
+                      >
+                        {validLocalDate(d) ? (
+                          <>
+                            <time dateTime={d}>
+                              {new Intl.DateTimeFormat("en", {
+                                weekday: "short",
+                                timeZone: "UTC",
+                              }).format(new Date(d + "T12:00:00Z"))}
+                            </time>
+                            <br />
+                            {d}
+                          </>
+                        ) : (
+                          "Outside supported dates"
+                        )}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {groups.map((g) => (
+                    <tr key={g.id}>
+                      <th>
+                        <strong>{g.title}</strong>
+                        <p>{g.sub}</p>
+                        {g.crew && (
+                          <>
+                            <small>
+                              Home roster — reference only, not attendance
+                            </small>
+                            {shown.people
+                              .filter((p) => p.home_crew_id === g.id)
+                              .map((p) => (
+                                <div key={p.id}>
+                                  {p.name}
+                                  {p.active ? "" : " · Inactive"}
+                                </div>
+                              ))}
+                          </>
+                        )}
+                      </th>
+                      {range.days.map((d) => (
+                        <td key={d}>
+                          {visitsForCell(
+                            rows.filter((r) =>
+                              g.crew
+                                ? r.crew_id === g.id
+                                : g.rig
+                                  ? (r.actual_rig_id ?? 0) === g.id
+                                  : r.project_id === g.id,
+                            ),
+                            d,
+                          ).map((r) => (
+                            <button
+                              key={savedKey(r)}
+                              id={`saved-${savedKey(r)}`}
+                              className={`schedule-card ${r.record_kind === "LegacyHalfDay" ? "workbench-legacy" : ""} ${highlight === savedKey(r) ? "locate-highlight" : ""}`}
+                              onClick={() => {
+                                setError("");
+                                setDetail(r);
+                              }}
+                              aria-label={`${r.record_kind} ${r.id} ${r.job_number} ${r.local_date} ${r.slot ?? "Full Day"}`}
+                            >
+                              <strong>
+                                {r.record_kind === "FullDayDraft"
+                                  ? "Full Day"
+                                  : `Legacy ${r.slot}`}{" "}
+                                · {r.work_type}
+                              </strong>
+                              <span>
+                                {r.job_number} · {r.crew_name}
+                              </span>
+                              <span>
+                                {r.record_kind} #{r.id} · Draft
+                              </span>
+                              <span>
+                                {r.staffing_configured
+                                  ? `${r.workers.length} explicitly selected worker(s)`
+                                  : "Actual staffing not assigned"}
+                              </span>
+                              <span>
+                                {activeProblems(r).some(
+                                  (c) => c.state === "Blocked",
+                                )
+                                  ? "Known blocker(s)"
+                                  : "Validation pending"}
+                              </span>
+                            </button>
+                          ))}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {!groups.length && (
+                <p>
+                  No saved records match this week/view. Empty dates do not
+                  imply completed work.
+                </p>
+              )}
+            </div>
+          )}
         </>
       )}
       {detail && (

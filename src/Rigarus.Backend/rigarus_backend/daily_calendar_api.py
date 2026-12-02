@@ -77,6 +77,14 @@ def daily_calendar_router(path, *, enable_writes=False):
             lambda: read_desktop(path, scope, entity_id, start_date, end_date)
         )
 
+    @router.get("/desktop-month/Employee/{entity_id}")
+    def desktop_month(entity_id: RosterId, start_date: str, end_date: str):
+        return execute(
+            lambda: read_desktop(
+                path, "Employee", entity_id, start_date, end_date, monthly=True
+            )
+        )
+
     @router.get("/assessment")
     def assessment(work_item_id: RosterId, crew_id: RosterId, local_date: str):
         return execute(lambda: store.assess(work_item_id, crew_id, local_date))

@@ -23,6 +23,42 @@ class EvidenceTests(unittest.TestCase):
     save = daily_fixtures.DailyTests.save
     digest = daily_fixtures.DailyTests.digest
 
+    def test_employee_month_is_dense_unknown_readonly_and_week_contract_unchanged(self):
+        employee = self.employee()
+        client = TestClient(create_app(self.database))
+        before = self.digest()
+        for start, end, count in (
+            ("2028-02-01", "2028-02-29", 29),
+            ("2026-12-01", "2026-12-31", 31),
+        ):
+            response = client.get(
+                f"/daily-calendars/desktop-month/Employee/{employee}",
+                params=dict(start_date=start, end_date=end),
+            )
+            self.assertEqual(response.status_code, 200, response.text)
+            value = response.json()
+            self.assertEqual(len(value["entries"]), count)
+            self.assertEqual(value["entries"][0]["local_date"], start)
+            self.assertEqual(value["entries"][-1]["local_date"], end)
+            self.assertTrue(all(e["state"] == "Unknown" for e in value["entries"]))
+            self.assertFalse(value["applyable"] or value["publishable"])
+        for start, end in (("2028-02-01", "2028-03-01"), ("2027-02-29", "2027-02-29")):
+            self.assertEqual(
+                client.get(
+                    f"/daily-calendars/desktop-month/Employee/{employee}",
+                    params=dict(start_date=start, end_date=end),
+                ).status_code,
+                422,
+            )
+        self.assertEqual(
+            client.get(
+                f"/daily-calendars/desktop/Employee/{employee}",
+                params=dict(start_date="2026-12-01", end_date="2026-12-31"),
+            ).status_code,
+            422,
+        )
+        self.assertEqual(self.digest(), before)
+
     def desktop(self, scope="Crew", identity=None, start=DAY, end="2027-01-02"):
         return read_desktop(
             self.database, scope, identity or self.crew["id"], start, end
