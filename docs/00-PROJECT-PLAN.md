@@ -1,5 +1,24 @@
 # Project plan for repository use
 
+## December1 Preview readiness and restricted-trial preparation (#143)
+
+Use the [current source/evidence audit](acceptance/2026-12-01-issue-143-preview-readiness.md),
+[release documents/checklist](release/PREVIEW-INSTALL-CHECKLIST.md) and
+[new owner decision](10-CLIENT-DECISIONS.md#first-preview-documents-and-conditional-restricted-trial-december12026).
+Merged145–150/155–165 resolve many earlier implementation gaps; dated sections
+below do not mean those features must be rebuilt. Actual installation/upgrade/
+OS-restart/retention on a qualified device remains BLOCKED/NOT RUN, independent
+of source/CI and164 candidate native passes.
+
+If no other test device exists, prepare a separate **restricted first customer
+installation** only after advance risk disclosure, affirmative customer agreement
+and explicit owner approval of the named package/device/distribution scope. This
+route does not qualify compatibility or data retention, make blocked tests PASS,
+authorize real data/production, or create Release Ready status. No installation,
+host component/reboot, deployment or public Release is performed by this slice.
+Keep synthetic-only scope, closed production gates, typed legacy history and
+130 D10;153 R13/R14/R19 remain NOT RUN. Formal exports still follow first feedback.
+
 ## November28 Issue19 desktop chain comparison slice
 
 The current owner request advances merged140/141 to an actual read-only Tauri
