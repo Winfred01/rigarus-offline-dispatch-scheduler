@@ -1,5 +1,18 @@
 # Project plan for repository use
 
+## December3 employee foundation and bulk-entry split (#169)
+
+The owner explicitly adds Bulk Add Employees to169. Follow the
+[foundation Design-First contract](design/2026-12-03-issue-169-employees.md) and
+[dependent bulk specification](design/2026-12-03-issue-169-bulk-employees.md):
+first optional Home Crew/skills/presets and reviewed compatibility; then a
+separate Create Only paste/CSV/TSV/XLSX/template/review/atomic-import PR based on
+the human-merged foundation. WorkItem skill minima/scheduler integration remains
+another slice. The [decision record](10-CLIENT-DECISIONS.md#employee-and-bulk-entry-scope-predecessor-retained-december32026)
+preserves168stage-one acceptance as a prerequisite: merged174/main42d217b does
+not supply that signoff. Current delivery is design/task preparation only;
+employee product code/migration stays BLOCKED. No new Release or production gate.
+
 ## December1 Preview readiness and restricted-trial preparation (#143)
 
 Use the [current source/evidence audit](acceptance/2026-12-01-issue-143-preview-readiness.md),
