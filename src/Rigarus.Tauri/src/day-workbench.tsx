@@ -822,21 +822,24 @@ export function DayWorkbench({
                           aria-label={`Week ${index + 1}: ${w.start} through ${w.end}`}
                           title={`${w.start} – ${w.end}`}
                         >
-                          <span>
-                            {span === "gantt" ? `W${index + 1}` : "Week of"}
-                          </span>
+                          {span === "gantt" && (
+                            <span>
+                              W{index + 1} · {w.start.slice(0, 4)}
+                            </span>
+                          )}
                           <time dateTime={w.start}>
+                            {span === 4 ? "Week of " : ""}
                             {new Intl.DateTimeFormat("en", {
                               month: "short",
                               day: "numeric",
                               timeZone: "UTC",
                             }).format(new Date(w.start + "T12:00:00Z"))}
                           </time>
-                          <small>
-                            {span === "gantt"
-                              ? w.start.slice(0, 4)
-                              : `${w.start} – ${w.end}`}
-                          </small>
+                          {span === 4 && (
+                            <small>
+                              {w.start} – {w.end}
+                            </small>
+                          )}
                         </th>
                       ))}
                     </tr>

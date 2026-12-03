@@ -1583,3 +1583,15 @@ kbd {
   min-height: 120px;
   max-height: none;
 }
+
+.day-workbench > .multiweek-schedule {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.multiweek-grid thead th {
+  padding: 8px 10px;
+}
+.gantt-grid thead th {
+  padding: 6px;
+}

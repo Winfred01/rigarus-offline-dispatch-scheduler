@@ -78,3 +78,12 @@ Critical business changes remain out of scope; #169 is expressly not started.
 
 Owner/customer stage-one acceptance and production permission remain pending;
 engineering evidence and a human merge do not grant either.
+
+### Native comparison amendment before the follow-up CSS/header edit
+
+The first built `6c3ab80` EXE exposed inherited generic section padding/border on
+the new multiweek wrapper. It consumed grid height and was not accepted as the
+final layout. Remove that inherited panel decoration on this wrapper only and
+use two-line headers (Week of + full range in 4W; numbered week/year + date in
+Gantt). Rebuild and reinspect before claiming layout PASS; keep the initial
+comparison as a recorded defect, not successful final evidence.
