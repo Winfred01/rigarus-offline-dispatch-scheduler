@@ -233,6 +233,7 @@ try {
     }
     Test-WeeklyCardAssertions
     & (Join-Path $PSScriptRoot 'Test-TauriUiaHarness.ps1')
+    & (Join-Path $PSScriptRoot 'Test-TauriScheduleChoiceHarness.ps1')
     & (Join-Path $PSScriptRoot 'Test-TauriButtonOwnerHarness.ps1')
     & (Join-Path $PSScriptRoot 'Test-TauriForemanChoiceHarness.ps1')
     & (Join-Path $PSScriptRoot 'Test-TauriFixtureKeysHarness.ps1')

@@ -214,13 +214,6 @@ function Invoke-Button($Window, [string]$Label) {
         $pattern.Toggle()
     }
     else { throw 'Synthetic button has no supported action pattern.' }
-    if ($Label -eq 'Job Schedule') {
-        # Existing scenarios verify raw half-day lifecycle, not the new read-only board.
-        # Keep every original assertion; enter compatibility only when exposed.
-        $compatibility = $Window.FindFirst([Windows.Automation.TreeScope]::Descendants,
-            [Windows.Automation.PropertyCondition]::new($name, 'Legacy compatibility'))
-        if ($null -ne $compatibility) { Invoke-Button $Window 'Legacy compatibility' }
-    }
 }
 
 function Set-Field($Window, [string]$Id, [string]$Value) {
@@ -363,7 +356,7 @@ function Test-Foremen($Window) {
     Invoke-Button $Window 'Employees'
     Find-Control $Window $name 'Edit Synthetic Foreman A' | Out-Null
     Assert-TableColumn $Window 'Employee records' 1 @('Synthetic Tower Home (Tower #2)', 'Synthetic Tower Home (Tower #2)')
-    Assert-TableColumn $Window 'Employee records' 4 @('Unverified', 'Unverified')
+    Assert-TableColumn $Window 'Employee records' 2 @('Driver: Unverified', 'Driver: Unverified') -ContainsText
     Write-AcceptanceEvent 'PASS' 'foreman-lifecycle' $timer 0 'appoint=passed replace=passed cancel=preserved clear=passed snapshots=preserved homeCrew=unchanged retainedInactive=visible keyboard=passed'
 }
 
@@ -383,13 +376,34 @@ function Assert-SyntheticTextContains($Window, [string]$SyntheticNeedle) {
     } | Out-Null
 }
 
+function Open-LegacySchedule($Window) {
+    Invoke-Button $Window 'Schedule'
+    Invoke-Button $Window 'Legacy AM/PM compatibility'
+    Find-Control $Window $automationId 'schedule-date' | Out-Null
+}
+
 function Open-SyntheticAssignment($Window, [int]$WorkItemId) {
     Invoke-Button $Window 'Projects'
     Set-Field $Window 'project-search' 'SYN-14-UI'
     Invoke-Button $Window 'Search'
     Invoke-Button $Window 'SYN-14-UI'
+    $before = Get-SyntheticAssignmentDigest
     Invoke-Button $Window ('Assign Work Item ' + $WorkItemId)
+    $work = Find-Control $Window $automationId 'day-editor-work'
+    Wait-For 'project-assign-full-day-exact-work-item' {
+        Test-UiaAssignmentChoiceLabel 'day-editor-work' ([string]$work.GetCurrentPattern($valuePattern).Current.Value) ("WorkItem #$WorkItemId")
+    } | Out-Null
+    if ((Find-Control $Window $name 'Save Full Day Draft' -Button).Current.IsEnabled) {
+        throw 'Default Full Day writer gate unexpectedly opened.'
+    }
+    Invoke-Button $Window 'Close without saving'
+    if ((Get-SyntheticAssignmentDigest) -cne $before) { throw 'Closing Project Assign changed SQLite business records.' }
+    Open-LegacySchedule $Window
+    Invoke-Button $Window 'Assign Work Item'
+    Select-AssignmentChoice $Window 'assignment-project' '' 'SYN-14-UI'
+    Select-AssignmentChoice $Window 'assignment-work-item' '' ("Work Item #$WorkItemId")
     Find-Control $Window $automationId 'assignment-date' | Out-Null
+    Write-AcceptanceEvent 'PASS' 'project-assign-entry' $timer 0 "workItem=$WorkItemId fullDay=default legacy=explicit close=readonly writer=disabled"
 }
 
 function Select-AssignmentChoice($Window, [string]$Id, [string]$Keys, [string]$ExpectedChoice) {
@@ -423,7 +437,7 @@ function Select-AssignmentChoice($Window, [string]$Id, [string]$Keys, [string]$E
                 if (-not $control.TryGetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$expand)) {
                     throw [NotSupportedException]::new('Synthetic choice does not expose ExpandCollapse.')
                 }
-                if (Test-UiaChoiceLabel $observed $ExpectedChoice) {
+                if (Test-UiaAssignmentChoiceLabel $Id $observed $ExpectedChoice) {
                     if ($expand.Current.ExpandCollapseState -eq [Windows.Automation.ExpandCollapseState]::Expanded) {
                         $context.operation = "choice:${Id}:collapse"; $expand.Collapse(); return $false
                     }
@@ -438,7 +452,7 @@ function Select-AssignmentChoice($Window, [string]$Id, [string]$Keys, [string]$E
                 }
                 $context.operation = "choice:${Id}:options"
                 $options = @($Window.FindAll([Windows.Automation.TreeScope]::Descendants, $optionCondition) |
-                    Where-Object { Test-UiaChoiceLabel ([string]$_.Current.Name) $ExpectedChoice })
+                    Where-Object { Test-UiaAssignmentChoiceLabel $Id ([string]$_.Current.Name) $ExpectedChoice })
                 if ($options.Count -gt 1) { throw 'Synthetic choice is ambiguous.' }
                 if (-not $options.Count) { return $false }
                 $option = $options[0]; $context.option = $option
@@ -666,16 +680,30 @@ function Initialize-SyntheticWeeklyScale($Window) {
     Find-Control $Window $name 'SYN-WEEK-001' -Button | Out-Null
 }
 
+function Assert-ModernCrewCards($Window, [string[]]$LegacyLabels) {
+    $region = Find-Control $Window $name 'Full Day and legacy weekly schedule'
+    $expected = @($LegacyLabels | ForEach-Object { ConvertTo-UiaLegacyCardLabel $_ } | Sort-Object)
+    Wait-For 'modern-crew-exact-legacy-source-identities' {
+        $cards = @($region.FindAll([Windows.Automation.TreeScope]::Descendants,
+            [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::Button)) |
+            Where-Object { ([string]$_.Current.Name) -match '^LegacyHalfDay [1-9][0-9]* SYN-14-UI ' } |
+            ForEach-Object { [string]$_.Current.Name } | Sort-Object)
+        ($cards -join '|') -ceq ($expected -join '|')
+    } | Out-Null
+}
+
 function Assert-SyntheticWeeklyScroll($Window) {
-    $table = Find-Control $Window $name 'Crew Board Sunday–Saturday'
-    $grid = $table.GetCurrentPattern([Windows.Automation.GridPattern]::Pattern)
+    $region = Find-Control $Window $name 'Full Day and legacy weekly schedule'
+    $tables = @($region.FindAll([Windows.Automation.TreeScope]::Descendants,
+        [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::Table)))
+    if ($tables.Count -ne 1) { throw 'Current weekly grid is missing or ambiguous.' }
+    $grid = $tables[0].GetCurrentPattern([Windows.Automation.GridPattern]::Pattern)
     if ($grid.Current.RowCount -lt 10 -or $grid.Current.ColumnCount -ne 8) { throw 'Expected nine Crews and seven day columns.' }
     $lastRow = 0
     for ($row = 1; $row -lt $grid.Current.RowCount; $row++) {
         if ($grid.GetItem($row, 0).Current.Name.StartsWith('Weekly Test Crew 09')) { $lastRow = $row; break }
     }
     if (-not $lastRow) { throw 'The ninth synthetic Crew is missing.' }
-    $region = Find-Control $Window $name 'Scrollable weekly schedule'
     $scroll = $region.GetCurrentPattern([Windows.Automation.ScrollPattern]::Pattern)
     if (-not $scroll.Current.VerticallyScrollable -or -not $scroll.Current.HorizontallyScrollable) { throw 'Expected both scroll axes in the bounded test viewport.' }
     $scroll.SetScrollPercent(100, 100)
@@ -812,13 +840,10 @@ function Test-Assignments($Window) {
     Close-AssignmentDetails $Window 4
     Assert-WeekAssignmentCards $Window @($replacement, $pm, $tower)
     Invoke-Button $Window 'Crew Board'
-    Find-Control $Window $name 'Crew Board Sunday–Saturday' | Out-Null
-    Find-Control $Window $name $replacement -Button | Out-Null
-    Find-Control $Window $name $pm -Button | Out-Null
-    Find-Control $Window $name $tower -Button | Out-Null
-    Assert-SyntheticTextContains $Window 'Time off not configured'
+    Assert-ModernCrewCards $Window @($replacement, $pm, $tower)
+    Assert-SyntheticTextContains $Window 'Home roster — reference only, not attendance'
     Assert-SyntheticWeeklyScroll $Window
-    Invoke-Button $Window 'Job Schedule'
+    Open-LegacySchedule $Window
     Show-SyntheticAssignmentDate $Window '2027-01-03'
     Assert-WeekAssignmentCards $Window @()
     Find-Control $Window $name 'No assignments in this view for the selected week.' | Out-Null
@@ -829,7 +854,7 @@ function Test-Assignments($Window) {
 
 function Test-AssignmentsReopened($Window) {
     Invoke-Button $Window 'Schedule'
-    Invoke-Button $Window 'Job Schedule'
+    Open-LegacySchedule $Window
     Show-SyntheticAssignmentDate $Window '2026-12-31'
     Assert-WeekAssignmentCards $Window @(
         'Draft 4, SYN-14-UI, 2026-12-31 AM, Assignment Test Crew',
@@ -1013,7 +1038,7 @@ function Test-WorkingCalendars($Window) {
     Set-Field $Window 'working-end' '2027-01-01'
     Invoke-Button $Window 'Save working dates'
     Find-Control $Window $name '2027-01-01 PM: Can work' -Button | Out-Null
-    Invoke-Button $Window 'Job Schedule'
+    Open-LegacySchedule $Window
     Show-SyntheticAssignmentDate $Window '2026-12-31'
     Open-WeekAssignment $Window 4 '2026-12-31 AM'
     Assert-SyntheticTextContains $Window 'Calendar conflict:'
@@ -1109,7 +1134,7 @@ function Test-Availability($Window) {
     Select-AssignmentChoice $Window 'availability-employee' '' "$staffingWorkerAName (#1)"
     Assert-AvailabilityCell $Window '2026-12-31' 'AM' 'Unavailable'
     Invoke-Button $Window 'Schedule'
-    Invoke-Button $Window 'Job Schedule'
+    Open-LegacySchedule $Window
     Show-SyntheticAssignmentDate $Window '2026-12-31'
     Write-AcceptanceEvent 'PASS' 'availability-lifecycle' $timer 0 'fullDay=inclusive crossYear=retained amPm=independent clear=historyRetained cancel=dbAndWalUnchanged employeeSwitch=isolated'
 }
@@ -1127,7 +1152,7 @@ function Test-EmployeeWeek($Window) {
     $timer = [Diagnostics.Stopwatch]::StartNew()
     $employeeWeekBefore = Get-SyntheticAssignmentDigest
     Invoke-Button $Window 'Schedule'
-    Invoke-Button $Window 'Job Schedule'
+    Open-LegacySchedule $Window
     Show-SyntheticAssignmentDate $Window '2026-12-31'
     Invoke-Button $Window 'Employee Week'
     Select-AssignmentChoice $Window 'employee-week-person' '' "$staffingWorkerAName (#1)"
@@ -1144,10 +1169,21 @@ function Test-EmployeeWeek($Window) {
     Find-Control $Window $name 'No actual assignments for this employee this week.' | Out-Null
     $visitCondition = [Windows.Automation.PropertyCondition]::new($automationId, 'employee-visit-LegacyHalfDay-4')
     if ($Window.FindAll([Windows.Automation.TreeScope]::Descendants,$visitCondition).Count) { throw 'Previous employee visit remained visible.' }
-    Invoke-Button $Window 'People'
-    Invoke-Button $Window ('Open employee week for ' + $staffingWorkerAName)
+    Invoke-Button $Window 'Employees'
+    $table = Find-Table $Window 'Employee records'
+    $grid = $table.GetCurrentPattern([Windows.Automation.GridPattern]::Pattern)
+    $employeeCells = @()
+    for ($row = 1; $row -lt $grid.Current.RowCount; $row++) {
+        $cell = $grid.GetItem($row, 0)
+        $identity = $cell.FindAll([Windows.Automation.TreeScope]::Descendants,
+            [Windows.Automation.PropertyCondition]::new($name, ('Select employee calendar for ' + $staffingWorkerAName)))
+        if ($identity.Count -eq 1) { $employeeCells += $cell }
+        elseif ($identity.Count -gt 1) { throw 'Employee handoff identity is ambiguous.' }
+    }
+    if ($employeeCells.Count -ne 1) { throw 'Employee handoff row is missing or ambiguous.' }
+    Invoke-Button $employeeCells[0] 'Employee Week'
     Find-Control $Window $automationId 'employee-visit-LegacyHalfDay-4' -Button | Out-Null
-    Invoke-Button $Window 'Job Schedule'
+    Open-LegacySchedule $Window
     if ((Get-SyntheticAssignmentDigest) -cne $employeeWeekBefore) { throw 'Read-only employee week changed synthetic logical SQLite records.' }
     Write-AcceptanceEvent 'PASS' 'employee-week' $timer 0 'explicitWorker=shown borrowedCrew=retained emptyEmployee=clear availability=recorded preview=draft export=disabled handoff=week-retained'
 }
@@ -1177,6 +1213,15 @@ function Test-Staffing($Window) {
     Assert-SyntheticTextContains $Window "$staffingWorkerAName (borrowed)"
     Close-AssignmentDetails $Window 4
     Invoke-Button $Window 'Crew Board'
+    Assert-ModernCrewCards $Window @(
+        'Draft 4, SYN-14-UI, 2026-12-31 AM, Assignment Test Crew',
+        'Draft 2, SYN-14-UI, 2026-12-31 PM, Assignment Test Crew',
+        'Draft 3, SYN-14-UI, 2027-01-01 AM, Assignment Test Crew')
+    Invoke-Button $Window 'LegacyHalfDay 4 SYN-14-UI 2026-12-31 AM'
+    Assert-SyntheticTextContains $Window $staffingWorkerAName
+    if ((Find-Control $Window $name 'Edit Full Day Draft' -Button).Current.IsEnabled) { throw 'Legacy source became a Full Day write.' }
+    Invoke-Button $Window 'Close dialog'
+    Open-LegacySchedule $Window
     Open-WeekAssignment $Window 4 '2026-12-31 AM'
     Assert-SyntheticTextContains $Window "$staffingWorkerAName (borrowed)"
     Close-AssignmentDetails $Window 4
@@ -1202,7 +1247,7 @@ function Test-StaffingReopened($Window) {
     Close-AssignmentDetails $Window 4
     Invoke-Button $Window 'Employees'
     Assert-TableColumn $Window 'Employee records' 1 @('Synthetic Tower Home (Tower #2)', 'Synthetic Tower Home (Tower #2)')
-    Assert-TableColumn $Window 'Employee records' 4 @('Unverified', 'Unverified')
+    Assert-TableColumn $Window 'Employee records' 2 @('Driver: Unverified', 'Driver: Unverified') -ContainsText
     Write-AcceptanceEvent 'PASS' 'staffing-reopen' $timer 0 'explicitWorkerIds=retained homeCrew=unchanged driver=Unverified'
 }
 
@@ -1262,10 +1307,9 @@ function Test-MultiDayAssignments($Window) {
     Assert-WeekAssignmentCards $Window @($am, $pm, $nextAm, $nextPm)
     Assert-MultiDayStrip $Window $true
     Invoke-Button $Window 'Crew Board'
-    Find-Control $Window $automationId 'assignment-span-5' | Out-Null
-    foreach ($label in @($am, $pm, $nextAm, $nextPm)) { Find-Control $Window $name $label -Button | Out-Null }
+    Assert-ModernCrewCards $Window @($am, $pm, $nextAm, $nextPm)
     Assert-SyntheticWeeklyScroll $Window
-    Invoke-Button $Window 'Job Schedule'
+    Open-LegacySchedule $Window
     Open-WeekAssignment $Window 5 '2027-12-31 AM'
     Invoke-Button $Window 'Edit Draft 5'
     Set-MultiDayNotes $Window 'Synthetic note on only one visit'
@@ -1298,7 +1342,7 @@ function Test-MultiDayAssignments($Window) {
 
 function Test-MultiDayReopened($Window) {
     Invoke-Button $Window 'Schedule'
-    Invoke-Button $Window 'Job Schedule'
+    Open-LegacySchedule $Window
     Show-SyntheticAssignmentDate $Window '2027-12-31'
     Assert-MultiDayStrip $Window $true
     Assert-WeekAssignmentCards $Window @(
@@ -1415,10 +1459,24 @@ function Test-ProjectValidation($Window) {
     Write-AcceptanceEvent 'PASS' 'project-validation' $timer 0 'fields=targeted summary=focusable validCounts=accepted help=allSix keyboard=verified removedDraft=cleared cancel=readonly'
 }
 
-function Assert-TableColumn($Window, [string]$TableName, [int]$Column, [string[]]$Expected) {
-    $table = Find-Control $Window $name $TableName
+function Find-Table($Window, [string]$TableName) {
+    # Headings may share a visible name with their table (Project directory).
+    # Resolve the actual native Table and reject duplicates, never the first name.
+    $condition = [Windows.Automation.AndCondition]::new(
+        [Windows.Automation.PropertyCondition]::new($name, $TableName),
+        [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::Table))
+    Wait-For 'named-table-ready' {
+        $matches = @($Window.FindAll([Windows.Automation.TreeScope]::Descendants, $condition))
+        if ($matches.Count -gt 1) { throw 'Named native table is ambiguous.' }
+        if ($matches.Count -eq 1) { return $matches[0] }
+        $false
+    }
+}
+
+function Assert-TableColumn($Window, [string]$TableName, [int]$Column, [string[]]$Expected, [switch]$ContainsText) {
     $observation = @{ Rows = -1; Values = @() }
     try { Wait-For 'synthetic-table-row-order' {
+        $table = Find-Table $Window $TableName
         $grid = $table.GetCurrentPattern([Windows.Automation.GridPattern]::Pattern)
         $observation.Rows = $grid.Current.RowCount
         if ($grid.Current.RowCount -ne $Expected.Count + 1) { return $false }
@@ -1426,6 +1484,12 @@ function Assert-TableColumn($Window, [string]$TableName, [int]$Column, [string[]
             $grid.GetItem($row, $Column).Current.Name
         }
         $observation.Values = @($values)
+        if ($ContainsText) {
+            for ($index = 0; $index -lt $Expected.Count; $index++) {
+                if (-not ([string]$values[$index]).Contains($Expected[$index])) { return $false }
+            }
+            return $true
+        }
         ($values -join '|') -ceq ($Expected -join '|')
     } | Out-Null }
     catch {
@@ -1495,7 +1559,7 @@ function Test-BulkProjects($Window) {
     Invoke-Button $Window 'Confirm 1 project'
     Find-Control $Window $name 'SYN-BULK-0002' -Button | Out-Null
     Find-Control $Window $name ('SYN-BULK-0002 {0} Synthetic bulk yard' -f [char]0x00B7) | Out-Null
-    Assert-TableColumn $Window 'Unscheduled projects' 1 @('0002')
+    Assert-TableColumn $Window 'Project directory' 2 @('0002')
     Invoke-Button $Window 'Bulk Add Projects'
     Set-Field $Window 'bulk-text' $content
     Invoke-Button $Window 'Preview projects'
@@ -1563,9 +1627,9 @@ function Test-ProjectSorting($Window) {
         @{ Label = 'Work items'; First = 'SYN-SORT-10'; Last = 'SYN-SORT-2' }
     )) {
         Invoke-Button $Window "Sort projects by $($column.Label) ascending"
-        Assert-TableColumn $Window 'Unscheduled projects' 0 @($column.First, $column.Last)
+        Assert-TableColumn $Window 'Project directory' 1 @($column.First, $column.Last)
         Invoke-Button $Window "Sort projects by $($column.Label) descending"
-        Assert-TableColumn $Window 'Unscheduled projects' 0 @($column.Last, $column.First)
+        Assert-TableColumn $Window 'Project directory' 1 @($column.Last, $column.First)
         Find-Control $Window $name ('SYN-SORT-2 {0} Synthetic sort Z' -f [char]0x00B7) | Out-Null
         Assert-TableColumn $Window 'Project work items' 1 @('10', '2')
         $search = (Find-Control $Window $automationId 'project-search').GetCurrentPattern($valuePattern)
@@ -1574,7 +1638,7 @@ function Test-ProjectSorting($Window) {
     # Type sorting must not reset the project sort or selected detail.
     Invoke-Button $Window 'Sort work items by Type ascending'
     Invoke-Button $Window 'Sort work items by Type descending'
-    Assert-TableColumn $Window 'Unscheduled projects' 0 @('SYN-SORT-2', 'SYN-SORT-10')
+    Assert-TableColumn $Window 'Project directory' 1 @('SYN-SORT-2', 'SYN-SORT-10')
     Find-Control $Window $name ('SYN-SORT-2 {0} Synthetic sort Z' -f [char]0x00B7) | Out-Null
     Write-AcceptanceEvent 'PASS' 'project-sorting' $timer 0 'bothTables=independent numericOrder=verified filter=preserved selectedProject=preserved'
 }
@@ -1707,12 +1771,12 @@ try {
         Find-Control $window $name ('SYN-BULK-0002 {0} Synthetic bulk yard' -f [char]0x00B7) | Out-Null
         Set-Field $window 'project-search' 'SYN-BULK'
         Invoke-Button $window 'Search'
-        Assert-TableColumn $window 'Unscheduled projects' 1 @('0002')
+        Assert-TableColumn $window 'Project directory' 2 @('0002')
         Write-AcceptanceEvent 'PASS' 'bulk-projects-reopen' $timer 0 'syntheticProject=preserved leadingZeroes=preserved'
         Set-Field $window 'project-search' '000071'
         Invoke-Button $window 'Search'
         Invoke-Button $window '000071'
-        Assert-TableColumn $window 'Unscheduled projects' 1 @('0007')
+        Assert-TableColumn $window 'Project directory' 2 @('0007')
         Write-AcceptanceEvent 'PASS' 'clipboard-tsv-reopen' $timer 0 'copiedExamples=exactDelimiters tooltip=escapeDismissed tsv=confirmed leadingZeroes=preserved'
     }
     if ($IncludeProjectValidation) {
