@@ -1,5 +1,9 @@
 # Issue168 follow-up native regression
 
+Latest code/native verification is recorded in the
+[final navigation remount regression](#final-navigation-remount-regression).
+Earlier results below retain their original8a74fd5 provenance.
+
 Continuation of human-merged [PR170](https://github.com/Winfred01/rigarus-offline-dispatch-scheduler/pull/170)
 in [Draft PR171](https://github.com/Winfred01/rigarus-offline-dispatch-scheduler/pull/171).
 The owner requested further UI corrections on December2,2026 (America/Edmonton).
@@ -131,3 +135,43 @@ Exact Assign:
 | [followup-assign-cancel.jpg](native-168/followup-assign-cancel.jpg) | 158183 | 1f3609edf4aa75b3fb13127c88c376f406c4b89b1854750593c1a17abdd1eb3c |
 | [followup-legacy.jpg](native-168/followup-legacy.jpg) | 125926 | 9619678bd99185c6717dd9ed91099d29ed3b960d8b33907c64f8b2e1fcf12fea |
 | [followup-weekend-spacing.jpg](native-168/followup-weekend-spacing.jpg) | 153472 | 064eb520914dc3a3b24f4748ba94276ce3f87aec7fd16fcf2ff9365ea4c3925b |
+
+## Final navigation remount regression
+
+Latest runtime: `89b93e4a98d8c839a0365006a385e8a1d5049a15`, source tree
+`4c3bd0cf8590c7731dec417fb99fa6fb33be2060`. This adds explicit Legacy view routing
+while retaining Main's separate calendar component key/cleanup. A local-only
+boolean would be lost on that remount; the route now survives it. No schema,
+API, writer, data conversion or production gate changes.
+
+Final EXE SHA256:
+`05DA3322441A2EA89D21497D2545143804E66813E51F4B4DF2A970414BB24E56`.
+Sidecar EXE hash unchanged; its external build stamp independently verified as
+89b93e4. Actual build PASS; frontend166/166 PASS again in8.225s after this change,
+TypeScript and Vite PASS. [Runtime CI232](https://github.com/Winfred01/rigarus-offline-dispatch-scheduler/actions/runs/47035502611)
+and the later evidence-head CI are separate; final results are in171 checks/comment.
+The eight earlier followup-* captures remain8a74fd5 evidence. The five final171-*
+captures below are original1442×992 JPEGs from89b93e4, individually inspected;
+no older screenshot is relabelled for this runtime.
+
+| Case | Actual final EXE result |
+| --- | --- |
+| N11 calendar remount→Legacy | **PASS**: entered Working calendars, loaded real daily evidence, clicked its global Legacy AM/PM compatibility entry. [Legacy banner/PM record](native-168/final171-calendar-legacy.jpg) correctly appeared despite remount. |
+| N12 Legacy→Employee Week | **PASS**: [modern Employee Week](native-168/final171-employee-week.jpg) restored the shared navigation, selected Nov29–Dec5 and actual Employee1 FullDay visits. |
+| N13 current Projects/Assign | **PASS**: [Project directory](native-168/final171-project-directory.jpg),SYN-10/Site0010; [Assign](native-168/final171-assign.jpg) opened WorkItem10 Full Day, no inferred Crew/workers, Save disabled. |
+| N14 close/keyboard | **PASS**: Close without saving; Tab moved to the next period control and Shift+Tab returned to [Full Day entry](native-168/final171-cancel.jpg), confirming the connected focus fallback. No Save. |
+| N15 preservation/exit | **PASS**: after this runtime, same full-table digest45ce456e…71bbad,integrity=ok,FK0; normal close, no owned EXE/sidecar remaining. No OS reboot/offline qualification implied. |
+
+Captured December2 local evening (December3 approximately04:30–04:32 UTC), same
+marked synthetic profile/host/network conditions above. Privacy622 staged paths
+and unknown-path/altered-blob negative cases must pass before evidence delivery.
+The independent disconnected VM UAT section and all stage169/release exclusions
+remain unchanged.
+
+| Final capture | Bytes | SHA256 |
+| --- | ---: | --- |
+| [final171-employee-week.jpg](native-168/final171-employee-week.jpg) | 147581 | ebc9a2a3994d64b611ee6ec05c0e5ec989466990b0c8c1c79a41da525a862352 |
+| [final171-project-directory.jpg](native-168/final171-project-directory.jpg) | 111257 | dca68def6be2df90dadc9da7e08d87503fe71feb730449e1b2be36f91aafa2d9 |
+| [final171-assign.jpg](native-168/final171-assign.jpg) | 116311 | d549eac5ab3ec9c495d44f4fce7f455910680b1e1e045880443f6ab6afe9a93e |
+| [final171-cancel.jpg](native-168/final171-cancel.jpg) | 158027 | e5c66cb578a6929b6515d64a61358ca73ca1c348b02809685ac06f6c8a6c5df5 |
+| [final171-calendar-legacy.jpg](native-168/final171-calendar-legacy.jpg) | 125554 | 1c8eb67c4eb4cbf6b22fcf69464166246cbb6ff5faae8af83fdc98aa0bea4b3e |

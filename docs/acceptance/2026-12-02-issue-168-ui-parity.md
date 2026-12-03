@@ -14,6 +14,12 @@ corrects the navigation, heading/Assign and empty-table gaps. Its new captures,
 N01–N10 results and independent VM limitation are in the
 [follow-up report](2026-12-02-issue-168-followup.md). Other images below retain
 their original2cda6f8 provenance; they are not relabelled for the new EXE.
+Final code EXE `89b93e4a98d8c839a0365006a385e8a1d5049a15` additionally preserves
+the explicit Legacy route across calendar remounts. See N11–N15 and its new
+[Employee Week](native-168/final171-employee-week.jpg),
+[directory](native-168/final171-project-directory.jpg),
+[Assign](native-168/final171-assign.jpg),[focus](native-168/final171-cancel.jpg) and
+[calendar→Legacy](native-168/final171-calendar-legacy.jpg) captures in that report.
 Separate copies of one synthetic SQLite fixture; no HTML renders.
 [Conditions, hashes, tests and file report](2026-12-03-issue-168-engineering-evidence.md).
 

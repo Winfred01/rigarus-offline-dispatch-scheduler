@@ -17,6 +17,11 @@ $allowedAutomation = '^(?:\.github/(?:workflows/ci\.yml|pull_request_template\.m
 # Exact paths AND staged blob identities; this does not allow arbitrary images.
 $nativeEvidence = [System.Collections.Generic.Dictionary[string,string]]::new([System.StringComparer]::Ordinal)
 $reviewedNativeEvidence = @{
+    'docs/acceptance/native-168/final171-employee-week.jpg' = 'bff70839dbc2498c8b0cdb1b9e930c8c21f695ab'
+    'docs/acceptance/native-168/final171-project-directory.jpg' = '330af3edf27e31198d70adcaa1fc0b909068b026'
+    'docs/acceptance/native-168/final171-assign.jpg' = 'b5ac7ce72572bab9e3079e3559f6ec85bd28f52b'
+    'docs/acceptance/native-168/final171-cancel.jpg' = 'a2f07b0ad5f96bc08f058cefcda7d1c4dabde899'
+    'docs/acceptance/native-168/final171-calendar-legacy.jpg' = '1dfebdfec9e96d0c27d4403308506c13bef7610c'
     'docs/acceptance/native-168/followup-employee-week.jpg' = '300bda5f9078b5a3a554835759504a5c96c17410'
     'docs/acceptance/native-168/followup-employee-switched.jpg' = '2eff8b118af1eabaf681b1948696c971fdb934ab'
     'docs/acceptance/native-168/followup-calendars.jpg' = '609613e46fb20d7522586d9114ab465418ed7031'
