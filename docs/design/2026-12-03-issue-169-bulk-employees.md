@@ -6,6 +6,8 @@ This is planned PR B, not a second product branch based on unmerged PR A.
 The current owner explicitly added bulk employees to169 on December3,2026.
 WorkItem skill minima/scheduling changes remain a subsequent independent slice.
 
+Implementation tracking: [Bulk Employee Import child #175](https://github.com/Winfred01/rigarus-offline-dispatch-scheduler/issues/175).
+
 ## Design compliance and reuse
 
 Same live main42d217b, required source revisions, original L17/L20 image/text
@@ -139,11 +141,16 @@ as trusted IDs, certify skill proficiency or invent groups from Crew names.
    review, not another silent creation. Retained row/batch signatures supplement
    unique numbers; they do not make names globally unique. Subset/reordered or
    changed files still recheck numbers, names and previous row outcomes.
-4. Before dispatch persist the exact version/profile/request UUID/payload hash
+4. Before dispatch persist the complete canonical selected-row request, retained
+   review and exact version/profile/request UUID/payload hash
    in a separate employee-import namespace, using reviewed native storage/flush
    helpers. Never reuse or inspect130D10 or retire Draft pending. If another
    unresolved supported operation prevents safe coordination, refuse new import;
    do not erase its state. Recovery paths accept no arbitrary DB path or SQL.
+   The bounded request carries typed selected values and source hashes, not an
+   unbounded original workbook plus another copy of every preview row. Expired
+   review/source evidence fails closed; receipt lookup remains possible and
+   does not require re-importing the file or inventing a new key.
 5. In BEGIN IMMEDIATE check profile/schema/maintenance, original idempotency key,
    payload identity, current selected rows, every duplicate decision, Crew/tag/
    preset revision and approved new-tag set. Stale → no employees; re-preview.
