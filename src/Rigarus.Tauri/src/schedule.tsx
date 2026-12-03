@@ -54,6 +54,7 @@ export type ScheduleView =
   | "Needs Attention"
   | "Weekend Approvals"
   | "Actual Staffing"
+  | "Legacy compatibility"
   | "Overview"
   | "Employee Week"
   | "Working calendars";
@@ -81,16 +82,12 @@ type ScheduleProps = Omit<
   onSeedConsumed: () => void;
 };
 export function Schedule(props: ScheduleProps) {
-  const [legacy, setLegacy] = useState(false);
-  useEffect(() => {
-    if (props.target) setLegacy(false);
-  }, [props.target]);
+  const legacy =
+    props.view === "Legacy compatibility" || props.view === "Overview";
   const openLegacy = () => {
-    setLegacy(true);
-    props.onView("Job Schedule");
+    props.onView("Legacy compatibility");
   };
   const openModern = (view: ScheduleView) => {
-    setLegacy(false);
     props.onView(view);
   };
   if (
@@ -126,6 +123,12 @@ export function Schedule(props: ScheduleProps) {
       )}
       <LegacySchedule
         {...props}
+        view={
+          props.view === "Legacy compatibility" ? "Job Schedule" : props.view
+        }
+        onView={(view) =>
+          props.onView(view === "Job Schedule" ? "Legacy compatibility" : view)
+        }
         onModernView={openModern}
         onLegacy={openLegacy}
         compatibility={legacy}

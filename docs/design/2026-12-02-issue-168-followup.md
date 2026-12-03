@@ -81,3 +81,13 @@ Rollback is a code revert; no SQLite migration or data downgrade. Do not touch
 disconnected VM install/upgrade/restart/UAT is a separate NOT RUN limitation,
 not a reason to misreport native host checks or enable Hyper-V/reboot the host.
 All new acceptance results remain NOT RUN until executed and recorded.
+
+### Navigation remount amendment before the affected code change
+
+Source review after native8a74fd5 found Main deliberately keys Working calendars
+separately. A component-local legacy boolean is lost when that page requests
+Job Schedule and Main remounts Schedule. Preserve that cleanup/key boundary;
+represent explicit Legacy compatibility as a ScheduleView route instead, derive
+the mode from it, and keep internal legacy Job/Overview navigation distinct from
+modern tabs. Rebuild and exercise Working calendars→Legacy→Employee Week plus
+the Project Assign path again. Earlier8a74fd5 captures retain their own provenance.
