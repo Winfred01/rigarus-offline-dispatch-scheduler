@@ -700,11 +700,27 @@ export function DayWorkbench({
                     ? "Actual dated workers and saved consent checks. Approval editing is unavailable."
                     : "Only explicitly assigned workers are shown. Home Crew does not imply attendance."}
               </p>
+              {view === "Needs Attention" && (
+                <div className="day-preview-toolbar">
+                  <button
+                    disabled
+                    title="A persistent exception queue and impact rescan are not implemented."
+                  >
+                    Re-scan All Schedules — unavailable
+                  </button>
+                  <button
+                    disabled
+                    title="Use the separate WorkItem recommendation preview; exception rescheduling is not implemented."
+                  >
+                    Preview Reschedule — unavailable
+                  </button>
+                </div>
+              )}
               {view === "Weekend Approvals" && (
                 <button disabled>Record approval — unavailable</button>
               )}
               <div className="week-scroll">
-                <table className="list">
+                <table className="list" aria-label={`${view} saved records`}>
                   <thead>
                     <tr>
                       <th>Date / record</th>
@@ -716,7 +732,10 @@ export function DayWorkbench({
                   </thead>
                   <tbody>
                     {tableRows.map((r) => (
-                      <tr key={savedKey(r)}>
+                      <tr
+                        key={savedKey(r)}
+                        aria-label={`${r.record_kind} ${r.id} ${r.local_date} ${r.slot ?? "Full Day"}`}
+                      >
                         <td>
                           {r.local_date} {r.slot ?? "Full Day"}
                           <br />
@@ -733,11 +752,17 @@ export function DayWorkbench({
                             ? r.workers.map((w) => w.name).join(", ") ||
                               "Explicitly empty"
                             : "Not configured"}
-                          <Checks row={r} />
+                          <CheckDisclosure row={r} />
                         </td>
                         <td>
-                          <button onClick={() => setDetail(r)}>Inspect</button>
                           <button
+                            aria-label={`Inspect ${r.record_kind} ${r.id} ${r.local_date} ${r.slot ?? "Full Day"}`}
+                            onClick={() => setDetail(r)}
+                          >
+                            Inspect
+                          </button>
+                          <button
+                            aria-label={`Locate ${r.record_kind} ${r.id} ${r.local_date} ${r.slot ?? "Full Day"}`}
                             disabled={busy}
                             onClick={() =>
                               void locate(r.record_kind, r.id, r.revision)
@@ -759,129 +784,170 @@ export function DayWorkbench({
               )}
             </section>
           ) : span !== 1 ? (
-            <div
-              className="week-scroll"
-              tabIndex={0}
-              aria-label="Saved multiweek schedule"
+            <section
+              className="multiweek-schedule"
+              aria-label="Multiweek saved schedule"
             >
-              <table
-                className="week-grid multiweek-grid"
-                style={{
-                  minWidth: `${240 + range.weeks.length * (span === 4 ? 220 : 110)}px`,
-                }}
+              {span === "gantt" && (
+                <p className="gantt-legend">
+                  D = Full Day; AM / PM = legacy. Each segment is one saved
+                  date, not a continuous reservation. Select a segment to locate
+                  its exact record.
+                </p>
+              )}
+              <div
+                className={`week-scroll ${span === "gantt" ? "gantt-scroll" : ""}`}
+                tabIndex={0}
+                aria-label="Saved multiweek schedule"
               >
-                <thead>
-                  <tr>
-                    <th>
-                      {view === "Crew Board"
-                        ? "Crew"
-                        : view === "Rig Board"
-                          ? "Actual Rig"
-                          : "Project"}
-                    </th>
-                    {range.weeks.map((w) => (
-                      <th key={w.start}>
-                        <time dateTime={w.start}>{w.start}</time>
-                        <br />
-                        Through {w.end}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {groups.map((g) => (
-                    <tr key={g.id}>
+                <table
+                  className={`week-grid multiweek-grid ${span === "gantt" ? "gantt-grid" : ""}`}
+                  style={{
+                    minWidth: `${240 + range.weeks.length * (span === 4 ? 220 : 120)}px`,
+                  }}
+                >
+                  <thead>
+                    <tr>
                       <th>
-                        {g.title}
-                        <p>{g.sub}</p>
+                        {view === "Crew Board"
+                          ? "Crew"
+                          : view === "Rig Board"
+                            ? "Actual Rig"
+                            : "Project"}
                       </th>
-                      {range.weeks.map((w) => {
-                        const visits = rows.filter(
-                          (r) =>
-                            (g.crew
-                              ? r.crew_id === g.id
-                              : g.rig
-                                ? (r.actual_rig_id ?? 0) === g.id
-                                : r.project_id === g.id) &&
-                            r.local_date >= w.start &&
-                            r.local_date <= w.end,
-                        );
-                        return (
-                          <td key={w.start}>
-                            {visits.length ? (
-                              <>
-                                <span>
-                                  {
-                                    visits.filter(
-                                      (r) => r.record_kind === "FullDayDraft",
-                                    ).length
-                                  }{" "}
-                                  Full Day /{" "}
-                                  {
-                                    visits.filter(
-                                      (r) => r.record_kind === "LegacyHalfDay",
-                                    ).length
-                                  }{" "}
-                                  legacy half-day records
-                                </span>
-                                <span>
-                                  {
-                                    visits.filter((r) =>
-                                      r.checks.some(
-                                        (c) => c.state === "Blocked",
-                                      ),
-                                    ).length
-                                  }{" "}
-                                  with known blockers
-                                </span>
-                                {span === "gantt" && (
-                                  <div
-                                    className="saved-week-segments"
-                                    aria-label="Saved date segments"
-                                  >
-                                    {visits.map((r) => (
-                                      <button
-                                        key={savedKey(r)}
-                                        style={{
-                                          gridColumn: `${dayNumber(r.local_date) - dayNumber(w.start) + 1} / span 1`,
-                                        }}
-                                        title={`${r.job_number} ${r.local_date} ${r.record_kind} #${r.id} ${r.slot ?? "Full Day"}`}
-                                        aria-label={`Locate ${r.record_kind} ${r.id} ${r.local_date} ${r.slot ?? "Full Day"}`}
-                                        disabled={busy}
-                                        onClick={() =>
-                                          void locate(
-                                            r.record_kind,
-                                            r.id,
-                                            r.revision,
-                                          )
-                                        }
-                                      >
-                                        {r.slot ?? "D"}
-                                      </button>
-                                    ))}
-                                  </div>
-                                )}
-                                <button
-                                  onClick={() => {
-                                    changeSpan(1);
-                                    navigate(w.start);
-                                  }}
-                                >
-                                  Open week
-                                </button>
-                              </>
-                            ) : (
-                              "No saved records"
-                            )}
-                          </td>
-                        );
-                      })}
+                      {range.weeks.map((w, index) => (
+                        <th
+                          key={w.start}
+                          scope="col"
+                          aria-label={`Week ${index + 1}: ${w.start} through ${w.end}`}
+                          title={`${w.start} – ${w.end}`}
+                        >
+                          {span === "gantt" && (
+                            <span>
+                              W{index + 1} · {w.start.slice(0, 4)}
+                            </span>
+                          )}
+                          <time dateTime={w.start}>
+                            {span === 4 ? "Week of " : ""}
+                            {new Intl.DateTimeFormat("en", {
+                              month: "short",
+                              day: "numeric",
+                              timeZone: "UTC",
+                            }).format(new Date(w.start + "T12:00:00Z"))}
+                          </time>
+                          {span === 4 && (
+                            <small>
+                              {w.start} – {w.end}
+                            </small>
+                          )}
+                        </th>
+                      ))}
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-              {!groups.length && <p>No saved records match this range/view.</p>}
-            </div>
+                  </thead>
+                  <tbody>
+                    {groups.map((g) => (
+                      <tr key={g.id}>
+                        <th>
+                          {g.title}
+                          <p>{g.sub}</p>
+                        </th>
+                        {range.weeks.map((w) => {
+                          const visits = rows.filter(
+                            (r) =>
+                              (g.crew
+                                ? r.crew_id === g.id
+                                : g.rig
+                                  ? (r.actual_rig_id ?? 0) === g.id
+                                  : r.project_id === g.id) &&
+                              r.local_date >= w.start &&
+                              r.local_date <= w.end,
+                          );
+                          return (
+                            <td key={w.start}>
+                              {visits.length ? (
+                                <>
+                                  <span>
+                                    {
+                                      visits.filter(
+                                        (r) => r.record_kind === "FullDayDraft",
+                                      ).length
+                                    }{" "}
+                                    {span === "gantt" ? "D" : "Full Day"} /{" "}
+                                    {
+                                      visits.filter(
+                                        (r) =>
+                                          r.record_kind === "LegacyHalfDay",
+                                      ).length
+                                    }{" "}
+                                    {span === "gantt"
+                                      ? "AM/PM"
+                                      : "legacy AM/PM"}
+                                  </span>
+                                  <span>
+                                    {
+                                      visits.filter((r) =>
+                                        r.checks.some(
+                                          (c) => c.state === "Blocked",
+                                        ),
+                                      ).length
+                                    }{" "}
+                                    {span === "gantt"
+                                      ? "blocked"
+                                      : "known blocker(s)"}
+                                  </span>
+                                  {span === "gantt" && (
+                                    <div
+                                      className="saved-week-segments"
+                                      aria-label="Saved date segments"
+                                    >
+                                      {visits.map((r) => (
+                                        <button
+                                          key={savedKey(r)}
+                                          style={{
+                                            gridColumn: `${dayNumber(r.local_date) - dayNumber(w.start) + 1} / span 1`,
+                                          }}
+                                          title={`${r.job_number} ${r.local_date} ${r.record_kind} #${r.id} ${r.slot ?? "Full Day"}`}
+                                          aria-label={`Locate ${r.record_kind} ${r.id} ${r.local_date} ${r.slot ?? "Full Day"}`}
+                                          disabled={busy}
+                                          onClick={() =>
+                                            void locate(
+                                              r.record_kind,
+                                              r.id,
+                                              r.revision,
+                                            )
+                                          }
+                                        >
+                                          {r.slot ?? "D"}
+                                        </button>
+                                      ))}
+                                    </div>
+                                  )}
+                                  <button
+                                    onClick={() => {
+                                      changeSpan(1);
+                                      navigate(w.start);
+                                    }}
+                                  >
+                                    Open week
+                                  </button>
+                                </>
+                              ) : (
+                                <span className="multiweek-empty">
+                                  No saved records
+                                </span>
+                              )}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {!groups.length && (
+                  <p>No saved records match this range/view.</p>
+                )}
+              </div>
+            </section>
           ) : (
             <div
               className="week-scroll"
@@ -1073,6 +1139,18 @@ export function DayWorkbench({
             >
               Edit Full Day Draft
             </button>
+            <button disabled title="Lock persistence is not implemented.">
+              Lock / unlock — unavailable
+            </button>
+            <button
+              disabled
+              title="Move and reassignment workflows are not implemented here."
+            >
+              Move / reassign — unavailable
+            </button>
+            <button disabled title="Delay recording is not implemented here.">
+              Report Work Delay — unavailable
+            </button>
             <button disabled>Apply / Publish — not available</button>
             <button onClick={() => setDetail(undefined)}>Close</button>
           </div>
@@ -1080,6 +1158,7 @@ export function DayWorkbench({
       )}
       {review && (
         <Dialog
+          className="saved-review-dialog"
           title={`Selected-week saved checks · ${range.start} – ${range.end} · Validation pending`}
           onClose={() => setReview(false)}
         >
@@ -1087,18 +1166,51 @@ export function DayWorkbench({
             All saved records in this week, including filtered cards. These
             subchecks are observations, not full dispatch approval.
           </p>
-          {shown?.records.map((r) => (
-            <article key={savedKey(r)}>
-              <h3>
-                {r.job_number} · {r.record_kind} #{r.id} · {r.local_date}{" "}
-                {r.slot}
-              </h3>
-              <Checks row={r} />
-              <button onClick={() => void locate(r.record_kind, r.id)}>
-                Locate {r.record_kind} #{r.id}
-              </button>
-            </article>
-          ))}
+          <p role="status" className="saved-review-summary">
+            {shown?.records.length ?? 0} saved record(s) ·{" "}
+            {shown?.records.filter((r) =>
+              r.checks.some((c) => c.state === "Blocked"),
+            ).length ?? 0}{" "}
+            record(s) with known blockers · Validation pending
+          </p>
+          <div className="saved-review-table">
+            <table className="list" aria-label="Selected-week saved checks">
+              <thead>
+                <tr>
+                  <th scope="col">Date / record</th>
+                  <th scope="col">Project / work</th>
+                  <th scope="col">Saved observations</th>
+                  <th scope="col">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {shown?.records.map((r) => (
+                  <tr key={savedKey(r)}>
+                    <td>
+                      {r.local_date} {r.slot ?? "Full Day"}
+                      <br />
+                      {r.record_kind} #{r.id}
+                    </td>
+                    <td>
+                      {r.job_number} · {r.work_type}
+                    </td>
+                    <td>
+                      <CheckDisclosure row={r} />
+                    </td>
+                    <td>
+                      <button
+                        onClick={() =>
+                          void locate(r.record_kind, r.id, r.revision)
+                        }
+                      >
+                        Locate {r.record_kind} #{r.id}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
           {!shown?.records.length && (
             <p>
               No complete loaded week / no saved records. Publication remains
@@ -1164,5 +1276,18 @@ function Checks({ row }: { row: SavedVisit }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+function CheckDisclosure({ row }: { row: SavedVisit }) {
+  const problems = activeProblems(row);
+  const blocked = problems.filter((c) => c.state === "Blocked").length;
+  return (
+    <details className="saved-check-disclosure">
+      <summary>
+        {blocked} blocked · {problems.length - blocked} for review
+      </summary>
+      <Checks row={row} />
+    </details>
   );
 }

@@ -1526,3 +1526,108 @@ kbd {
     gap: 4px;
   }
 }
+
+/* L04/L05: compact saved-date summaries; preserve scroll/sticky row identity. */
+.multiweek-grid thead th {
+  height: 54px;
+}
+.multiweek-grid tbody td {
+  height: 100px;
+}
+.multiweek-grid tbody th {
+  font-weight: 650;
+}
+.multiweek-grid tbody th p {
+  font-weight: 400;
+  font-size: 12px;
+}
+.multiweek-grid time {
+  font-size: 16px;
+}
+.multiweek-empty {
+  color: #506581;
+}
+.gantt-legend {
+  color: #506581;
+  font-size: 12px;
+  margin: 8px 0;
+}
+.gantt-grid tbody td {
+  height: 92px;
+  padding: 8px 6px;
+}
+.gantt-grid td > span {
+  font-size: 11px;
+  margin-bottom: 4px;
+}
+.gantt-grid td > button {
+  font-size: 11px;
+  padding: 4px 6px;
+}
+.gantt-grid .saved-week-segments {
+  margin: 6px 0;
+  gap: 3px 2px;
+}
+.gantt-grid .saved-week-segments button {
+  padding: 4px 0;
+}
+
+.day-workbench > .multiweek-schedule {
+  flex: 1;
+  min-height: 170px;
+  display: flex;
+  flex-direction: column;
+}
+.multiweek-schedule > .week-scroll {
+  flex: 1;
+  min-height: 120px;
+  max-height: none;
+}
+
+.day-workbench > .multiweek-schedule {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.multiweek-grid thead th {
+  padding: 8px 10px;
+}
+.gantt-grid thead th {
+  padding: 6px;
+}
+
+.gantt-grid .saved-week-segments button {
+  white-space: nowrap;
+  font-size: 9px;
+}
+.saved-check-disclosure {
+  margin-top: 6px;
+}
+.saved-check-disclosure summary {
+  cursor: pointer;
+  color: #244883;
+  white-space: nowrap;
+}
+.saved-check-disclosure ul {
+  min-width: 240px;
+  white-space: normal;
+}
+.saved-review-table {
+  overflow: auto;
+  margin: 12px 0;
+}
+.saved-review-table table {
+  min-width: 640px;
+}
+.saved-review-summary {
+  background: #f3f6fa;
+  padding: 10px;
+  font-weight: 600;
+}
+
+.desktop-dialog.saved-review-dialog {
+  width: min(1000px, calc(100vw - 48px));
+}
+.day-workbench .saved-review-table table.list {
+  min-width: 640px;
+}
