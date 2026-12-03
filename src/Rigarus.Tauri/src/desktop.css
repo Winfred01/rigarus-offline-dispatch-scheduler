@@ -1595,3 +1595,39 @@ kbd {
 .gantt-grid thead th {
   padding: 6px;
 }
+
+.gantt-grid .saved-week-segments button {
+  white-space: nowrap;
+  font-size: 9px;
+}
+.saved-check-disclosure {
+  margin-top: 6px;
+}
+.saved-check-disclosure summary {
+  cursor: pointer;
+  color: #244883;
+  white-space: nowrap;
+}
+.saved-check-disclosure ul {
+  min-width: 240px;
+  white-space: normal;
+}
+.saved-review-table {
+  overflow: auto;
+  margin: 12px 0;
+}
+.saved-review-table table {
+  min-width: 640px;
+}
+.saved-review-summary {
+  background: #f3f6fa;
+  padding: 10px;
+  font-weight: 600;
+}
+
+.desktop-dialog.saved-review-dialog {
+  width: min(1000px, calc(100vw - 48px));
+}
+.day-workbench .saved-review-table table.list {
+  min-width: 640px;
+}

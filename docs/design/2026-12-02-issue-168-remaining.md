@@ -87,3 +87,14 @@ final layout. Remove that inherited panel decoration on this wrapper only and
 use two-line headers (Week of + full range in 4W; numbered week/year + date in
 Gantt). Rebuild and reinspect before claiming layout PASS; keep the initial
 comparison as a recorded defect, not successful final evidence.
+
+### L02/L08/L09/L20 native readability amendment
+
+The `524705a` native review revealed that all checks for all visits were expanded
+into a long modal rather than the compact L02 table. The shared saved-check table
+uses the same expanded list. Before changing those renderers: present actual
+record/blocked counts and typed rows, put each complete check list behind an
+explicit disclosure, preserve every reason and Locate action, and retain disabled
+Publish. No new persisted version, approval or compliance is inferred. Also keep
+legacy AM/PM Gantt labels on one line after native inspection found PM wrapping.
+Rebuild and rerun the affected native views; earlier binary evidence stays dated.

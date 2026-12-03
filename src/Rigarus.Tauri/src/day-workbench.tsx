@@ -752,7 +752,7 @@ export function DayWorkbench({
                             ? r.workers.map((w) => w.name).join(", ") ||
                               "Explicitly empty"
                             : "Not configured"}
-                          <Checks row={r} />
+                          <CheckDisclosure row={r} />
                         </td>
                         <td>
                           <button
@@ -1158,6 +1158,7 @@ export function DayWorkbench({
       )}
       {review && (
         <Dialog
+          className="saved-review-dialog"
           title={`Selected-week saved checks · ${range.start} – ${range.end} · Validation pending`}
           onClose={() => setReview(false)}
         >
@@ -1165,18 +1166,51 @@ export function DayWorkbench({
             All saved records in this week, including filtered cards. These
             subchecks are observations, not full dispatch approval.
           </p>
-          {shown?.records.map((r) => (
-            <article key={savedKey(r)}>
-              <h3>
-                {r.job_number} · {r.record_kind} #{r.id} · {r.local_date}{" "}
-                {r.slot}
-              </h3>
-              <Checks row={r} />
-              <button onClick={() => void locate(r.record_kind, r.id)}>
-                Locate {r.record_kind} #{r.id}
-              </button>
-            </article>
-          ))}
+          <p role="status" className="saved-review-summary">
+            {shown?.records.length ?? 0} saved record(s) ·{" "}
+            {shown?.records.filter((r) =>
+              r.checks.some((c) => c.state === "Blocked"),
+            ).length ?? 0}{" "}
+            record(s) with known blockers · Validation pending
+          </p>
+          <div className="saved-review-table">
+            <table className="list" aria-label="Selected-week saved checks">
+              <thead>
+                <tr>
+                  <th scope="col">Date / record</th>
+                  <th scope="col">Project / work</th>
+                  <th scope="col">Saved observations</th>
+                  <th scope="col">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {shown?.records.map((r) => (
+                  <tr key={savedKey(r)}>
+                    <td>
+                      {r.local_date} {r.slot ?? "Full Day"}
+                      <br />
+                      {r.record_kind} #{r.id}
+                    </td>
+                    <td>
+                      {r.job_number} · {r.work_type}
+                    </td>
+                    <td>
+                      <CheckDisclosure row={r} />
+                    </td>
+                    <td>
+                      <button
+                        onClick={() =>
+                          void locate(r.record_kind, r.id, r.revision)
+                        }
+                      >
+                        Locate {r.record_kind} #{r.id}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
           {!shown?.records.length && (
             <p>
               No complete loaded week / no saved records. Publication remains
@@ -1242,5 +1276,18 @@ function Checks({ row }: { row: SavedVisit }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+function CheckDisclosure({ row }: { row: SavedVisit }) {
+  const problems = activeProblems(row);
+  const blocked = problems.filter((c) => c.state === "Blocked").length;
+  return (
+    <details className="saved-check-disclosure">
+      <summary>
+        {blocked} blocked · {problems.length - blocked} for review
+      </summary>
+      <Checks row={row} />
+    </details>
   );
 }
