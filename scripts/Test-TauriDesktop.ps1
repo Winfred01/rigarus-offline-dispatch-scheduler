@@ -1169,8 +1169,19 @@ function Test-EmployeeWeek($Window) {
     Find-Control $Window $name 'No actual assignments for this employee this week.' | Out-Null
     $visitCondition = [Windows.Automation.PropertyCondition]::new($automationId, 'employee-visit-LegacyHalfDay-4')
     if ($Window.FindAll([Windows.Automation.TreeScope]::Descendants,$visitCondition).Count) { throw 'Previous employee visit remained visible.' }
-    Invoke-Button $Window 'People'
-    Invoke-Button $Window ('Open employee week for ' + $staffingWorkerAName)
+    Invoke-Button $Window 'Employees'
+    $table = Find-Table $Window 'Employee records'
+    $grid = $table.GetCurrentPattern([Windows.Automation.GridPattern]::Pattern)
+    $employeeCells = @()
+    for ($row = 1; $row -lt $grid.Current.RowCount; $row++) {
+        $cell = $grid.GetItem($row, 0)
+        $identity = $cell.FindAll([Windows.Automation.TreeScope]::Descendants,
+            [Windows.Automation.PropertyCondition]::new($name, ('Select employee calendar for ' + $staffingWorkerAName)))
+        if ($identity.Count -eq 1) { $employeeCells += $cell }
+        elseif ($identity.Count -gt 1) { throw 'Employee handoff identity is ambiguous.' }
+    }
+    if ($employeeCells.Count -ne 1) { throw 'Employee handoff row is missing or ambiguous.' }
+    Invoke-Button $employeeCells[0] 'Employee Week'
     Find-Control $Window $automationId 'employee-visit-LegacyHalfDay-4' -Button | Out-Null
     Open-LegacySchedule $Window
     if ((Get-SyntheticAssignmentDigest) -cne $employeeWeekBefore) { throw 'Read-only employee week changed synthetic logical SQLite records.' }
@@ -1448,10 +1459,24 @@ function Test-ProjectValidation($Window) {
     Write-AcceptanceEvent 'PASS' 'project-validation' $timer 0 'fields=targeted summary=focusable validCounts=accepted help=allSix keyboard=verified removedDraft=cleared cancel=readonly'
 }
 
+function Find-Table($Window, [string]$TableName) {
+    # Headings may share a visible name with their table (Project directory).
+    # Resolve the actual native Table and reject duplicates, never the first name.
+    $condition = [Windows.Automation.AndCondition]::new(
+        [Windows.Automation.PropertyCondition]::new($name, $TableName),
+        [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::Table))
+    Wait-For 'named-table-ready' {
+        $matches = @($Window.FindAll([Windows.Automation.TreeScope]::Descendants, $condition))
+        if ($matches.Count -gt 1) { throw 'Named native table is ambiguous.' }
+        if ($matches.Count -eq 1) { return $matches[0] }
+        $false
+    }
+}
+
 function Assert-TableColumn($Window, [string]$TableName, [int]$Column, [string[]]$Expected, [switch]$ContainsText) {
-    $table = Find-Control $Window $name $TableName
     $observation = @{ Rows = -1; Values = @() }
     try { Wait-For 'synthetic-table-row-order' {
+        $table = Find-Table $Window $TableName
         $grid = $table.GetCurrentPattern([Windows.Automation.GridPattern]::Pattern)
         $observation.Rows = $grid.Current.RowCount
         if ($grid.Current.RowCount -ne $Expected.Count + 1) { return $false }

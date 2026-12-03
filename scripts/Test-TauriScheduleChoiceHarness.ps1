@@ -39,3 +39,52 @@ foreach ($bad in @('Draft 0, SYN-14-UI, 2026-12-31 AM, Assignment Test Crew',
     if (-not $rejected) { throw 'Non-synthetic/malformed legacy projection accepted.' }
 }
 Write-Host 'PASS: Exact assignment IDs across all work types, numeric-prefix rejection, scoped project/control matching and AM/PM source projection.'
+
+# Exercise the real assignment-entry function with synthetic providers only.
+# A wrong seed, an opened writer gate, or a mutating close must stop before the
+# legacy editor is reached. No OS input, EXE or SQLite access occurs here.
+$tokens = $null; $errors = $null
+$ast = [Management.Automation.Language.Parser]::ParseFile(
+    (Join-Path $PSScriptRoot 'Test-TauriDesktop.ps1'), [ref]$tokens, [ref]$errors)
+if ($errors.Count) { throw 'Desktop verifier parse failed.' }
+$entry = @($ast.EndBlock.Statements | Where-Object {
+    $_ -is [Management.Automation.Language.FunctionDefinitionAst] -and $_.Name -ceq 'Open-SyntheticAssignment'
+})
+if ($entry.Count -ne 1) { throw 'Missing/ambiguous assignment entry function.' }
+& {
+    . ([scriptblock]::Create($entry[0].Extent.Text))
+    function Invoke-Button($Window, $Label) { $script:actions.Add($Label) }
+    function Set-Field { }
+    function Get-SyntheticAssignmentDigest {
+        $script:reads++
+        if ($script:case -ceq 'mutating-close' -and $script:reads -gt 1) { 'changed' } else { 'unchanged' }
+    }
+    function Find-Control($Window, $Property, $Value, [switch]$Button) {
+        if ($Value -ceq 'day-editor-work') {
+            $choice = [pscustomobject]@{ Current = @{ Value = ('SYN-14-UI' + $separator + 'Tower' + $separator + 'WorkItem #' + $(if ($script:case -ceq 'wrong-seed') { 101 } else { 10 })) } }
+            $control = [pscustomobject]@{ Pattern = $choice }
+            $control | Add-Member ScriptMethod GetCurrentPattern { param($pattern) $this.Pattern }
+            return $control
+        }
+        [pscustomobject]@{ Current = @{ IsEnabled = $script:case -ceq 'writer-open' } }
+    }
+    function Wait-For($Description, $Probe) { if (-not (& $Probe)) { throw 'Synthetic seed was rejected.' } }
+    function Open-LegacySchedule { $script:actions.Add('explicit-legacy') }
+    function Select-AssignmentChoice($Window, $Id, $Keys, $ExpectedChoice) { $script:actions.Add("$Id=$ExpectedChoice") }
+    function Write-AcceptanceEvent { }
+    foreach ($script:case in @('valid', 'wrong-seed', 'writer-open', 'mutating-close')) {
+        $script:actions = [Collections.Generic.List[string]]::new(); $script:reads = 0
+        $failure = $null
+        try { Open-SyntheticAssignment $null 10 } catch { $failure = $_ }
+        if (@($script:actions | Where-Object { $_ -like 'Save*' }).Count) { throw 'Entry regression attempted a save.' }
+        if ($script:case -ceq 'valid') {
+            if ($failure -or ($script:actions -join '|') -cne 'Projects|Search|SYN-14-UI|Assign Work Item 10|Close without saving|explicit-legacy|Assign Work Item|assignment-project=SYN-14-UI|assignment-work-item=Work Item #10') {
+                throw 'Valid entry did not verify and close Full Day before explicit legacy selection.'
+            }
+        }
+        elseif (-not $failure -or $script:actions.Contains('explicit-legacy')) {
+            throw 'Unsafe or incorrect Full Day entry reached legacy editing.'
+        }
+    }
+}
+Write-Host 'PASS: Actual entry function preserves Full Day default and stops wrong seed, open writer gate or mutating close before legacy editing.'
