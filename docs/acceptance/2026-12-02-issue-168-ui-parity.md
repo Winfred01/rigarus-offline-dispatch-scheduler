@@ -1,46 +1,52 @@
 # Issue168 — L01–L25 native desktop parity matrix
 
-Baseline `b0679788d26756be5c2f277f37fb92b06ba955b6`. Reference: November24
-L01–L25 in the supplied December2 DOCX; see [source/plan](../design/2026-12-02-issue-168-ui-parity.md).
-Before means source inspection, not an executed native screenshot. All actual
-EXE before/after captures and executable cases are **NOT RUN** until recorded
-below. Partial/Missing are implementation states; Disabled is not a parity PASS.
+Stage one: **owner acceptance PENDING**. Stage169: **NOT STARTED**. Disabled
+verifies an honest unsupported boundary, not implementation of that writer.
+Issue168 explicitly permits disabled unsupported controls.
 
-| Figure | Requirement / before source | Difference and intended after | Executable acceptance case | Actual EXE comparison |
-| --- | --- | --- | --- | --- |
-| L01 | Partial: main/schedule/day-workbench; six modules,1W | Resource/status filters and visible real entry points | Navigate six modules; dates Sunday–Saturday; no fabricated cards | NOT RUN |
-| L02 | Partial: saved-check review/typed Locate | Honest current checks; formal Publish disabled | Anchor review to selected week; blocker/empty cannot publish | NOT RUN |
-| L03 | Existing: schedule-locate/workbench-state | Preserve typed exact record, focus/scroll/two-second cue | Equal numeric day/legacy IDs; hidden filters; reduced motion; stale target | NOT RUN |
-| L04 | Missing:4W in real workbench | Coherent real4W summary and weekly drill-down | Forward/back28days; same filters; year boundary | NOT RUN |
-| L05 | Missing:12–52W Gantt | Bounded real window; scroll and weekly record segments |12/52weeks; invalid range; cross-year; read error | NOT RUN |
-| L06 | Existing/Partial: employee-week | Preserve actual assigned workers and1W scope | Switch employee/week; borrowed workers; no Home Crew attendance inference | NOT RUN |
-| L07 | Partial: employee export preview; actual export disabled | Clearly disabled formal calendar export | Unsupported confirmation cannot print fake Published PDF | NOT RUN |
-| L08 | Partial: real saved validation checks; no durable exception queue | Read-only Needs Attention; no fake tracked/resolved events | Known blockers and Pending; reload; Locate exact affected record | NOT RUN |
-| L09 | Partial: real WeekendConsent validation; no desktop approval writer | Show real dated checks; approval controls disabled | Changed actual roster never inherits another worker approval | NOT RUN |
-| L10 | Missing Published snapshot backend; Draft versions exist | Explicitly disabled Published History distinct from Draft versions | No invented version/empty-history success; existing Draft history remains reachable | NOT RUN |
-| L11 | Partial: per-WorkItem and downstream previews | Batch writer unavailable; retain real previews | Preview is read-only; cannot simulate batch Apply | NOT RUN |
-| L12 | Partial: real before/after, no atomic general batch/Undo | Explain disabled batch action; existing exact synthetic recovery separate | Cancel retains logical DB; no looped single Apply pretending atomic | NOT RUN |
-| L13 | Existing: day-recommendation-preview | Positive confirmed Remaining Days; finish/start sorts | No feasible candidate retains diagnostics; no implicit write | NOT RUN |
-| L14 | Partial: real typed detail/day editor; locks/delay writer absent | Keep real workers/Rig/notes/checks; unsupported actions disabled | Correct selected kind/ID/revision; Cancel/Escape/focus return | NOT RUN |
-| L15 | Partial: projects double-column/master/bulk | Preserve actual CRUD; missing batch selection not implied complete | Select detail versus batch; search; leading-zero Site ID | NOT RUN |
-| L16 | Existing/Partial: table-sort/projects | Preserve independent natural sort; Actions unsorted |2before10; toggle direction; one aria-sort per table; filter then page | NOT RUN |
-| L17 | Partial: employees plus separate weekly evidence | Month/employee navigation using real evidence; no default Available | Switch people/month, unknown/error/empty and stale replies | NOT RUN |
-| L18 | Existing legacy availability editor; daily read-only | Retain independent AM/PM; Full Day gate explicit | Save legacy exception/reload; never promote paired halves to daily approval | NOT RUN |
-| L19 | Missing recurrence backend | Disabled Add Recurring Rule with explicit explanation | No invented latest-wins rule or fake persisted recurrence | NOT RUN |
-| L20 | Partial: actual workers in typed detail; staffing editor legacy | Real Actual Staffing projection and exact detail | Borrowing changes actual date only; no Home Crew reassignment | NOT RUN |
-| L21 | Partial: real Rig condition validation/store; no maintenance desktop writer | Clearly labelled Maintenance Windows unavailable | No fake save/impact scan; actual Rig conflicts remain visible | NOT RUN |
-| L22 | Existing disabled Reports; formal export deferred | Calendar export entry explicitly disabled | Requires validated immutable Published snapshot; no prototype print | NOT RUN |
-| L23 | Existing import-preview/bulk-projects | Label actual supported project import; preserve validation | Preview/cancel/duplicates/leading zeroes/transaction failure | NOT RUN |
-| L24 | Missing Availability Import/impact write pipeline | Explicit disabled import/scan entry | Cannot claim import success or create fake attention events | NOT RUN |
-| L25 | Existing safe-backup/database-recovery | SQLite managed backup; no browser JSON/reset substitution | List/inspect/verify real manifest; production Create/Restore gates preserved | NOT RUN |
+Reference: original November24 L01–L25 and December2 corrections in the supplied
+DOCX, inspected locally, never uploaded. [Source identity and Design Compliance
+Checklist](../design/2026-12-02-issue-168-ui-parity.md).
+Actual before EXE: `b0679788d26756be5c2f277f37fb92b06ba955b6`.
+Actual after EXE: `2cda6f879ad4793f247cf42070fe0ae8286be2a6`.
+Separate copies of one synthetic SQLite fixture; no HTML renders.
+[Conditions, hashes, tests and file report](2026-12-03-issue-168-engineering-evidence.md).
 
-## Results
+| Figure | Before / source | Implemented after and remaining difference | Actual native evidence / limits |
+| --- | --- | --- | --- |
+| L01 | Partial: six modules,1W,Job/Crew; main/schedule/day-workbench | Added real4W/Gantt,Rig/check filters and workflow entries. Employee Week still has older subnavigation. | [Before](native-168/before-1w.jpg) → [After](native-168/final-schedule.jpg). Six modules visited; Sunday–Saturday; both typed record kinds visible. Partial visual parity. |
+| L02 | Saved-check review; no formal Publish | Exact loaded week in title; disabled outside1W. Publish disabled. | [Review](native-168/final-review.jpg), [4W guard](native-168/final-4weeks.jpg). Real Blocked/Pending retained; Escape returned focus. No publication. |
+| L03 | Existing schedule-locate/workbench-state | Gantt segment uses exact kind/ID/revision; returns to1W and clears hiding filters. | [Cue](native-168/final-locate-cue.jpg) / [cleared](native-168/final-locate-cleared.jpg). Equal numeric FullDay/Legacy ID1 retained. Samples at433ms/9961ms prove appearance/removal, not precise duration. Two-second tests PASS; native reduced-motion/stale-target NOT RUN. |
+| L04 | Missing4W | Separate bounded window API, one pinned read-only SQLite snapshot, weekly drill-down. | [4W](native-168/final-4weeks.jpg): Nov29–Dec26,five records. Range/read-only tests PASS. Native forward/back/error subcases NOT RUN. |
+| L05 | Missing12–52W Gantt | Real saved-date segments and scrolling weekly columns, not inferred continuous duration. | [12W](native-168/final-gantt.jpg) / [52W last column](native-168/final-gantt-52-end.jpg): through Nov27,2027. Invalid bounds tested. Partial layout parity. |
+| L06 | Existing employee-week reader | Retained explicit FullDay/legacy workers, actual Rig, unknown raw availability and employee/week chooser. | [Employee Week](native-168/final-employee-week.jpg): Employee1 has two explicit visits; Home Crew not attendance. Native switching/borrow-save NOT RUN; relevant regression PASS. |
+| L07 | Existing read-only employee export preview | Draft preview; PDF/Excel disabled pending immutable Published snapshot. | [Preview](native-168/final-export-preview.jpg): DRAFT–NOT CONFIRMED, disabled outputs; Escape/focus observed. Disabled boundary verified. |
+| L08 | No durable exception queue | Needs Attention projects current real checks with Inspect/Locate; explicitly not a resolved queue. | [Checks](native-168/final-attention.jpg). Durable assignment/resolution unavailable. Partial. |
+| L09 | Validation exists; no consent desktop writer | Saved dated weekend records/checks; Record Approval disabled. | [Empty weekend range](native-168/final-weekend.jpg): no matching visits, not approval success. Nonempty consent native NOT RUN; empty headers cramped. |
+| L10 | Draft versions exist; Published snapshots absent | Published History visibly unavailable; gated Draft recovery/version entry separate. | [Navigation](native-168/final-schedule.jpg). No invented Published history. Native Draft write/restore NOT RUN here; existing regression PASS. |
+| L11 | Per-WorkItem/downstream previews, no general atomic batch | Current-page selection; Schedule Selected disabled; real previews retained. | [Selection](native-168/final-projects.jpg). No repeated single writes pretending to implement batch. |
+| L12 | General batch Apply/Undo absent | Disabled batch boundary; existing exact synthetic Draft recovery remains separate. | [Page2](native-168/final-projects-page2.jpg). Batch before/after/Undo unavailable/NOT RUN. Read-only native session preserved full-table logical identity. |
+| L13 | Existing day-recommendation-preview | Confirmed positive Remaining Days; finish/start sort; no conversion from half-day estimates. | Actual EXE: entered2 confirmed days and Civil Crew1; real preview returned Dec4→Dec7, retained missing worker/Rig checks and disabled Publish. No committed screenshot for this interaction. Error/no-feasible/sort regression PASS; manual subcases NOT RUN. |
+| L14 | Existing typed detail/editor; locks/delay absent | Actual workers/Rig/notes/revision/checks, exact Locate and gated editor/recommendation. | [Detail](native-168/final-detail.jpg): FullDayDraft1,Employee1,Rig1. Escape/focus observed. Lock/delay/pause/production edit unavailable. |
+| L15 | Projects actually stacked list/detail | Responsive double-column grid, page size20, page checkbox and retained selection; no inferred progress. | [Before](native-168/before-projects.jpg) → [After](native-168/final-projects.jpg) / [page2](native-168/final-projects-page2.jpg):26 projects,20 selected,other6 unchecked,detail retained. Partial: status/batch disabled; backlog heading and legacy Assign remain. |
+| L16 | Existing independent table-sort | Filter→sort→page; quantities numeric, identifiers unchanged text/leading zeroes; Actions unsorted. | [Ascending Job column](native-168/final-projects.jpg),Site0001 retained. Automated2/10 quantity,direction,stable identity/filter tests PASS. Identifier natural order is open Issue45 proposal; SYN-10 precedes SYN-2 lexically, not claimed natural PASS. |
+| L17 | Full-width roster and separate weekly evidence | Compact directory plus real employee month; name/ID/HomeCrew search; daily/raw-half labels and Unknown. | [Before](native-168/before-people.jpg) → [Month](native-168/final-people.jpg):Dec3 Unavailable,unrecorded dates Unknown. Month/leap/year/stale/identity bounds tested. Native month switch/error NOT RUN. |
+| L18 | Legacy AM/PM editor,daily read-only | Month cells open dated evidence; two halves never imply FullDay authority. | [Independent sources](native-168/final-people.jpg). Legacy save/reload regression PASS; native saves NOT RUN. FullDay exception writer disabled. |
+| L19 | Recurrence persistence absent | Add Recurring Rule explicitly disabled; no invented latest-wins persistence. | [Month end/limits](native-168/final-month-limits.jpg). Disabled boundary observed; create/edit unavailable. |
+| L20 | Actual workers in typed detail,legacy staffing editor | New Actual Staffing projection uses explicit assigned people, no HomeCrew inference. | [Detail](native-168/final-detail.jpg) / [Crew reference](native-168/final-crew.jpg):two roster references,one actual worker. Native Actual Staffing handoff/borrow-save NOT RUN; writer not added in168. |
+| L21 | Real Rig store/condition checks; no maintenance writer | Maintenance Windows unavailable entry and actual Rig Board link. | Maintenance entry visited; screenshot excluded for unrelated overlay. [Rig board](native-168/final-rig.jpg):actual Rig1 vs unassigned. No fake save/impact scan. Partial. |
+| L22 | Reports/formal export deferred | Company/Crew/Calendar PDF explicitly disabled. | [Reports](native-168/final-reports.jpg). No prototype printing or confirmed output. |
+| L23 | Existing workbook preview and Bulk Add Projects | Real import contracts retained; Data XLSX preview and separate Projects bulk flow. | [Data](native-168/final-data.jpg). Native file import/duplicate/cancel/error NOT RUN; import regressions PASS. CSV prototype layout not claimed identical. |
+| L24 | Availability import/impact pipeline absent | Availability import explicitly disabled in People/Data. | [People](native-168/final-people.jpg) / [Data](native-168/final-data.jpg). No fake import or attention events. |
+| L25 | Existing SQLite backup/recovery | Real catalog/profile/build; closed production Create/Restore gates retained. | [Backups](native-168/final-backups.jpg):no managed backups,creation closed. Native manifest verify/restore NOT RUN here; regression and packaged sidecar PASS. No browser JSON/reset replacement. |
 
-- Design original figure extraction/inspection: PASS (local only; not native UI).
-- Backend/frontend/Rust/Windows build and regression: NOT RUN.
-- Actual current EXE before/after screenshots: NOT RUN.
-- Current-head Windows CI: NOT RUN; previous CI is not this branch qualification.
-- Qualified Windows disconnected VM installation/upgrade/restart/UAT: NOT RUN.
-- Stage-one owner acceptance: PENDING. Stage169: NOT STARTED.
-- Release/Portable ZIP publication: prohibited by current owner instruction;
-  none performed. No merge, Issue closure or customer database modification.
+## Acceptance gates
+
+- Engineering runtime verification: PASS at the exact after-code commit; linked report and CI.
+- Native inspection: executed under stated development-host conditions, with
+  partial/disabled/NOT RUN subcases above. No blanket25-page parity PASS.
+- Disconnected Windows VM install/upgrade/restart/UAT: **NOT RUN**. No VM creation,
+  Hyper-V change or host reboot attempted under the owner's latest instruction.
+- Owner/customer stage-one acceptance: **PENDING**. Stage169: **NOT STARTED**.
+- Production gates, merge, Release, Portable ZIP publication, Issue closure and
+  customer database access: **NOT PERFORMED**.
