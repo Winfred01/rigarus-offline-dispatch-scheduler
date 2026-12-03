@@ -1,5 +1,35 @@
 # Decision register
 
+## Employee and bulk-entry scope, predecessor retained (December3,2026)
+
+The owner's current employee-workflow request confirms that169 includes optional
+Home Crew, independent employee creation, reusable multiple Skill Tags/presets,
+and a separate Create Only bulk flow: Excel paste, CSV/TSV/XLSX, bilingual
+templates/mapping, full row review, explicit new-tag confirmation, atomic batch,
+deduplication and recoverable original-request outcomes. Ordinary isolated
+development/testing and Draft PR delivery remain preauthorized. This is not
+production migration, customer-data, dispatch or release authorization.
+
+The same request explicitly says this does **not** accept168. At main42d217b,
+the current168matrix and merged174 still record stage-one acceptance PENDING;
+no affirmative stage decision was found. Product169implementation/migration is
+**BLOCKED**, while the [foundation checklist/contract](design/2026-12-03-issue-169-employees.md)
+and [dependent bulk design/test catalogue](design/2026-12-03-issue-169-bulk-employees.md)
+are authorized reviewable preparation. Merge174 is not blanket UI acceptance.
+
+Confirmed: no Crew is valid; a tag/preset is not a Crew, actual attendance,
+driver approval, verified certificate or weekend consent. Existing Level1/2/3,
+Foreman independence and Pending/Apply=false/Publish=false are preserved. No
+WorkItem skill-minimum algorithm rewrite is bundled with bulk employee entry.
+
+Proposed for review, not production defaults: employee-number/name comparison,
+tag normalization/token rules and import budgets. Removing NOT NULL on three
+current tables needs a reviewed compatible migration mechanism on the actual
+SQLite runtime, plus versioned backup/recovery compatibility; it is not purely
+additive DDL. No such migration is executed or approved by this record. PR B
+starts only from main containing a human-merged, qualified PR A. Preserve all
+earlier historical decisions, typed half-day/full-day data and130D10 state.
+
 ## First Preview documents and conditional restricted trial (December1,2026)
 
 Source: the owner's current instruction to complete the first Preview's feature
