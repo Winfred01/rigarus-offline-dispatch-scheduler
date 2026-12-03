@@ -543,7 +543,8 @@ export function DayWorkbench({
             setDetail(undefined);
             setReview(true);
           }}
-          disabled={!shown}
+          disabled={!shown || span !== 1}
+          title="Select 1 Week to review the anchored week's saved checks."
         >
           Review saved checks
         </button>
@@ -1090,7 +1091,7 @@ export function DayWorkbench({
       )}
       {review && (
         <Dialog
-          title="Selected-week saved checks · Validation pending"
+          title={`Selected-week saved checks · ${range.start} – ${range.end} · Validation pending`}
           onClose={() => setReview(false)}
         >
           <p>

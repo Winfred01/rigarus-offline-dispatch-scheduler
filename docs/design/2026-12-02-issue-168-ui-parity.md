@@ -127,6 +127,11 @@ Add an explicit responsive list/detail grid, retaining independent scrolling,
 sorting, page selection and all existing CRUD actions. The before matrix must
 record the actual stacked baseline rather than calling it a match.
 
+L02 scope safeguard: the multiweek controls must not widen a dialog labelled
+selected-week review. Enable saved-check Review only in1W and include the exact
+loaded dates in its title. Other multiweek read-only attention/resource views
+remain range-scoped; Publish remains disabled in every span.
+
 The25-row [matrix](../acceptance/2026-12-02-issue-168-ui-parity.md) is the stage-one
 review surface. Engineering checks, native EXE inspection, disconnected VM UAT
 and owner acceptance are separate. December1's expired Evaluation VM is a known
