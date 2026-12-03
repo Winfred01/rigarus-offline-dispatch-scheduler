@@ -64,6 +64,31 @@ class EmployeeRosterTests(unittest.TestCase):
             self.assertEqual(reactivated.status_code, 200)
             self.assertEqual(reactivated.json(), {**edited.json(), "active": True})
 
+    def test_directory_name_id_and_home_crew_search_is_literal_and_readonly(self):
+        with TestClient(create_app(self.database)) as client:
+            crews = [
+                client.post("/crews", json={"name": name, "type": "Civil"}).json()
+                for name in ("Synthetic Crew %_", "Synthetic other")
+            ]
+            people = [
+                client.post(
+                    "/employees",
+                    json={"name": name, "home_crew_id": crew["id"], "skill_level": 2},
+                ).json()
+                for name, crew in zip(("Alpha", "Beta"), crews)
+            ]
+            with closing(sqlite3.connect(self.database)) as c:
+                before = list(c.iterdump())
+            for term in (" alpha ", str(people[0]["id"]), "crew %_", "%_"):
+                self.assertEqual(
+                    client.get("/employees", params={"term": term}).json(), [people[0]]
+                )
+            self.assertEqual(
+                client.get("/employees", params={"term": "%' OR 1=1 --"}).json(), []
+            )
+            with closing(sqlite3.connect(self.database)) as c:
+                self.assertEqual(list(c.iterdump()), before)
+
     def test_invalid_employee_edits_do_not_write(self):
         with TestClient(create_app(self.database)) as client:
             crew = client.post(

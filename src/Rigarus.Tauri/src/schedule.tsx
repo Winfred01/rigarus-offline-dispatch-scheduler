@@ -49,6 +49,10 @@ type Editor = {
 export type ScheduleView =
   | "Job Schedule"
   | "Crew Board"
+  | "Rig Board"
+  | "Needs Attention"
+  | "Weekend Approvals"
+  | "Actual Staffing"
   | "Overview"
   | "Employee Week"
   | "Working calendars";
@@ -63,7 +67,7 @@ const emptyWorkspace: Workspace = {
 export const publishBlockers = [
   "Draft worker choices are not dispatch approval. Time off and staffing validation remain pending (#22).",
   "Driver approval, qualifications, minimum staffing and Rig availability checks are pending (#15/#23).",
-  "Locks and weekend approval checks are pending. AM/PM remains provisional for Demo B.",
+  "Full Day and retained Legacy AM/PM use independent evidence. Locks and dispatch approval remain pending.",
   "No validated immutable Published snapshot exists (#17/#32). Formal export is unavailable.",
 ];
 
@@ -79,7 +83,7 @@ export function Schedule(props: ScheduleProps) {
   if (
     !legacy &&
     (!props.seed || props.seed === ignoredSeed) &&
-    (props.view === "Job Schedule" || props.view === "Crew Board")
+    !["Overview", "Employee Week", "Working calendars"].includes(props.view)
   )
     return (
       <DayWorkbench

@@ -74,16 +74,27 @@ fn day(s: &str) -> Option<i64> {
     Some(prev * 365 + prev / 4 - prev / 100 + prev / 400 + months[..m - 1].iter().sum::<i64>() + d)
 }
 pub fn path(scope: &str, id: i64, start: &str, end: &str) -> Result<String> {
+    path_for_span(scope, id, start, end, false)
+}
+pub fn path_for_span(
+    scope: &str,
+    id: i64,
+    start: &str,
+    end: &str,
+    monthly: bool,
+) -> Result<String> {
     let first = day(start).ok_or(ERROR)?;
     let last = day(end).ok_or(ERROR)?;
     check(
         matches!(scope, "Crew" | "Project" | "Employee")
             && id > 0
             && id <= 9_007_199_254_740_991
-            && (0..=6).contains(&(last - first)),
+            && (0..=if monthly { 30 } else { 6 }).contains(&(last - first))
+            && (!monthly || (scope == "Employee" && start[..7] == end[..7])),
     )?;
+    let route = if monthly { "desktop-month" } else { "desktop" };
     Ok(format!(
-        "/daily-calendars/desktop/{scope}/{id}?start_date={start}&end_date={end}"
+        "/daily-calendars/{route}/{scope}/{id}?start_date={start}&end_date={end}"
     ))
 }
 pub fn profile(v: &Value) -> Result<&str> {
@@ -109,7 +120,18 @@ pub fn response(
     start: &str,
     end: &str,
 ) -> Result<()> {
-    path(scope, id, start, end)?;
+    response_for_span(v, identity, scope, id, start, end, false)
+}
+pub fn response_for_span(
+    v: &Value,
+    identity: &str,
+    scope: &str,
+    id: i64,
+    start: &str,
+    end: &str,
+    monthly: bool,
+) -> Result<()> {
+    path_for_span(scope, id, start, end, monthly)?;
     object(
         v,
         &[
@@ -293,6 +315,10 @@ mod tests {
     }
     #[test]
     fn only_fixed_scopes_safe_ids_and_bounded_canonical_days() {
+        assert!(path_for_span("Employee", 1, "2028-02-01", "2028-02-29", true).is_ok());
+        assert!(path_for_span("Employee", 1, "2026-12-01", "2026-12-31", true).is_ok());
+        assert!(path_for_span("Employee", 1, "2028-02-01", "2028-03-01", true).is_err());
+        assert!(path_for_span("Crew", 1, "2028-02-01", "2028-02-29", true).is_err());
         assert!(path("Employee", 1, "2028-02-27", "2028-03-04").is_ok());
         for (scope, id, start, end) in [
             ("WorkItem", 1, "2026-01-01", "2026-01-01"),

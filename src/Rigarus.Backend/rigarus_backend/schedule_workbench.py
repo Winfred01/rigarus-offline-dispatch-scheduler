@@ -29,11 +29,11 @@ from .daily_calendar_store import daily_assessment, DailySourceError
 KINDS = ("FullDayDraft", "LegacyHalfDay")
 
 
-def check_range(start, end):
+def check_range(start, end, maximum=7):
     local_date(start)
     local_date(end)
-    if not 0 <= (date.fromisoformat(end) - date.fromisoformat(start)).days <= 6:
-        raise ValueError("Choose an ordered range of at most seven local dates.")
+    if not 0 <= (date.fromisoformat(end) - date.fromisoformat(start)).days < maximum:
+        raise ValueError(f"Choose an ordered range of at most {maximum} local dates.")
 
 
 def _week(c, start, end, migrations):
@@ -219,9 +219,11 @@ def _week(c, start, end, migrations):
     return result
 
 
-def read_workbench(path, start=None, end=None, *, kind=None, identity=None):
+def read_workbench(
+    path, start=None, end=None, *, kind=None, identity=None, window=False
+):
     if kind is None:
-        check_range(start, end)
+        check_range(start, end, 364 if window else 7)
     elif (
         kind not in KINDS or type(identity) is not int or not 0 < identity <= 2**53 - 1
     ):
@@ -304,5 +306,17 @@ def workbench_router(path):
     @router.get("/locate/{kind}/{identity}")
     def locate(kind: Literal["FullDayDraft", "LegacyHalfDay"], identity: RosterId):
         return read_workbench(path, kind=kind, identity=identity)
+
+    @router.get("/window")
+    def window(start_date: str, end_date: str):
+        try:
+            check_range(start_date, end_date, 364)
+        except ValueError:
+            raise HTTPException(
+                422, "Choose an ordered range of at most 364 valid local dates."
+            ) from None
+        # One pinned view and the existing shared SQL/output/deadline budgets.
+        # Never join independent weekly snapshots into a purported coherent view.
+        return read_workbench(path, start_date, end_date, window=True)
 
     return router

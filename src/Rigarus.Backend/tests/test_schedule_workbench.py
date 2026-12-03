@@ -46,6 +46,48 @@ class WorkbenchTests(unittest.TestCase):
             params=dict(start_date="2026-11-22", end_date="2026-11-28"),
         )
 
+    def test_multiweek_window_is_readonly_preserves_mixed_ids_and_bounds(self):
+        with closing(sqlite3.connect(self.database)) as c:
+            before = list(c.iterdump())
+        for end in ("2026-12-19", "2027-11-20"):
+            response = self.client.get(
+                "/schedule-workbench/window",
+                params=dict(start_date="2026-11-22", end_date=end),
+            )
+            self.assertEqual(response.status_code, 200, response.text)
+            value = response.json()
+            self.assertTrue(value["readonly"])
+            self.assertFalse(value["applyable"] or value["publishable"])
+            self.assertEqual(value["end_date"], end)
+            self.assertEqual(
+                {(r["record_kind"], r["id"]) for r in value["records"]},
+                {("FullDayDraft", self.day["id"]), ("LegacyHalfDay", self.old.id)},
+            )
+        for start, end in (
+            ("2026-11-22", "2027-11-21"),
+            ("2026-11-22", "2026-11-21"),
+            ("2027-02-29", "2027-03-01"),
+        ):
+            self.assertEqual(
+                self.client.get(
+                    "/schedule-workbench/window",
+                    params=dict(start_date=start, end_date=end),
+                ).status_code,
+                422,
+            )
+        # The old weekly endpoint must not silently acquire a broader contract.
+        self.assertEqual(
+            self.client.get(
+                "/schedule-workbench/week",
+                params=dict(start_date="2026-11-22", end_date="2026-11-29"),
+            ).status_code,
+            422,
+        )
+        with closing(sqlite3.connect(self.database)) as c:
+            self.assertEqual(list(c.iterdump()), before)
+            self.assertEqual(c.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+            self.assertEqual(c.execute("PRAGMA foreign_key_check").fetchall(), [])
+
     def test_employee_week_mixed_actual_members_rig_notes_and_equal_id_are_readonly(
         self,
     ):

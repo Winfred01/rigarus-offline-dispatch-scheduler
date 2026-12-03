@@ -50,6 +50,7 @@ export function evidenceFor(
   scope: EvidenceScope,
   id: number,
   days: string[],
+  monthly = false,
 ) {
   const allowed =
     scope === "Employee"
@@ -71,7 +72,10 @@ export function evidenceFor(
     value.publishable !== false ||
     !Array.isArray(value.entries) ||
     value.entries.length !== days.length ||
-    days.length > 7 ||
+    days.length > (monthly ? 31 : 7) ||
+    (monthly &&
+      (scope !== "Employee" ||
+        days[0]?.slice(0, 7) !== days.at(-1)?.slice(0, 7))) ||
     !days.length ||
     !value.entries.every(
       (e, i) =>

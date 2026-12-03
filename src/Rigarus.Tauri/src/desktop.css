@@ -1371,6 +1371,99 @@ kbd {
   padding: var(--space-4, 16px);
   min-width: 0;
 }
+.multiweek-grid td > span {
+  display: block;
+  font-size: 12px;
+  margin-bottom: 6px;
+}
+.saved-week-segments {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 3px 1px;
+  margin: 8px 0;
+}
+.saved-week-segments button {
+  min-width: 0;
+  padding: 4px 0;
+  font-size: 10px;
+  border-radius: 2px;
+}
+.month-evidence {
+  overflow: auto;
+}
+.employee-directory-calendar {
+  display: grid;
+  grid-template-columns: minmax(320px, 0.72fr) minmax(0, 1.28fr);
+  gap: 18px;
+}
+.project-directory-detail {
+  display: grid;
+  grid-template-columns: minmax(440px, 1fr) minmax(0, 0.9fr);
+  align-items: start;
+  gap: 18px;
+}
+.project-directory-detail > section {
+  min-width: 0;
+  margin: 0;
+}
+.employee-directory-calendar .daily-evidence-page {
+  padding: 16px;
+}
+@media (max-width: 1100px) {
+  .project-directory-detail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .employee-directory-calendar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.month-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(84px, 1fr));
+  min-width: 588px;
+  gap: 6px;
+}
+.month-day {
+  min-height: 92px;
+  padding: 8px;
+  text-align: left;
+  color: #19283e;
+  background: #fff;
+  border: 1px solid #d7e1ef;
+}
+.month-day.working-Available {
+  background: #edf8f1;
+}
+.month-day.working-Unavailable {
+  background: #fff0ed;
+}
+.month-day.working-Unknown {
+  background: #f5f7fa;
+}
+.employee-directory-calendar td small {
+  display: block;
+}
+.week-toolbar [aria-label="Schedule span"] button,
+.week-toolbar [aria-label="Availability span"] button {
+  background: #fff;
+  color: #19283e;
+  border: 1px solid #d7e1ef;
+  margin-right: 3px;
+}
+.week-toolbar [aria-label="Schedule span"] button[aria-pressed="true"],
+.week-toolbar [aria-label="Availability span"] button[aria-pressed="true"] {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+}
+.month-day strong,
+.month-day small {
+  display: block;
+  margin-top: 4px;
+}
+.month-day:not(:disabled):hover {
+  background: #eaf1fc;
+}
 .backup-panel code,
 .backup-dialog code,
 .backup-dialog dd {

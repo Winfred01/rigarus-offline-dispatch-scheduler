@@ -66,12 +66,14 @@ class EmployeeStore:
         with closing(connect(self.path)) as connection:
             rows = connection.execute(
                 """
-                SELECT Id, Name, HomeCrewId, SkillLevel, ForemanEligible, Active, DriverStatus
-                FROM Employees
-                WHERE instr(lower(Name), lower(?)) > 0 OR ? = ''
-                ORDER BY Active DESC, Name COLLATE NOCASE, Id
+                SELECT e.Id, e.Name, e.HomeCrewId, e.SkillLevel, e.ForemanEligible, e.Active, e.DriverStatus
+                FROM Employees e LEFT JOIN Crews c ON c.Id = e.HomeCrewId
+                WHERE instr(lower(e.Name), lower(?)) > 0
+                   OR instr(CAST(e.Id AS TEXT), ?) > 0
+                   OR instr(lower(coalesce(c.Name, '')), lower(?)) > 0 OR ? = ''
+                ORDER BY e.Active DESC, e.Name COLLATE NOCASE, e.Id
                 """,
-                (term, term),
+                (term, term, term, term),
             )
             return [read_employee(row) for row in rows]
 

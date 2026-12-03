@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState, type SubmitEvent } from "react";
+import { DailyEvidence } from "./daily-evidence";
 
 type HomeCrew = {
   id: number;
@@ -51,6 +52,7 @@ export function EmployeeRoster({
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
+  const [selectedEmployee, setSelectedEmployee] = useState<number>();
   const crewsById = new Map(crews.map((crew) => [crew.id, crew]));
 
   async function load(term: string) {
@@ -233,102 +235,130 @@ export function EmployeeRoster({
           </form>
         </section>
       ) : (
-        <section aria-labelledby="employee-list-title">
-          <h2 id="employee-list-title">Employee roster</h2>
-          <form
-            className="project-search"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (!busy) void refresh(search);
-            }}
-          >
-            <label htmlFor="employee-search">Employee name</label>
-            <div className="search-controls">
-              <input
-                id="employee-search"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-              />
-              <button disabled={busy}>Search</button>
-            </div>
-          </form>
-          <p className="project-status" role="status">
-            {busy ? "Loading employees…" : status}
-          </p>
-          {employees.length ? (
-            <div className="project-table">
-              <table aria-label="Employee records">
-                <thead>
-                  <tr>
-                    {[
-                      "Employee",
-                      "Home crew",
-                      "Skill level",
-                      "Foreman eligibility",
-                      "Driver",
-                      "Status",
-                      "Action",
-                    ].map((label) => (
-                      <th key={label} scope="col">
-                        {label}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {employees.map((employee) => {
-                    const crew = crewsById.get(employee.home_crew_id);
-                    return (
-                      <tr key={employee.id}>
-                        <td>
-                          <button
-                            className="job-link"
-                            aria-label={`Open employee week for ${employee.name}`}
-                            disabled={busy}
-                            onClick={() => onOpenWeek(employee.id)}
-                          >
-                            {employee.name}
-                          </button>
-                        </td>
-                        <td>
-                          {crew
-                            ? crewLabel(crew)
-                            : "Crew #" + employee.home_crew_id}
-                        </td>
-                        <td>{employee.skill_level}</td>
-                        <td>
-                          {employee.foreman_eligible
-                            ? "Eligible"
-                            : "Not eligible"}
-                        </td>
-                        <td>{employee.driver_status}</td>
-                        <td>{employee.active ? "Active" : "Inactive"}</td>
-                        <td>
-                          <button
-                            className="job-link"
-                            aria-label={"Edit " + employee.name}
-                            disabled={busy}
-                            onClick={() => edit(employee)}
-                          >
-                            Edit
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          ) : !busy && !error ? (
-            <p>
-              {!crews.length
-                ? "Create a crew before adding an employee."
-                : appliedSearch
-                  ? "No employees match your search."
-                  : "No employees yet."}
+        <div className="employee-directory-calendar">
+          <section aria-labelledby="employee-list-title">
+            <h2 id="employee-list-title">Employee roster</h2>
+            <form
+              className="project-search"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (!busy) void refresh(search);
+              }}
+            >
+              <label htmlFor="employee-search">
+                Employee name, ID or Home Crew
+              </label>
+              <div className="search-controls">
+                <input
+                  id="employee-search"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                />
+                <button disabled={busy}>Search</button>
+              </div>
+            </form>
+            <p className="project-status" role="status">
+              {busy ? "Loading employees…" : status}
             </p>
-          ) : null}
-        </section>
+            {employees.length ? (
+              <div className="project-table">
+                <table aria-label="Employee records">
+                  <thead>
+                    <tr>
+                      {["Employee", "Home crew", "Profile / status"].map(
+                        (label) => (
+                          <th key={label} scope="col">
+                            {label}
+                          </th>
+                        ),
+                      )}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {employees.map((employee) => {
+                      const crew = crewsById.get(employee.home_crew_id);
+                      return (
+                        <tr key={employee.id}>
+                          <td>
+                            <button
+                              className="job-link"
+                              aria-label={`Select employee calendar for ${employee.name}`}
+                              aria-current={
+                                selectedEmployee === employee.id
+                                  ? "true"
+                                  : undefined
+                              }
+                              disabled={busy}
+                              onClick={() => setSelectedEmployee(employee.id)}
+                            >
+                              {employee.name}
+                            </button>
+                            <small>Employee #{employee.id}</small>
+                            <div>
+                              <button
+                                className="job-link"
+                                disabled={busy}
+                                onClick={() => onOpenWeek(employee.id)}
+                              >
+                                Employee Week
+                              </button>
+                              <button
+                                className="job-link"
+                                aria-label={"Edit " + employee.name}
+                                disabled={busy}
+                                onClick={() => edit(employee)}
+                              >
+                                Edit
+                              </button>
+                            </div>
+                          </td>
+                          <td>
+                            {crew
+                              ? crewLabel(crew)
+                              : "Crew #" + employee.home_crew_id}
+                          </td>
+                          <td>
+                            <div>Level {employee.skill_level}</div>
+                            <div>
+                              {employee.foreman_eligible
+                                ? "Foreman eligible"
+                                : "Foreman not eligible"}
+                            </div>
+                            <div>Driver: {employee.driver_status}</div>
+                            <div>{employee.active ? "Active" : "Inactive"}</div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            ) : !busy && !error ? (
+              <p>
+                {!crews.length
+                  ? "Create a crew before adding an employee."
+                  : appliedSearch
+                    ? "No employees match your search."
+                    : "No employees yet."}
+              </p>
+            ) : null}
+          </section>
+          {selectedEmployee ? (
+            <DailyEvidence
+              key={selectedEmployee}
+              employee
+              embedded
+              initialEmployeeId={selectedEmployee}
+            />
+          ) : (
+            <section>
+              <h2>Employee calendar</h2>
+              <p>
+                Select an employee to inspect monthly daily and legacy evidence.
+              </p>
+            </section>
+          )}
+        </div>
       )}
       {error && (
         <p className="error" role="alert">
