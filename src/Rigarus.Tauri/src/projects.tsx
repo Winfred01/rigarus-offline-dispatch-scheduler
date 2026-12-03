@@ -220,7 +220,7 @@ export function ProjectMaster({
           }}
         />
       ) : (
-        <>
+        <div className="project-directory-detail">
           <section aria-labelledby="backlog-title">
             <h2 id="backlog-title">Unscheduled backlog</h2>
             <form
@@ -473,7 +473,7 @@ export function ProjectMaster({
               )}
             </section>
           )}
-        </>
+        </div>
       )}
       {dayPreview && (
         <DayRecommendationPreview

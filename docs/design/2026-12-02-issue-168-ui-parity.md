@@ -121,6 +121,12 @@ explicitly reviewed image paths and exact Git blob hashes may be permitted. Neve
 allow a wildcard PNG path or an original source image. This is limited to the
 owner-requested synthetic EXE evidence, not general diagnostics or customer images.
 
+The same native inspection found Projects rendered list then detail vertically;
+the source-only description of an existing double-column page was incomplete.
+Add an explicit responsive list/detail grid, retaining independent scrolling,
+sorting, page selection and all existing CRUD actions. The before matrix must
+record the actual stacked baseline rather than calling it a match.
+
 The25-row [matrix](../acceptance/2026-12-02-issue-168-ui-parity.md) is the stage-one
 review surface. Engineering checks, native EXE inspection, disconnected VM UAT
 and owner acceptance are separate. December1's expired Evaluation VM is a known
