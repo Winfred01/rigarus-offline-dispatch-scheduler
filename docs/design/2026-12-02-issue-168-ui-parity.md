@@ -102,6 +102,25 @@ enabled. Disable recurring creation explicitly; latest-wins is prototype behavio
 not an approved persisted rule. Test leap February, month/year boundaries, invalid
 cross-month range, missing evidence, legacy separation and zero SQL changes.
 
+### Native comparison follow-up plan
+
+Actual Windows EXE9f81c2e and synthetic schema21 showed the real4W/12W window,
+Rig grouping and typed Gantt→1W Locate. Native inspection also found indistinct
+selected span buttons and an unreadable seven-column Employee table inside the
+new double-column layout. Before final captures: give selected span controls a
+distinct accessible appearance; use a three-column directory with existing
+profile/status values and retained Edit/Employee Week actions; fit all seven
+month weekdays in the detail pane; avoid nested main landmarks and duplicated
+owner selection inside the embedded calendar. Extend the existing employee search
+to literal name/ID/Home Crew lookup for L17, preserving SQL escaping and every
+stored field/invariant. No Crew optionality or skill catalog change in168.
+
+The GitHub connector has no attachment upload capability. If sanitized native
+images are committed as review evidence, preserve the strict privacy scan: only
+explicitly reviewed image paths and exact Git blob hashes may be permitted. Never
+allow a wildcard PNG path or an original source image. This is limited to the
+owner-requested synthetic EXE evidence, not general diagnostics or customer images.
+
 The25-row [matrix](../acceptance/2026-12-02-issue-168-ui-parity.md) is the stage-one
 review surface. Engineering checks, native EXE inspection, disconnected VM UAT
 and owner acceptance are separate. December1's expired Evaluation VM is a known
