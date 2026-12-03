@@ -719,15 +719,20 @@ export function DayWorkbench({
               {view === "Weekend Approvals" && (
                 <button disabled>Record approval — unavailable</button>
               )}
-              <div className="week-scroll">
+              <div
+                className="week-scroll"
+                role="region"
+                tabIndex={0}
+                aria-label={`${view} saved records, ${range.start} through ${range.end}`}
+              >
                 <table className="list" aria-label={`${view} saved records`}>
                   <thead>
                     <tr>
-                      <th>Date / record</th>
-                      <th>Project / WorkItem</th>
-                      <th>Crew / actual Rig</th>
-                      <th>Actual workers / checks</th>
-                      <th>Actions</th>
+                      <th scope="col">Date / record</th>
+                      <th scope="col">Project / WorkItem</th>
+                      <th scope="col">Crew / actual Rig</th>
+                      <th scope="col">Actual workers / checks</th>
+                      <th scope="col">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -797,6 +802,7 @@ export function DayWorkbench({
               )}
               <div
                 className={`week-scroll ${span === "gantt" ? "gantt-scroll" : ""}`}
+                role="region"
                 tabIndex={0}
                 aria-label="Saved multiweek schedule"
               >
@@ -808,7 +814,7 @@ export function DayWorkbench({
                 >
                   <thead>
                     <tr>
-                      <th>
+                      <th scope="col">
                         {view === "Crew Board"
                           ? "Crew"
                           : view === "Rig Board"
@@ -847,7 +853,7 @@ export function DayWorkbench({
                   <tbody>
                     {groups.map((g) => (
                       <tr key={g.id}>
-                        <th>
+                        <th scope="row">
                           {g.title}
                           <p>{g.sub}</p>
                         </th>
@@ -923,6 +929,7 @@ export function DayWorkbench({
                                     </div>
                                   )}
                                   <button
+                                    aria-label={`Open ${g.title} week ${w.start} through ${w.end}`}
                                     onClick={() => {
                                       changeSpan(1);
                                       navigate(w.start);
@@ -951,13 +958,14 @@ export function DayWorkbench({
           ) : (
             <div
               className="week-scroll"
+              role="region"
               tabIndex={0}
               aria-label="Full Day and legacy weekly schedule"
             >
               <table className="week-grid">
                 <thead>
                   <tr>
-                    <th>
+                    <th scope="col">
                       {view === "Crew Board"
                         ? "Crew / reference roster"
                         : view === "Rig Board"
@@ -967,6 +975,7 @@ export function DayWorkbench({
                     {range.days.map((d) => (
                       <th
                         key={d}
+                        scope="col"
                         className={
                           [0, 6].includes(range.days.indexOf(d))
                             ? "weekend"
@@ -994,7 +1003,7 @@ export function DayWorkbench({
                 <tbody>
                   {groups.map((g) => (
                     <tr key={g.id}>
-                      <th>
+                      <th scope="row">
                         <strong>{g.title}</strong>
                         <p>{g.sub}</p>
                         {g.crew && (
@@ -1173,7 +1182,12 @@ export function DayWorkbench({
             ).length ?? 0}{" "}
             record(s) with known blockers · Validation pending
           </p>
-          <div className="saved-review-table">
+          <div
+            className="saved-review-table"
+            role="region"
+            tabIndex={0}
+            aria-label={`Saved checks table, ${range.start} through ${range.end}`}
+          >
             <table className="list" aria-label="Selected-week saved checks">
               <thead>
                 <tr>
