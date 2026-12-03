@@ -40,6 +40,7 @@ const call = <T,>(action: string, input: object = {}) =>
 
 export function DayEditor({
   id,
+  initialWorkItemId,
   day,
   works,
   crews,
@@ -48,6 +49,7 @@ export function DayEditor({
   onSaved,
 }: {
   id?: number;
+  initialWorkItemId?: number;
   day: string;
   works: Work[];
   crews: { id: number; name: string; active: boolean }[];
@@ -64,7 +66,9 @@ export function DayEditor({
   const [base, setBase] = useState<DraftRecord>(),
     [history, setHistory] = useState<History>();
   const [savedId, setSavedId] = useState("");
-  const [work, setWork] = useState(""),
+  const [work, setWork] = useState(() =>
+      id || !initialWorkItemId ? "" : String(initialWorkItemId),
+    ),
     [crew, setCrew] = useState(""),
     [date, setDate] = useState(day),
     [notes, setNotes] = useState("");

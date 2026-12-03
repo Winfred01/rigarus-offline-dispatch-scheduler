@@ -363,9 +363,11 @@ function App() {
             <Schedule
               key={view === "Working calendars" ? "calendars" : "schedule"}
               seed={assignmentSeed}
+              onSeedConsumed={() => setAssignmentSeed(undefined)}
               target={target}
               view={view}
               onView={(next) => {
+                setAssignmentSeed(undefined);
                 if (next !== "Job Schedule") setTarget(undefined);
                 if (next === "Working calendars") {
                   setAssignmentSeed(undefined);

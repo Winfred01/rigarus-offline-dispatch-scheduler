@@ -1402,6 +1402,18 @@ kbd {
   align-items: start;
   gap: 18px;
 }
+.day-workbench table.list {
+  width: 100%;
+  min-width: 720px;
+  border-collapse: collapse;
+}
+.day-workbench table.list th,
+.day-workbench table.list td {
+  padding: 10px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--border, #ccd4df);
+}
 .project-directory-detail > section {
   min-width: 0;
   margin: 0;

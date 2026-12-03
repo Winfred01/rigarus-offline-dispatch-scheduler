@@ -222,7 +222,7 @@ export function ProjectMaster({
       ) : (
         <div className="project-directory-detail">
           <section aria-labelledby="backlog-title">
-            <h2 id="backlog-title">Unscheduled backlog</h2>
+            <h2 id="backlog-title">Project directory</h2>
             <form
               className="project-search"
               onSubmit={(event) => {
@@ -280,7 +280,7 @@ export function ProjectMaster({
             </div>
             {rows.length > 0 ? (
               <div className="project-table">
-                <table aria-label="Unscheduled projects">
+                <table aria-label="Project directory">
                   <thead>
                     <tr>
                       <th scope="col">
@@ -442,8 +442,9 @@ export function ProjectMaster({
                             <button
                               className="job-link"
                               aria-label={`Assign Work Item ${item.id}`}
+                              title="Open the Full Day Draft editor; saving remains gated."
                               onClick={() => onAssign(detail.id, item.id!)}
-                              disabled={loading}
+                              disabled={loading || item.id === null}
                             >
                               Assign
                             </button>
