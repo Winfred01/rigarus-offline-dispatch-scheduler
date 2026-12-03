@@ -1,4 +1,4 @@
-# Detailed UIA evidence is local-only and used only with the verifier's synthetic profile.
+﻿# Detailed UIA evidence is local-only and used only with the verifier's synthetic profile.
 function Protect-UiaDiagnosticText([string]$Text) {
     if (-not $Text) { return $Text }
     $result = $Text
@@ -236,4 +236,24 @@ function Invoke-UiaTransientProbe([scriptblock]$Action, [scriptblock]$OnTransien
 function Test-UiaChoiceLabel([string]$Observed, [string]$Expected) {
     $Observed -ceq $Expected -or $Observed.StartsWith($Expected + ' (', [StringComparison]::Ordinal) -or
         $Observed.StartsWith($Expected + ' ' + [char]0x00B7 + ' ', [StringComparison]::Ordinal)
+}
+
+# Identity matching is scoped to the two actual assignment controls. Other
+# native choices retain strict label/prefix matching and ambiguity rejection.
+function Test-UiaAssignmentChoiceLabel([string]$Id, [string]$Observed, [string]$Expected) {
+    $separator = ' ' + [char]0x00B7 + ' '
+    if ($Id -ceq 'assignment-work-item' -and $Expected -cmatch '^Work Item #[1-9][0-9]*$') {
+        return $Observed -cmatch ('^(Small|Civil|Tower|Other)' + [regex]::Escape($separator + $Expected + $separator) + '[1-9][0-9]* Crew\(s\), [1-9][0-9]* half-day\(s\)$')
+    }
+    if ($Id -ceq 'day-editor-work' -and $Expected -cmatch '^WorkItem #[1-9][0-9]*$') {
+        return $Observed -cmatch ('^SYN-14-UI' + [regex]::Escape($separator) + '(Small|Civil|Tower|Other)' + [regex]::Escape($separator + $Expected) + '$')
+    }
+    Test-UiaChoiceLabel $Observed $Expected
+}
+
+function ConvertTo-UiaLegacyCardLabel([string]$Label) {
+    if ($Label -cnotmatch '^Draft ([1-9][0-9]*), SYN-14-UI, ([0-9]{4}-[0-9]{2}-[0-9]{2} (?:AM|PM)), Assignment Test Crew$') {
+        throw 'Expected an exact synthetic legacy source label.'
+    }
+    "LegacyHalfDay $($Matches[1]) SYN-14-UI $($Matches[2])"
 }
