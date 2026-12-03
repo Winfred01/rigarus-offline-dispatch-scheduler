@@ -1,6 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
 import type { ScheduleView } from "./schedule";
+import { ScheduleNavigation } from "./schedule-navigation";
+import { assignmentWorkItem } from "./project-assignment";
+import type { AssignmentSeed } from "./assignment-fields";
 import { Dialog } from "./dialog";
 import { DayRecommendationPreview } from "./day-recommendation-preview";
 import { DayEditor } from "./day-editor";
@@ -71,6 +74,8 @@ export function DayWorkbench({
   onDay,
   target,
   onLegacy,
+  assignmentSeed,
+  onSeedConsumed,
 }: {
   view: ScheduleView;
   onView: (v: ScheduleView) => void;
@@ -78,6 +83,8 @@ export function DayWorkbench({
   onDay: (d: string) => void;
   target?: SavedTarget;
   onLegacy: () => void;
+  assignmentSeed?: AssignmentSeed;
+  onSeedConsumed: () => void;
 }) {
   const [span, setSpan] = useState<1 | 4 | "gantt">(1);
   const [weeks, setWeeks] = useState(12);
@@ -98,7 +105,7 @@ export function DayWorkbench({
   const [workId, setWorkId] = useState(""),
     [kind, setKind] = useState<SavedKind>("FullDayDraft"),
     [identity, setIdentity] = useState("");
-  const [editor, setEditor] = useState<{ id?: number }>();
+  const [editor, setEditor] = useState<{ id?: number; workItemId?: number }>();
   const [transaction, setTransaction] = useState(false);
   const [restore, setRestore] = useState(false);
   const [focusKey, setFocusKey] = useState<string>(),
@@ -158,6 +165,17 @@ export function DayWorkbench({
         if (alive.current && epoch.current.current(ticket)) setBusy(false);
       });
   }, [rangeKey, attempt]);
+  useEffect(() => {
+    if (!assignmentSeed || busy || !data) return;
+    try {
+      const workItemId = assignmentWorkItem(data.work_items, assignmentSeed);
+      setDetail(undefined);
+      setEditor({ workItemId });
+    } catch (failure) {
+      setError(String(failure));
+    }
+    onSeedConsumed();
+  }, [assignmentSeed, busy, data, onSeedConsumed]);
   function navigate(next: string) {
     epoch.current.next();
     cue.clear();
@@ -400,36 +418,7 @@ export function DayWorkbench({
     <main className="schedule-page project-master day-workbench">
       <p className="breadcrumb">Schedule / {view} / Full Day workbench</p>
       <h1>{view}</h1>
-      <nav className="view-tabs" aria-label="Schedule views">
-        {(
-          [
-            "Job Schedule",
-            "Crew Board",
-            "Rig Board",
-            "Employee Week",
-            "Needs Attention",
-            "Weekend Approvals",
-            "Working calendars",
-          ] as const
-        ).map((v) => (
-          <button
-            key={v}
-            aria-current={v === view ? "page" : undefined}
-            onClick={() => onView(v)}
-          >
-            {v}
-          </button>
-        ))}
-        <button
-          disabled
-          title="Validated immutable Published snapshots are not implemented. Draft versions are available below."
-        >
-          Published History — unavailable
-        </button>
-        <button id="legacy-schedule-mode" onClick={onLegacy}>
-          Legacy compatibility
-        </button>
-      </nav>
+      <ScheduleNavigation view={view} onView={onView} onLegacy={onLegacy} />
       <p className="preview-pending">
         <strong>Full Day workbench · Draft / Validation pending</strong> —
         saved-record views. Legacy AM/PM is retained for review. The independent
@@ -1140,12 +1129,18 @@ export function DayWorkbench({
       {editor && (
         <DayEditor
           id={editor.id}
+          initialWorkItemId={editor.workItemId}
           day={day}
           works={data?.work_items ?? []}
           crews={data?.crews ?? []}
           people={data?.people ?? []}
           onSaved={refreshSaved}
-          onClose={() => setEditor(undefined)}
+          onClose={() => {
+            setEditor(undefined);
+            requestAnimationFrame(() =>
+              document.getElementById("open-day-editor")?.focus(),
+            );
+          }}
         />
       )}
       {restore && (

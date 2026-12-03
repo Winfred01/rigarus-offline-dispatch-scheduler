@@ -20,6 +20,7 @@ import { weekCells } from "./week-cells";
 import { StaffingPanel, staffingLabel } from "./staffing";
 import { EmployeeWeek } from "./employee-week";
 import { DayWorkbench } from "./day-workbench";
+import { ScheduleNavigation } from "./schedule-navigation";
 import type { SavedTarget } from "./workbench-state";
 import {
   WorkingCalendar,
@@ -53,6 +54,7 @@ export type ScheduleView =
   | "Needs Attention"
   | "Weekend Approvals"
   | "Actual Staffing"
+  | "Legacy compatibility"
   | "Overview"
   | "Employee Week"
   | "Working calendars";
@@ -71,18 +73,25 @@ export const publishBlockers = [
   "No validated immutable Published snapshot exists (#17/#32). Formal export is unavailable.",
 ];
 
-type ScheduleProps = Omit<Parameters<typeof LegacySchedule>[0], "target"> & {
+type ScheduleProps = Omit<
+  Parameters<typeof LegacySchedule>[0],
+  "target" | "onModernView" | "onLegacy" | "compatibility"
+> & {
   target?: SavedTarget;
+  seed?: AssignmentSeed;
+  onSeedConsumed: () => void;
 };
 export function Schedule(props: ScheduleProps) {
-  const [legacy, setLegacy] = useState(false);
-  const [ignoredSeed, setIgnoredSeed] = useState<AssignmentSeed>();
-  useEffect(() => {
-    if (props.target) setLegacy(false);
-  }, [props.target]);
+  const legacy =
+    props.view === "Legacy compatibility" || props.view === "Overview";
+  const openLegacy = () => {
+    props.onView("Legacy compatibility");
+  };
+  const openModern = (view: ScheduleView) => {
+    props.onView(view);
+  };
   if (
     !legacy &&
-    (!props.seed || props.seed === ignoredSeed) &&
     !["Overview", "Employee Week", "Working calendars"].includes(props.view)
   )
     return (
@@ -92,20 +101,20 @@ export function Schedule(props: ScheduleProps) {
         day={props.day}
         onDay={props.onDay}
         target={props.target}
-        onLegacy={() => setLegacy(true)}
+        assignmentSeed={props.seed}
+        onSeedConsumed={props.onSeedConsumed}
+        onLegacy={openLegacy}
       />
     );
   return (
     <>
-      {props.view !== "Employee Week" && props.view !== "Working calendars" && (
+      {legacy && (
         <div className="legacy-mode-banner">
           <strong>Legacy AM/PM compatibility</strong> — retained historical
           workflow, not new Full Day scheduling.{" "}
           <button
             onClick={() => {
-              setIgnoredSeed(props.seed);
-              setLegacy(false);
-              props.onView("Job Schedule");
+              openModern("Job Schedule");
             }}
           >
             Open Full Day workbench
@@ -114,7 +123,15 @@ export function Schedule(props: ScheduleProps) {
       )}
       <LegacySchedule
         {...props}
-        seed={props.seed === ignoredSeed ? undefined : props.seed}
+        view={
+          props.view === "Legacy compatibility" ? "Job Schedule" : props.view
+        }
+        onView={(view) =>
+          props.onView(view === "Job Schedule" ? "Legacy compatibility" : view)
+        }
+        onModernView={openModern}
+        onLegacy={openLegacy}
+        compatibility={legacy}
         target={
           props.target && props.target.record_kind !== "FullDayDraft"
             ? { id: props.target.id, date: props.target.date ?? props.day }
@@ -126,7 +143,6 @@ export function Schedule(props: ScheduleProps) {
 }
 
 function LegacySchedule({
-  seed,
   target,
   view,
   onView,
@@ -135,8 +151,10 @@ function LegacySchedule({
   employeeId,
   onEmployee,
   onLocate,
+  onModernView,
+  onLegacy,
+  compatibility,
 }: {
-  seed?: AssignmentSeed;
   target?: { id: number; date: string };
   view: ScheduleView;
   onView: (view: ScheduleView) => void;
@@ -145,6 +163,9 @@ function LegacySchedule({
   employeeId: number;
   onEmployee: (id: number) => void;
   onLocate: (target: SavedTarget) => void;
+  onModernView: (view: ScheduleView) => void;
+  onLegacy: () => void;
+  compatibility: boolean;
 }) {
   const setDay = onDay;
   const [dateField, setDateField] = useState(day);
@@ -218,20 +239,6 @@ function LegacySchedule({
       locateCue.dispose();
     };
   }, []);
-  useEffect(() => {
-    if (seed) {
-      setEditor({
-        id: null,
-        project_id: seed.projectId,
-        work_item_id: seed.workItemId,
-        crew_id: 0,
-        local_date: day,
-        slot: "AM",
-        notes: "",
-      });
-      setSelected(undefined);
-    }
-  }, [seed]);
   useEffect(() => {
     if (!editor && selected && !busy) {
       const card = document.getElementById(`assignment-${selected}`);
@@ -553,26 +560,14 @@ function LegacySchedule({
     );
   };
   const navigation = (
-    <nav className="view-tabs" aria-label="Schedule views">
-      {(
-        [
-          "Overview",
-          "Job Schedule",
-          "Crew Board",
-          "Employee Week",
-          "Working calendars",
-        ] as const
-      ).map((name) => (
-        <button
-          key={name}
-          aria-current={name === view ? "page" : undefined}
-          disabled={controlsDisabled}
-          onClick={() => onView(name)}
-        >
-          {name}
-        </button>
-      ))}
-    </nav>
+    <ScheduleNavigation
+      view={view}
+      onView={onModernView}
+      onLegacy={onLegacy}
+      compatibility={compatibility}
+      disabled={controlsDisabled}
+      onOverview={compatibility ? () => onView("Overview") : undefined}
+    />
   );
   if (view === "Working calendars")
     return <WorkingCalendar navigation={navigation} />;
