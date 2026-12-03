@@ -50,10 +50,12 @@ export function DailyEvidence({
   employee = false,
   navigation,
   initialEmployeeId = 0,
+  embedded = false,
 }: {
   employee?: boolean;
   navigation?: ReactNode;
   initialEmployeeId?: number;
+  embedded?: boolean;
 }) {
   const [scope, setScope] = useState<EvidenceScope>(
     employee ? "Employee" : "Crew",
@@ -206,12 +208,21 @@ export function DailyEvidence({
     }
   };
   const caption = employee ? "Employee availability" : "Working calendars";
+  const Container = embedded ? "section" : "main";
   return (
-    <main className="schedule-page project-master daily-evidence-page">
-      <p className="breadcrumb">
-        {employee ? "People / Availability" : "Schedule / Working calendars"}
-      </p>
-      <h1>{caption}</h1>
+    <Container className="schedule-page project-master daily-evidence-page">
+      {!embedded && (
+        <p className="breadcrumb">
+          {employee ? "People / Availability" : "Schedule / Working calendars"}
+        </p>
+      )}
+      {embedded ? (
+        <h2>
+          {people.find((p) => p.id === id)?.name ?? caption} · Availability
+        </h2>
+      ) : (
+        <h1>{caption}</h1>
+      )}
       {navigation}
       <p>
         <strong>Full Day — Daily Evidence · Read only.</strong> Explicit daily
@@ -291,38 +302,42 @@ export function DailyEvidence({
         <p role="alert">Choose a valid local date (YYYY-MM-DD).</p>
       )}
       <div className="search-controls">
-        <label>
-          Find {scope.toLowerCase()}
-          <input
-            id="daily-evidence-search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </label>
-        <label>
-          {scope}
-          <select
-            id="daily-evidence-owner"
-            disabled={rosterBusy || !!rosterError || !options.length}
-            value={id || ""}
-            onChange={(e) => setId(Number(e.target.value))}
-          >
-            <option value="" disabled>
-              Choose {scope.toLowerCase()}
-            </option>
-            {options
-              .filter(
-                (o) =>
-                  o.id === id ||
-                  o.label.toLowerCase().includes(search.toLowerCase()),
-              )
-              .map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.label}
+        {!embedded && (
+          <>
+            <label>
+              Find {scope.toLowerCase()}
+              <input
+                id="daily-evidence-search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </label>
+            <label>
+              {scope}
+              <select
+                id="daily-evidence-owner"
+                disabled={rosterBusy || !!rosterError || !options.length}
+                value={id || ""}
+                onChange={(e) => setId(Number(e.target.value))}
+              >
+                <option value="" disabled>
+                  Choose {scope.toLowerCase()}
                 </option>
-              ))}
-          </select>
-        </label>
+                {options
+                  .filter(
+                    (o) =>
+                      o.id === id ||
+                      o.label.toLowerCase().includes(search.toLowerCase()),
+                  )
+                  .map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {o.label}
+                    </option>
+                  ))}
+              </select>
+            </label>
+          </>
+        )}
         <button
           id="reload-daily-evidence"
           disabled={busy || rosterBusy || !id || !!rosterError}
@@ -330,12 +345,14 @@ export function DailyEvidence({
         >
           Reload daily evidence
         </button>
-        <button
-          disabled={rosterBusy}
-          onClick={() => setRosterRetry((n) => n + 1)}
-        >
-          Reload owners
-        </button>
+        {(!embedded || rosterError) && (
+          <button
+            disabled={rosterBusy}
+            onClick={() => setRosterRetry((n) => n + 1)}
+          >
+            Reload owners
+          </button>
+        )}
       </div>
       {!!search &&
         !options.some((o) =>
@@ -397,8 +414,16 @@ export function DailyEvidence({
                   {entry && (
                     <>
                       <small>{entry.review_status}</small>
-                      <small>AM: {evidenceText(entry.legacy_am.state)}</small>
-                      <small>PM: {evidenceText(entry.legacy_pm.state)}</small>
+                      <small>
+                        AM{" "}
+                        {entry.legacy_am.state === "Unknown"
+                          ? "—"
+                          : evidenceText(entry.legacy_am.state)}{" "}
+                        · PM{" "}
+                        {entry.legacy_pm.state === "Unknown"
+                          ? "—"
+                          : evidenceText(entry.legacy_pm.state)}
+                      </small>
                     </>
                   )}
                 </button>
@@ -408,8 +433,8 @@ export function DailyEvidence({
             })}
           </div>
           <p>
-            Click a date to inspect stored evidence. No daily availability or
-            recurrence writes are enabled.
+            — means no recorded legacy evidence. Click a date to inspect stored
+            evidence. No daily availability or recurrence writes are enabled.
           </p>
           <button
             disabled
@@ -588,6 +613,6 @@ export function DailyEvidence({
           </button>
         </Dialog>
       )}
-    </main>
+    </Container>
   );
 }

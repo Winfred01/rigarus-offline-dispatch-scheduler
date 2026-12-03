@@ -245,7 +245,9 @@ export function EmployeeRoster({
                 if (!busy) void refresh(search);
               }}
             >
-              <label htmlFor="employee-search">Employee name</label>
+              <label htmlFor="employee-search">
+                Employee name, ID or Home Crew
+              </label>
               <div className="search-controls">
                 <input
                   id="employee-search"
@@ -263,19 +265,13 @@ export function EmployeeRoster({
                 <table aria-label="Employee records">
                   <thead>
                     <tr>
-                      {[
-                        "Employee",
-                        "Home crew",
-                        "Skill level",
-                        "Foreman eligibility",
-                        "Driver",
-                        "Status",
-                        "Action",
-                      ].map((label) => (
-                        <th key={label} scope="col">
-                          {label}
-                        </th>
-                      ))}
+                      {["Employee", "Home crew", "Profile / status"].map(
+                        (label) => (
+                          <th key={label} scope="col">
+                            {label}
+                          </th>
+                        ),
+                      )}
                     </tr>
                   </thead>
                   <tbody>
@@ -297,36 +293,39 @@ export function EmployeeRoster({
                             >
                               {employee.name}
                             </button>
+                            <small>Employee #{employee.id}</small>
+                            <div>
+                              <button
+                                className="job-link"
+                                disabled={busy}
+                                onClick={() => onOpenWeek(employee.id)}
+                              >
+                                Employee Week
+                              </button>
+                              <button
+                                className="job-link"
+                                aria-label={"Edit " + employee.name}
+                                disabled={busy}
+                                onClick={() => edit(employee)}
+                              >
+                                Edit
+                              </button>
+                            </div>
                           </td>
                           <td>
                             {crew
                               ? crewLabel(crew)
                               : "Crew #" + employee.home_crew_id}
                           </td>
-                          <td>{employee.skill_level}</td>
                           <td>
-                            {employee.foreman_eligible
-                              ? "Eligible"
-                              : "Not eligible"}
-                          </td>
-                          <td>{employee.driver_status}</td>
-                          <td>{employee.active ? "Active" : "Inactive"}</td>
-                          <td>
-                            <button
-                              className="job-link"
-                              disabled={busy}
-                              onClick={() => onOpenWeek(employee.id)}
-                            >
-                              Employee Week
-                            </button>
-                            <button
-                              className="job-link"
-                              aria-label={"Edit " + employee.name}
-                              disabled={busy}
-                              onClick={() => edit(employee)}
-                            >
-                              Edit
-                            </button>
+                            <div>Level {employee.skill_level}</div>
+                            <div>
+                              {employee.foreman_eligible
+                                ? "Foreman eligible"
+                                : "Foreman not eligible"}
+                            </div>
+                            <div>Driver: {employee.driver_status}</div>
+                            <div>{employee.active ? "Active" : "Inactive"}</div>
                           </td>
                         </tr>
                       );
@@ -348,6 +347,7 @@ export function EmployeeRoster({
             <DailyEvidence
               key={selectedEmployee}
               employee
+              embedded
               initialEmployeeId={selectedEmployee}
             />
           ) : (

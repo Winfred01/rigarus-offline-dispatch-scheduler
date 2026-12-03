@@ -1393,7 +1393,7 @@ kbd {
 }
 .employee-directory-calendar {
   display: grid;
-  grid-template-columns: minmax(360px, 0.8fr) minmax(0, 1.2fr);
+  grid-template-columns: minmax(320px, 0.72fr) minmax(0, 1.28fr);
   gap: 18px;
 }
 .employee-directory-calendar .daily-evidence-page {
@@ -1406,17 +1406,42 @@ kbd {
 }
 .month-grid {
   display: grid;
-  grid-template-columns: repeat(7, minmax(110px, 1fr));
-  min-width: 770px;
+  grid-template-columns: repeat(7, minmax(84px, 1fr));
+  min-width: 588px;
   gap: 6px;
 }
 .month-day {
-  min-height: 120px;
+  min-height: 92px;
   padding: 8px;
   text-align: left;
   color: #19283e;
   background: #fff;
   border: 1px solid #d7e1ef;
+}
+.month-day.working-Available {
+  background: #edf8f1;
+}
+.month-day.working-Unavailable {
+  background: #fff0ed;
+}
+.month-day.working-Unknown {
+  background: #f5f7fa;
+}
+.employee-directory-calendar td small {
+  display: block;
+}
+.week-toolbar [aria-label="Schedule span"] button,
+.week-toolbar [aria-label="Availability span"] button {
+  background: #fff;
+  color: #19283e;
+  border: 1px solid #d7e1ef;
+  margin-right: 3px;
+}
+.week-toolbar [aria-label="Schedule span"] button[aria-pressed="true"],
+.week-toolbar [aria-label="Availability span"] button[aria-pressed="true"] {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
 }
 .month-day strong,
 .month-day small {
