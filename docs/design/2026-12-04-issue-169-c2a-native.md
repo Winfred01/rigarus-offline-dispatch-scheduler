@@ -110,3 +110,15 @@ COM identity, native UDF, Source, persistence, exclusivity and exit checks.
 Add a regression for the observed empty label and wrong-path/other-label cases.
 This is stronger path identity than prefix containment and no production default
 or migration authorization. Commit this evidence-based delta before code.
+
+## Independent cases after a refused qualification
+
+If the peer's actual HRESULT is unclassified, retain the qualifier's FAIL and
+the strict error contract. Do not add a generic error to a success whitelist.
+Already verified, task-created fixtures with a recorded normal owner exit may
+support separate bounded reopen/different-store observations through the existing
+child protocol. They are not a retry of the failed access or a full-parent PASS.
+The diagnostic driver validates the exact executable/hash/source, original failed
+context, protected evidence hashes and fresh child phase names. It closes only
+its exact owned children and reports overall qualification failed, both gates
+false and Verified Quiescent false even when independent cases succeed.
