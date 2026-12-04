@@ -287,13 +287,16 @@ fn child(root: &Path, session: &str, phase: &str) -> Result<Value, String> {
     let (exit_tx, exit_rx) = mpsc::channel();
     let exit_handler = BrowserProcessExitedEventHandler::create(Box::new(move |sender, args| {
         let mut pid = 0;
+        let mut kind = COREWEBVIEW2_BROWSER_PROCESS_EXIT_KIND::default();
         if let (Some(sender), Some(args)) = (sender, args) {
             unsafe {
                 args.BrowserProcessId(&mut pid)?;
+                args.BrowserProcessExitKind(&mut kind)?;
             }
             let _ = exit_tx.send((
                 pid,
                 sender.cast::<IUnknown>()?.as_raw() as usize == native_env_id,
+                kind.0,
             ));
         }
         Ok(())
@@ -462,12 +465,16 @@ fn child(root: &Path, session: &str, phase: &str) -> Result<Value, String> {
     )?;
     let deadline = Instant::now() + BUDGET + BUDGET + BUDGET;
     while !root.join(format!("close-{phase}.json")).exists() {
+        require(
+            unsafe { WaitForSingleObject(browser.0, 0) } != WAIT_OBJECT_0,
+            "Browser exited before requested close",
+        )?;
         require(Instant::now() < deadline, "Controller close deadline")?;
         tick(&mut app);
     }
     window.close().map_err(|e| format!("Close:{e:?}"))?;
     let deadline = Instant::now() + BUDGET;
-    let (exit_pid, sender_match) = loop {
+    let (exit_pid, sender_match, exit_kind) = loop {
         if let Ok(value) = exit_rx.try_recv() {
             break value;
         }
@@ -475,6 +482,10 @@ fn child(root: &Path, session: &str, phase: &str) -> Result<Value, String> {
         tick(&mut app);
     };
     require(exit_pid == pid && sender_match, "Exit identity mismatch")?;
+    require(
+        exit_kind == COREWEBVIEW2_BROWSER_PROCESS_EXIT_KIND_NORMAL.0,
+        "Browser failed rather than completing normal shutdown",
+    )?;
     require(
         unsafe { WaitForSingleObject(browser.0, 0) } == WAIT_OBJECT_0,
         "Browser still alive after callback",
@@ -484,7 +495,7 @@ fn child(root: &Path, session: &str, phase: &str) -> Result<Value, String> {
             .map_err(|e| format!("Remove exit handler:{e:?}"))?;
     }
     Ok(
-        json!({"state":"PASS","phase":phase,"profile":profile,"runtime":version,"source":source,"storage":storage,"native_profile":native_profile,"denied_events":denied_events,"browser_pid":pid,"exit_pid":exit_pid,"exit_sender_match":sender_match,"browser_handle_signalled":true,"injected_environment_match":true}),
+        json!({"state":"PASS","phase":phase,"profile":profile,"runtime":version,"source":source,"storage":storage,"native_profile":native_profile,"denied_events":denied_events,"browser_pid":pid,"exit_pid":exit_pid,"exit_kind":exit_kind,"exit_sender_match":sender_match,"browser_handle_signalled":true,"injected_environment_match":true}),
     )
 }
 
