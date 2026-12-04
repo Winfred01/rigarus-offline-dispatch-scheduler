@@ -74,9 +74,11 @@ Verified Quiescent producer:
 4. Recheck only within the same live session; changed input or stale session
    rejects. Closing/restart revokes the in-memory report. Exported JSON is always
    non-authoritative (`usable=false`); no report is a bearer migration permit.
-5. Separate fixed gated sidecar CLI for one bounded observation via stdin,
+5. Separate fixed gated sidecar CLI for one bounded observation argument,
    fixed database from the controlled smoke root; no HTTP/React arbitrary-path
    bridge, SQL input, new permission or existing startup behavior change.
+   Only sanitized IDs/enums are accepted, not business payloads. A bounded
+   argument avoids an open stdin pipe creating an unbounded protocol wait.
 6. No C0 result is changed. Even a held, verified backend reservation or valid
    historical SafetyPoint leaves WebView Unsupported and migration false.
 
