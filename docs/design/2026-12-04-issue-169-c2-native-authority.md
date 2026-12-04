@@ -156,6 +156,24 @@ independent authoritative evidence settles them; missing later files do not prov
 that no network bytes were sent. Local C2 records do not replace existing day/
 Apply/Restore receipts, pending archives or153 journals.
 
+The proposed new owned-store mode needs a separately reviewed **native day-editor
+journal adapter**, not merely a second log written after the existing localStorage
+call. In that new mode, every legitimate business intent is registered through
+the native adapter before dispatch; browser state is a non-authoritative view.
+Legacy localStorage request keys remain read-only blocking evidence, not silently
+adopted or removed. A claimed renderer empty view never substitutes for this
+complete producer/ingress invariant. Existing ordinary-profile behavior remains
+unchanged. This persistence change is part of C2-B approval, not delivered here.
+
+Persist an unclean-boot/session-open marker before enabling any write producer;
+seal session-closed only after all admitted work and durable outcomes are accounted
+for. On startup, missing/corrupt/mismatched boot inventory or an unclosed session
+keeps write ingress frozen while independent validation runs. Losing an intent
+file cannot be interpreted as a clean previous boot. Normal filesystem durability
+is an explicit assumption requiring real fault qualification; this design does
+not detect an adversarial rollback of an entire internally consistent filesystem
+or prove arbitrary hardware honors flush. Unknown evidence blocks, not repairs.
+
 Use exclusive, append-only per-request events and strict sequence/identity/digest
 validation; retain torn/unknown files and stop admission. Hashes detect accidental
 changes, not an adversarial local administrator. No auto compaction/retention,
