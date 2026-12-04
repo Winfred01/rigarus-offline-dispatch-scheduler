@@ -92,3 +92,21 @@ Protected130D10 and153 recovery protocols are outside all test paths.
 Installed/offline Windows qualification remains BLOCKED;153 R13/R14/R19 NOT RUN.
 Actual results will be recorded in a separate acceptance document, not inferred
 from this plan or the four source checks in184.
+
+## Native-evidence contract correction before affected code
+
+Native run3 at535834a confirms identical injected/native COM IUnknown and a
+canonical ProfilePath inside the new UDF, but ProfileName is empty. The original
+probe's nonempty-name assertion is an invalid extra assumption, not a failed
+SDK call. Locked wry only sets ProfileName when explicitly supplied; this probe
+supplies none. Microsoft's Profile reference describes a name separately from
+the full profile directory path and does not establish nonempty names as identity.
+
+Correct only this standalone default-profile contract: require the canonical
+native path to equal the exact owned `UDF/EBWebView/Default` directory, plus
+native label empty or case-insensitive Default. Preserve the actual label in
+evidence; do not fabricate a supplied name or accept another path/profile. Keep
+COM identity, native UDF, Source, persistence, exclusivity and exit checks.
+Add a regression for the observed empty label and wrong-path/other-label cases.
+This is stronger path identity than prefix containment and no production default
+or migration authorization. Commit this evidence-based delta before code.
