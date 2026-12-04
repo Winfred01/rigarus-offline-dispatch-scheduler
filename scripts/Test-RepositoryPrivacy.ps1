@@ -12,7 +12,8 @@ $allowedSource = '^(?:src|tests)/[A-Za-z0-9_.-]+/(?:[A-Za-z0-9_.-]+/)*[A-Za-z0-9
 $allowedBackend = '^src/Rigarus\.Backend/(?:pyproject\.toml|uv\.lock|tests/fixtures/legacy_ef_schema\.sql|(?:rigarus_backend|tests)/(?:[A-Za-z0-9_]+/)*[A-Za-z0-9_]+\.py)$'
 $allowedTauri = '^src/Rigarus\.Tauri/(?:index\.html|(?:package(?:-lock)?|tsconfig)\.json|src/[A-Za-z0-9_-]+\.(?:ts|tsx|css)|tests/[A-Za-z0-9_-]+\.test\.mjs|src-tauri/(?:Cargo\.(?:toml|lock)|build\.rs|tauri\.conf\.json|icons/icon\.ico|src/[A-Za-z0-9_-]+\.rs))$'
 $allowedDocs = '^(?:docs/|samples/synthetic-only/)(?:[A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+\.md$'
-$allowedAutomation = '^(?:\.github/(?:workflows/ci\.yml|pull_request_template\.md|ISSUE_TEMPLATE/(?:config\.yml|feature\.yml|bug\.yml))|\.config/dotnet-tools\.json|scripts/[A-Za-z0-9_.-]+\.ps1)$'
+$allowedAutomation = '^(?:\.github/(?:workflows/(?:ci|c2a-native)\.yml|pull_request_template\.md|ISSUE_TEMPLATE/(?:config\.yml|feature\.yml|bug\.yml))|\.config/dotnet-tools\.json|scripts/[A-Za-z0-9_.-]+\.ps1)$'
+$allowedNativeProbe = '^tests/Rigarus\.NativeCapability/(?:Cargo\.(?:toml|lock)|build\.rs|tauri\.conf\.json|src/main\.rs|web/index\.html)$'
 # Owner-requested native EXE evidence: visually reviewed synthetic captures only.
 # Exact paths AND staged blob identities; this does not allow arbitrary images.
 $nativeEvidence = [System.Collections.Generic.Dictionary[string,string]]::new([System.StringComparer]::Ordinal)
@@ -70,7 +71,8 @@ foreach ($file in $files) {
     if ($file -match '(?i)(RIGARUS_OFFLINE_WINDOWS_PROJECT_PLAN|RIGARUS_DEVELOPMENT_DEMO_DELIVERY_PLAYBOOK|chat[-_ ]?export|/(?:data|attachments|logs|backups|imports|exports|bin|obj)/)' -or
         ($file -cnotmatch $allowedRoot -and $file -cnotmatch $allowedSource -and
          $file -cnotmatch $allowedBackend -and $file -cnotmatch $allowedTauri -and
-         $file -cnotmatch $allowedDocs -and $file -cnotmatch $allowedAutomation)) {
+         $file -cnotmatch $allowedDocs -and $file -cnotmatch $allowedAutomation -and
+         $file -cnotmatch $allowedNativeProbe)) {
         throw "Unexpected staged path: $file"
     }
 }

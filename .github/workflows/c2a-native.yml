@@ -1,0 +1,66 @@
+name: C2-A standalone qualification build
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'tests/Rigarus.NativeCapability/**'
+      - 'scripts/Test-NativeCapability.ps1'
+      - '.github/workflows/c2a-native.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe-build:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: rustup toolchain install 1.95.0 --profile minimal --component rustfmt
+      - name: Verify frozen registry lock parity
+        run: ./scripts/Test-NativeCapability.ps1
+      - name: Check formatting
+        id: formatting
+        continue-on-error: true
+        run: cargo +1.95.0 fmt --manifest-path tests/Rigarus.NativeCapability/Cargo.toml --check
+      - name: Compile exact locked standalone executable
+        run: cargo +1.95.0 build --release --locked --manifest-path tests/Rigarus.NativeCapability/Cargo.toml
+      - name: Unit contracts (not native qualification)
+        run: cargo +1.95.0 test --release --locked --manifest-path tests/Rigarus.NativeCapability/Cargo.toml
+      - name: Preserve formatter output for correction
+        if: always() && steps.formatting.outcome == 'failure'
+        run: cargo +1.95.0 fmt --manifest-path tests/Rigarus.NativeCapability/Cargo.toml
+      - name: Reject source changes and record binary identity
+        run: |
+          git diff --exit-code
+          if ($LASTEXITCODE -ne 0) { throw 'Source formatting or lock differs; commit corrections and rebuild before native use.' }
+          New-Item -ItemType Directory -Path artifacts/c2a-probe -Force | Out-Null
+          $exe = 'tests/Rigarus.NativeCapability/target/release/rigarus-native-capability.exe'
+          Copy-Item -LiteralPath $exe -Destination artifacts/c2a-probe/
+          & $exe identity | Set-Content artifacts/c2a-probe/identity.json -Encoding utf8
+          if ($LASTEXITCODE -ne 0) { throw 'Probe identity failed.' }
+          Get-FileHash -Algorithm SHA256 $exe | Select-Object Hash | ConvertTo-Json | Set-Content artifacts/c2a-probe/sha256.json -Encoding utf8
+      - uses: actions/upload-artifact@v7
+        if: success()
+        with:
+          name: c2a-standalone-native-probe
+          path: artifacts/c2a-probe/
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: c2a-source-corrections
+          path: |
+            tests/Rigarus.NativeCapability/src/main.rs
+            tests/Rigarus.NativeCapability/build.rs
+          if-no-files-found: error
+          retention-days: 7
