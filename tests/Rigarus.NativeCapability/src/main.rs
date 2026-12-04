@@ -19,7 +19,7 @@ use webview2_com::{
 };
 use windows::{
     Win32::{
-        Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0},
+        Foundation::{CloseHandle, HANDLE, HWND, WAIT_OBJECT_0},
         System::{
             Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize},
             Threading::{
@@ -28,7 +28,8 @@ use windows::{
             },
         },
         UI::WindowsAndMessaging::{
-            DispatchMessageW, MSG, PM_REMOVE, PeekMessageW, TranslateMessage,
+            CreateWindowExW, DestroyWindow, DispatchMessageW, MSG, PM_REMOVE, PeekMessageW,
+            TranslateMessage, WS_OVERLAPPEDWINDOW,
         },
     },
     core::{IUnknown, Interface, PCWSTR, PWSTR},
@@ -191,6 +192,15 @@ impl Drop for Apartment {
     }
 }
 
+struct OwnedWindow(HWND);
+impl Drop for OwnedWindow {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = DestroyWindow(self.0);
+        }
+    }
+}
+
 fn child(root: &Path, session: &str, phase: &str) -> Result<Value, String> {
     let (marker, pair) = validate(root, session, phase)?;
     let profile = if pair == "a" {
@@ -217,14 +227,23 @@ fn child(root: &Path, session: &str, phase: &str) -> Result<Value, String> {
     if phase == "a-contender" {
         // Environment construction alone need not connect to the browser.
         // Attempt a controller on our exact owned HWND and retain native HRESULT.
-        let mut app = tauri::Builder::default()
-            .build(tauri::generate_context!())
-            .map_err(|e| format!("Contender app:{e:?}"))?;
-        let window = tauri::WindowBuilder::new(&app, "contender")
-            .title("C2-A Owned Synthetic Contender")
-            .build()
-            .map_err(|e| format!("Contender HWND:{e:?}"))?;
-        let hwnd = window.hwnd().map_err(|e| e.to_string())?;
+        let window = OwnedWindow(unsafe {
+            CreateWindowExW(
+                Default::default(),
+                windows::core::w!("STATIC"),
+                windows::core::w!("C2-A Owned Synthetic Contender"),
+                WS_OVERLAPPEDWINDOW,
+                0,
+                0,
+                640,
+                480,
+                None,
+                None,
+                None,
+                None,
+            )
+            .map_err(|e| format!("Contender HWND:{e:?}"))?
+        });
         let (tx, rx) = mpsc::channel();
         let handler = ControllerHandler::create(Box::new(move |hr, controller| {
             let value = hr
@@ -233,7 +252,7 @@ fn child(root: &Path, session: &str, phase: &str) -> Result<Value, String> {
             let _ = tx.send(value);
             Ok(())
         }));
-        let start = unsafe { env.CreateCoreWebView2Controller(hwnd, &handler) };
+        let start = unsafe { env.CreateCoreWebView2Controller(window.0, &handler) };
         let result = if let Err(e) = start {
             Err(format!("0x{:08X}", e.code().0 as u32))
         } else {
@@ -243,7 +262,7 @@ fn child(root: &Path, session: &str, phase: &str) -> Result<Value, String> {
                     break result;
                 }
                 require(Instant::now() < deadline, "Contender controller timeout")?;
-                app.run_iteration(|_, _| {});
+                pump();
             }
         };
         if let Ok(Some(controller)) = &result {
@@ -251,7 +270,6 @@ fn child(root: &Path, session: &str, phase: &str) -> Result<Value, String> {
                 controller.Close().map_err(|e| e.to_string())?;
             }
         }
-        window.close().map_err(|e| e.to_string())?;
         return Ok(match result {
             Err(code) => {
                 json!({"state":"ControllerRejected","hresult":code,"phase":phase,"profile":profile})
