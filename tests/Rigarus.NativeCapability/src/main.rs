@@ -13,6 +13,7 @@ use std::{
 use tauri::{Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
 use webview2_com::{
     BrowserProcessExitedEventHandler, CoTaskMemPWSTR, CoreWebView2EnvironmentOptions,
+    CreateCoreWebView2ControllerCompletedHandler as ControllerHandler,
     CreateCoreWebView2EnvironmentCompletedHandler, ExecuteScriptCompletedHandler,
     Microsoft::Web::WebView2::Win32::*,
 };
@@ -214,7 +215,49 @@ fn child(root: &Path, session: &str, phase: &str) -> Result<Value, String> {
         }
     };
     if phase == "a-contender" {
-        return Ok(json!({"state":"UnexpectedEnvironmentSuccess","phase":phase}));
+        // Environment construction alone need not connect to the browser.
+        // Attempt a controller on our exact owned HWND and retain native HRESULT.
+        let mut app = tauri::Builder::default()
+            .build(tauri::generate_context!())
+            .map_err(|e| format!("Contender app:{e:?}"))?;
+        let window = tauri::WindowBuilder::new(&app, "contender")
+            .title("C2-A Owned Synthetic Contender")
+            .build()
+            .map_err(|e| format!("Contender HWND:{e:?}"))?;
+        let hwnd = window.hwnd().map_err(|e| e.to_string())?;
+        let (tx, rx) = mpsc::channel();
+        let handler = ControllerHandler::create(Box::new(move |hr, controller| {
+            let value = hr
+                .map(|_| controller)
+                .map_err(|e| format!("0x{:08X}", e.code().0 as u32));
+            let _ = tx.send(value);
+            Ok(())
+        }));
+        let start = unsafe { env.CreateCoreWebView2Controller(hwnd, &handler) };
+        let result = if let Err(e) = start {
+            Err(format!("0x{:08X}", e.code().0 as u32))
+        } else {
+            let deadline = Instant::now() + BUDGET;
+            loop {
+                if let Ok(result) = rx.try_recv() {
+                    break result;
+                }
+                require(Instant::now() < deadline, "Contender controller timeout")?;
+                app.run_iteration(|_, _| {});
+            }
+        };
+        if let Ok(Some(controller)) = &result {
+            unsafe {
+                controller.Close().map_err(|e| e.to_string())?;
+            }
+        }
+        window.close().map_err(|e| e.to_string())?;
+        return Ok(match result {
+            Err(code) => {
+                json!({"state":"ControllerRejected","hresult":code,"phase":phase,"profile":profile})
+            }
+            Ok(_) => json!({"state":"UnexpectedControllerSuccess","phase":phase,"profile":profile}),
+        });
     }
     let native_env7: ICoreWebView2Environment7 =
         env.cast().map_err(|e| format!("Environment7:{e:?}"))?;
@@ -511,7 +554,7 @@ fn close(root: &Path, phase: &str) -> Result<(), String> {
 
 fn valid_denial(value: &Value, code: i32, profile: &str) -> bool {
     code == 0
-        && value["state"] == "EnvironmentRejected"
+        && (value["state"] == "EnvironmentRejected" || value["state"] == "ControllerRejected")
         && value["hresult"] == EXPECTED_DENIAL
         && value["phase"] == "a-contender"
         && value["profile"] == profile
@@ -630,7 +673,10 @@ fn main() {
     match result {
         Ok(v) => {
             println!("{v}");
-            if v["state"] != "PASS" && v["state"] != "EnvironmentRejected" {
+            if v["state"] != "PASS"
+                && v["state"] != "EnvironmentRejected"
+                && v["state"] != "ControllerRejected"
+            {
                 std::process::exit(2);
             }
         }
@@ -661,6 +707,9 @@ mod tests {
     fn denial_requires_exact_hresult_process_outcome_and_identity() {
         let good = json!({"state":"EnvironmentRejected","hresult":EXPECTED_DENIAL,"phase":"a-contender","profile":"a"});
         assert!(valid_denial(&good, 0, "a"));
+        let mut controller = good.clone();
+        controller["state"] = json!("ControllerRejected");
+        assert!(valid_denial(&controller, 0, "a"));
         assert!(!valid_denial(&good, 2, "a"));
         assert!(!valid_denial(&good, 0, "b"));
         for (field, value) in [
