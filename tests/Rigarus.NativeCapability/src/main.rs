@@ -318,7 +318,7 @@ fn child(root: &Path, session: &str, phase: &str) -> Result<Value, String> {
             if url.host_str() == Some("c2a-denied.invalid") {
                 let _ = deny_tx.send("navigation");
             }
-            url.as_str() == "http://tauri.localhost/index.html"
+            url.as_str() == "http://tauri.localhost/"
         })
         .on_new_window(move |url, _| {
             if url.host_str() == Some("c2a-denied.invalid") {
@@ -391,7 +391,7 @@ fn child(root: &Path, session: &str, phase: &str) -> Result<Value, String> {
         tick(&mut app);
     };
     require(
-        source == format!("{ORIGIN}/index.html"),
+        source == format!("{ORIGIN}/"),
         "Native Source mismatch",
     )?;
     require(
