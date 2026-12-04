@@ -58,6 +58,11 @@ fn require(ok: bool, reason: &str) -> Result<(), String> {
     if ok { Ok(()) } else { Err(reason.to_owned()) }
 }
 
+fn profile_matches(name: &str, path: &Path, udf: &Path) -> bool {
+    (name.is_empty() || name.eq_ignore_ascii_case("Default"))
+        && path == udf.join("EBWebView").join("Default")
+}
+
 fn put(path: &Path, value: &Value) -> Result<(), String> {
     let bytes = serde_json::to_vec_pretty(value).map_err(|e| e.to_string())?;
     let mut f = OpenOptions::new()
@@ -392,13 +397,16 @@ fn child(root: &Path, session: &str, phase: &str) -> Result<Value, String> {
             let native_path = CoTaskMemPWSTR::from(path).to_string();
             let resolved = fs::canonicalize(&native_path);
             let contained = resolved.as_ref().is_ok_and(|p| p.starts_with(&expected_udf));
+            let exact_profile = resolved
+                .as_ref()
+                .is_ok_and(|p| profile_matches(&native_name, p, &expected_udf));
             eprintln!(
                 "C2A_NATIVE_PROFILE {}",
                 json!({"name":native_name,"path":native_path,"expected_udf":expected_udf,"resolved":format!("{resolved:?}"),"contained":contained})
             );
-            require(contained && !native_name.is_empty(), "Native browser Profile mismatch")
+            require(contained && exact_profile, "Native browser Profile mismatch")
                 .map_err(|_| windows::core::Error::from_hresult(windows::core::HRESULT(0x80004005u32 as i32)))?;
-            let native_profile = json!({"name":native_name,"path_within_udf":contained});
+            let native_profile = json!({"name":native_name,"path_within_udf":contained,"exact_default_path":exact_profile});
             let value = serde_json::to_string(&profile_owned).unwrap();
             let script = format!("(()=>{{const old=localStorage.getItem('rigarus.c2a.synthetic');localStorage.setItem('rigarus.c2a.synthetic',{value});return {{old,current:localStorage.getItem('rigarus.c2a.synthetic'),origin:location.origin}};}})()");
             let script = CoTaskMemPWSTR::from(script.as_str());
@@ -726,6 +734,16 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn default_profile_identity_requires_exact_owned_path_not_nonempty_label() {
+        let udf = Path::new(r"C:\C2A-Synthetic\a\webview");
+        let path = udf.join("EBWebView").join("Default");
+        assert!(profile_matches("", &path, udf));
+        assert!(profile_matches("Default", &path, udf));
+        assert!(!profile_matches("Other", &path, udf));
+        assert!(!profile_matches("", &udf.join("Other"), udf));
+        assert!(!profile_matches("", &path, Path::new(r"C:\C2A-Synthetic\b")));
+    }
     #[test]
     fn unknown_marker_fields_are_rejected() {
         assert!(
