@@ -51,11 +51,14 @@ class Observation(Exact):
 
 def parse(raw):
     require(isinstance(raw, str) and len(raw.encode("utf-8")) <= LIMIT, "C1_LIMIT")
-    value = json.loads(
-        raw,
-        object_pairs_hook=unique,
-        parse_constant=lambda _: require(False, "C1_INVALID_NUMBER"),
-    )
+    try:
+        value = json.loads(
+            raw,
+            object_pairs_hook=unique,
+            parse_constant=lambda _: require(False, "C1_INVALID_NUMBER"),
+        )
+    except RecursionError as error:
+        raise ValueError("C1_JSON_DEPTH") from error
     return Observation.model_validate(value)
 
 

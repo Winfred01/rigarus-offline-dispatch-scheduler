@@ -268,6 +268,12 @@ class AttestationTests(unittest.TestCase):
             with self.assertRaises(Exception):
                 Session(self.root)
 
+    def test_deep_json_cli_returns_bounded_unknown_without_traceback(self):
+        output = io.StringIO()
+        with redirect_stdout(output):
+            self.assertEqual(cli(self.db, "[" * 2000 + "]" * 2000), 2)
+        self.assertEqual(json.loads(output.getvalue())["state"], "Unknown/Mismatch")
+
     def test_unmarked_ordinary_profile_remains_unmarked_and_writable(self):
         other = self.root.parent / "ordinary/data/rigarus.db"
         storage.initialize_database(other)
