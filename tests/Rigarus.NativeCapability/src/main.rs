@@ -533,6 +533,11 @@ fn qualify(root: &Path) -> Result<Value, String> {
     )?;
     fs::create_dir(root.join("a")).map_err(|e| e.to_string())?;
     fs::create_dir(root.join("b")).map_err(|e| e.to_string())?;
+    // Environment creation can report UDF before the first controller creates it.
+    // Own the fresh directories before querying canonical native identity.
+    for pair in ["a", "b"] {
+        fs::create_dir(root.join(pair).join("webview")).map_err(|e| e.to_string())?;
+    }
     let mut a = spawn(&root, &marker.session, "a-first")?;
     let mut exits = Vec::new();
     let outcome = (|| -> Result<Value, String> {
