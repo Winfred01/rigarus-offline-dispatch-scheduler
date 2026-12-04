@@ -113,7 +113,7 @@ def schema_rows(c):
     return rows
 
 
-def validate(c):
+def _validate(c, schemas, *, exact_objects):
     rows = schema_rows(c)
     tables = frozenset(
         r[1] for r in rows if r[0] == "table" and not r[1].startswith("sqlite_")
@@ -130,8 +130,10 @@ def validate(c):
     schema = next(
         (
             s
-            for s in SCHEMAS
-            if s.migrations == history and s.tables == tables and s.sha256 == sha
+            for s in schemas
+            if s.migrations == history
+            and s.tables == tables
+            and (not exact_objects or s.sha256 == sha)
         ),
         None,
     )
@@ -160,6 +162,16 @@ def validate(c):
     except (ValueError, TypeError, AttributeError) as error:
         raise SchemaError("PROFILE_INVALID") from error
     return schema, identity
+
+
+def validate(c):
+    """Strict current compatibility admission, never an archive authorization."""
+    return _validate(c, SCHEMAS, exact_objects=True)
+
+
+def validate_v1(c):
+    """Frozen historical v1 semantics: actual DDL hash is checked by Manifest."""
+    return _validate(c, (SCHEMA21,), exact_objects=False)
 
 
 def dependencies(c):

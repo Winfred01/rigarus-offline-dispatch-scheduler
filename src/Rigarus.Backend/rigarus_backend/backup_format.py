@@ -20,7 +20,7 @@ from pydantic import (
 )
 
 from .day_backup import logical_digest
-from .schema_registry import SCHEMA21, backup_schema, validate as validate_schema
+from .schema_registry import SCHEMA21, backup_schema, validate_v1
 
 DB_LIMIT = 256 * 1024 * 1024
 ARCHIVE_LIMIT = DB_LIMIT + 128 * 1024
@@ -139,7 +139,7 @@ def schema_digest(c):
 
 
 def database_metadata(c, *, deadline, check):
-    schema, identity = validate_schema(c)
+    schema, identity = validate_v1(c)
     if (
         c.execute("PRAGMA integrity_check").fetchall() != [("ok",)]
         or c.execute("PRAGMA foreign_key_check").fetchone()

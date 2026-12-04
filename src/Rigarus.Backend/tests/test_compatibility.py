@@ -75,6 +75,17 @@ class CompatibilityTests(unittest.TestCase):
             with self.subTest(name=name), self.assertRaises(registry.SchemaError):
                 registry.backup_schema(name)
 
+    def test_v1_actual_schema_hash_preserved_without_migration_admission(self):
+        c = self.image()
+        c.execute("CREATE INDEX LegacyExtraIndex ON Employees(Name)")
+        metadata = bf.database_metadata(
+            c, deadline=time.monotonic() + 10, check=lambda: None
+        )
+        self.assertEqual(metadata.schema_sha256, bf.schema_digest(c))
+        self.assertNotEqual(metadata.schema_sha256, registry.SCHEMA21.sha256)
+        with self.assertRaises(registry.SchemaError):
+            registry.validate(c)
+
     def test_unknown_history_missing_marker_and_objects_rejected(self):
         for sql in (
             "DELETE FROM __EFMigrationsHistory WHERE MigrationId=(SELECT max(MigrationId) FROM __EFMigrationsHistory)",
