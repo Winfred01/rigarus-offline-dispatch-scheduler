@@ -13,12 +13,8 @@ use std::{
 use tauri::{Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
 use webview2_com::{
     Microsoft::Web::WebView2::Win32::*,
-    callback::{
-        BrowserProcessExitedEventHandler, CreateCoreWebView2EnvironmentCompletedHandler,
-        ExecuteScriptCompletedHandler,
-    },
-    options::CoreWebView2EnvironmentOptions,
-    pwstr::CoTaskMemPWSTR,
+    BrowserProcessExitedEventHandler, CreateCoreWebView2EnvironmentCompletedHandler,
+    ExecuteScriptCompletedHandler, CoreWebView2EnvironmentOptions, CoTaskMemPWSTR,
 };
 use windows::{
     Win32::{
@@ -34,7 +30,7 @@ use windows::{
             DispatchMessageW, MSG, PM_REMOVE, PeekMessageW, TranslateMessage,
         },
     },
-    core::{Interface, PCWSTR, PWSTR},
+    core::{IUnknown, Interface, PCWSTR, PWSTR},
 };
 
 const BUDGET: Duration = Duration::from_secs(45);
@@ -216,7 +212,7 @@ fn child(root: &Path, session: &str, phase: &str) -> Result<Value, String> {
             .map_err(|e| format!("Runtime:{e:?}"))?;
     }
     let version = CoTaskMemPWSTR::from(version).to_string();
-    let native_env_id = env.as_raw() as usize;
+    let native_env_id = env.cast::<IUnknown>().map_err(|e| format!("COM identity:{e:?}"))?.as_raw() as usize;
     let env5: ICoreWebView2Environment5 = env.cast().map_err(|e| format!("Environment5:{e:?}"))?;
     let (exit_tx, exit_rx) = mpsc::channel();
     let exit_handler = BrowserProcessExitedEventHandler::create(Box::new(move |sender, args| {
@@ -225,7 +221,7 @@ fn child(root: &Path, session: &str, phase: &str) -> Result<Value, String> {
             unsafe {
                 args.BrowserProcessId(&mut pid)?;
             }
-            let _ = exit_tx.send((pid, sender.as_raw() as usize == native_env_id));
+            let _ = exit_tx.send((pid, sender.cast::<IUnknown>()?.as_raw() as usize == native_env_id));
         }
         Ok(())
     }));
@@ -235,6 +231,8 @@ fn child(root: &Path, session: &str, phase: &str) -> Result<Value, String> {
             .map_err(|e| format!("Exit registration:{e:?}"))?;
     }
     let (load_tx, load_rx) = mpsc::channel();
+    let (deny_tx, deny_rx) = mpsc::channel();
+    let popup_tx = deny_tx.clone();
     let mut app = tauri::Builder::default()
         .build(tauri::generate_context!())
         .map_err(|e| format!("App:{e:?}"))?;
@@ -243,8 +241,14 @@ fn child(root: &Path, session: &str, phase: &str) -> Result<Value, String> {
         .inner_size(640.0, 480.0)
         .data_directory(udf.clone())
         .with_environment(env.clone())
-        .on_navigation(|url| url.as_str() == "http://tauri.localhost/index.html")
-        .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
+        .on_navigation(move |url| {
+            if url.host_str() == Some("c2a-denied.invalid") { let _ = deny_tx.send("navigation"); }
+            url.as_str() == "http://tauri.localhost/index.html"
+        })
+        .on_new_window(move |url, _| {
+            if url.host_str() == Some("c2a-denied.invalid") { let _ = popup_tx.send("new-window"); }
+            tauri::webview::NewWindowResponse::Deny
+        })
         .on_page_load(move |_, payload| {
             if payload.event() == tauri::webview::PageLoadEvent::Finished {
                 let _ = load_tx.send(());
@@ -266,23 +270,34 @@ fn child(root: &Path, session: &str, phase: &str) -> Result<Value, String> {
     }
     let (tx, rx) = mpsc::channel();
     let profile_owned = profile.to_owned();
+    let expected_udf = fs::canonicalize(&udf).map_err(|e| e.to_string())?;
     window.with_webview(move |native| {
         let result = (|| -> windows::core::Result<()> {
             let native_env = native.environment();
-            require(native_env.as_raw() as usize == native_env_id, "Injected Environment mismatch")
+            require(native_env.cast::<IUnknown>()?.as_raw() as usize == native_env_id, "Injected Environment mismatch")
                 .map_err(|_| windows::core::Error::from_hresult(windows::core::HRESULT(0x80004005u32 as i32)))?;
             let core = unsafe { native.controller().CoreWebView2()? };
             let mut source = PWSTR::null();
             let mut pid = 0;
             unsafe { core.Source(&mut source)?; core.BrowserProcessId(&mut pid)?; }
             let source = CoTaskMemPWSTR::from(source).to_string();
+            let native_profile = unsafe { core.cast::<ICoreWebView2_13>()?.Profile()? };
+            let mut name = PWSTR::null();
+            let mut path = PWSTR::null();
+            unsafe { native_profile.ProfileName(&mut name)?; native_profile.ProfilePath(&mut path)?; }
+            let native_name = CoTaskMemPWSTR::from(name).to_string();
+            let native_path = CoTaskMemPWSTR::from(path).to_string();
+            let contained = fs::canonicalize(native_path).is_ok_and(|p| p.starts_with(&expected_udf));
+            require(contained && !native_name.is_empty(), "Native browser Profile mismatch")
+                .map_err(|_| windows::core::Error::from_hresult(windows::core::HRESULT(0x80004005u32 as i32)))?;
+            let native_profile = json!({"name":native_name,"path_within_udf":contained});
             let value = serde_json::to_string(&profile_owned).unwrap();
             let script = format!("(()=>{{const old=localStorage.getItem('rigarus.c2a.synthetic');localStorage.setItem('rigarus.c2a.synthetic',{value});return {{old,current:localStorage.getItem('rigarus.c2a.synthetic'),origin:location.origin}};}})()");
             let script = CoTaskMemPWSTR::from(script.as_str());
             let result_tx = tx.clone();
             let handler = ExecuteScriptCompletedHandler::create(Box::new(move |hr, output| {
                 let v = hr.map_err(|e| format!("Script:{e:?}")).and_then(|_| serde_json::from_str::<Value>(&output).map_err(|e| e.to_string()));
-                let _ = result_tx.send(v.map(|v| (pid, source, v)));
+                let _ = result_tx.send(v.map(|v| (pid, source, v, native_profile)));
                 Ok(())
             }));
             unsafe { core.ExecuteScript(script.as_ref().as_pcwstr(), &handler)?; }
@@ -291,7 +306,7 @@ fn child(root: &Path, session: &str, phase: &str) -> Result<Value, String> {
         if let Err(e) = result { let _ = tx.send(Err(format!("Native read:{e:?}"))); }
     }).map_err(|e| format!("Native access:{e:?}"))?;
     let deadline = Instant::now() + BUDGET;
-    let (pid, source, storage) = loop {
+    let (pid, source, storage, native_profile) = loop {
         if let Ok(value) = rx.try_recv() {
             break value?;
         }
@@ -322,9 +337,32 @@ fn child(root: &Path, session: &str, phase: &str) -> Result<Value, String> {
         )
         .map_err(|e| format!("Owned browser handle:{e:?}"))?
     });
+    let (guard_tx, guard_rx) = mpsc::channel();
+    window.with_webview(move |native| {
+        let result = (|| -> windows::core::Result<()> {
+            let core = unsafe { native.controller().CoreWebView2()? };
+            let script = CoTaskMemPWSTR::from("window.open('http://c2a-denied.invalid/popup','_blank')");
+            let callback = ExecuteScriptCompletedHandler::create(Box::new(move |hr, _| hr));
+            unsafe { core.ExecuteScript(script.as_ref().as_pcwstr(), &callback)?; }
+            let denied = CoTaskMemPWSTR::from("http://c2a-denied.invalid/navigation");
+            unsafe { core.Navigate(denied.as_ref().as_pcwstr())?; }
+            Ok(())
+        })();
+        let _ = guard_tx.send(result.map_err(|e| format!("Guard request:{e:?}")));
+    }).map_err(|e| format!("Guard native access:{e:?}"))?;
+    let deadline = Instant::now() + BUDGET;
+    let mut denied_events = Vec::new();
+    let mut requests_sent = false;
+    while !(requests_sent && denied_events.contains(&"navigation") && denied_events.contains(&"new-window")) {
+        if let Ok(result) = guard_rx.try_recv() { result?; requests_sent = true; }
+        while let Ok(kind) = deny_rx.try_recv() { denied_events.push(kind); }
+        require(Instant::now() < deadline, "Navigation/new-window denial not observed")?;
+        tick(&mut app);
+    }
+    require(app.webview_windows().len() == 1 && window.url().map_err(|e| e.to_string())?.as_str() == source, "Denied request changed window/source")?;
     put(
         &root.join(format!("ready-{phase}.json")),
-        &json!({"phase":phase,"pid":pid,"profile":profile,"source":source,"runtime":version}),
+        &json!({"phase":phase,"pid":pid,"profile":profile,"source":source,"runtime":version,"native_profile":native_profile}),
     )?;
     let deadline = Instant::now() + BUDGET + BUDGET + BUDGET;
     while !root.join(format!("close-{phase}.json")).exists() {
@@ -350,7 +388,7 @@ fn child(root: &Path, session: &str, phase: &str) -> Result<Value, String> {
             .map_err(|e| format!("Remove exit handler:{e:?}"))?;
     }
     Ok(
-        json!({"state":"PASS","phase":phase,"profile":profile,"runtime":version,"source":source,"storage":storage,"browser_pid":pid,"exit_pid":exit_pid,"exit_sender_match":sender_match,"browser_handle_signalled":true,"injected_environment_match":true}),
+        json!({"state":"PASS","phase":phase,"profile":profile,"runtime":version,"source":source,"storage":storage,"native_profile":native_profile,"denied_events":denied_events,"browser_pid":pid,"exit_pid":exit_pid,"exit_sender_match":sender_match,"browser_handle_signalled":true,"injected_environment_match":true}),
     )
 }
 
