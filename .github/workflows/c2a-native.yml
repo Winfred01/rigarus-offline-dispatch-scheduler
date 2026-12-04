@@ -29,7 +29,6 @@ jobs:
         run: ./scripts/Test-NativeCapability.ps1
       - name: Check formatting
         id: formatting
-        continue-on-error: true
         run: cargo +1.95.0 fmt --manifest-path tests/Rigarus.NativeCapability/Cargo.toml --check
       - name: Compile exact locked standalone executable
         run: cargo +1.95.0 build --release --locked --manifest-path tests/Rigarus.NativeCapability/Cargo.toml

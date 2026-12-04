@@ -12,9 +12,9 @@ use std::{
 };
 use tauri::{Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
 use webview2_com::{
+    BrowserProcessExitedEventHandler, CoTaskMemPWSTR, CoreWebView2EnvironmentOptions,
+    CreateCoreWebView2EnvironmentCompletedHandler, ExecuteScriptCompletedHandler,
     Microsoft::Web::WebView2::Win32::*,
-    BrowserProcessExitedEventHandler, CreateCoreWebView2EnvironmentCompletedHandler,
-    ExecuteScriptCompletedHandler, CoreWebView2EnvironmentOptions, CoTaskMemPWSTR,
 };
 use windows::{
     Win32::{
@@ -90,18 +90,34 @@ fn no_reparse(path: &Path) -> Result<(), String> {
 
 fn validate(root: &Path, session: &str, phase: &str) -> Result<(Marker, &'static str), String> {
     no_reparse(root)?;
-    require(session.len() == 32 && session.bytes().all(|b| b.is_ascii_hexdigit()), "Invalid session")?;
+    require(
+        session.len() == 32 && session.bytes().all(|b| b.is_ascii_hexdigit()),
+        "Invalid session",
+    )?;
     let path = root.join("c2a-owner.json");
     no_reparse(&path)?;
-    require(fs::metadata(&path).map_err(|e| e.to_string())?.len() <= 4096, "Oversize ownership marker")?;
-    let m: Marker = serde_json::from_slice(&fs::read(&path).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
-    require(m.format == "rigarus-c2a-fresh-v1" && m.session == session, "Not this owned synthetic root")?;
+    require(
+        fs::metadata(&path).map_err(|e| e.to_string())?.len() <= 4096,
+        "Oversize ownership marker",
+    )?;
+    let m: Marker = serde_json::from_slice(&fs::read(&path).map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())?;
+    require(
+        m.format == "rigarus-c2a-fresh-v1" && m.session == session,
+        "Not this owned synthetic root",
+    )?;
     let pair = match phase {
         "a-first" | "a-contender" | "a-reopen" => "a",
         "b-first" | "b-reopen" => "b",
         _ => return Err("Unknown fixed phase".into()),
     };
-    require(m.profile_a != m.profile_b && [&m.profile_a, &m.profile_b].iter().all(|id| id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit())), "Invalid profile identity")?;
+    require(
+        m.profile_a != m.profile_b
+            && [&m.profile_a, &m.profile_b]
+                .iter()
+                .all(|id| id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit())),
+        "Invalid profile identity",
+    )?;
     no_reparse(&root.join(pair))?;
     Ok((m, pair))
 }
@@ -140,7 +156,7 @@ fn environment(udf: &Path) -> Result<ICoreWebView2Environment, String> {
     unsafe {
         CreateCoreWebView2EnvironmentWithOptions(
             PCWSTR::null(),
-            udf.as_ref().as_pcwstr(),
+            *udf.as_ref().as_pcwstr(),
             &options,
             &handler,
         )
@@ -167,7 +183,11 @@ impl Drop for BrowserHandle {
 
 struct Apartment;
 impl Drop for Apartment {
-    fn drop(&mut self) { unsafe { CoUninitialize(); } }
+    fn drop(&mut self) {
+        unsafe {
+            CoUninitialize();
+        }
+    }
 }
 
 fn child(root: &Path, session: &str, phase: &str) -> Result<Value, String> {
@@ -179,7 +199,11 @@ fn child(root: &Path, session: &str, phase: &str) -> Result<Value, String> {
     };
     let udf = root.join(pair).join("webview");
     no_reparse(&udf)?;
-    unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok().map_err(|e| format!("COM:{e:?}"))?; }
+    unsafe {
+        CoInitializeEx(None, COINIT_APARTMENTTHREADED)
+            .ok()
+            .map_err(|e| format!("COM:{e:?}"))?;
+    }
     let _apartment = Apartment;
     let env = match environment(&udf) {
         Ok(env) => env,
@@ -212,7 +236,10 @@ fn child(root: &Path, session: &str, phase: &str) -> Result<Value, String> {
             .map_err(|e| format!("Runtime:{e:?}"))?;
     }
     let version = CoTaskMemPWSTR::from(version).to_string();
-    let native_env_id = env.cast::<IUnknown>().map_err(|e| format!("COM identity:{e:?}"))?.as_raw() as usize;
+    let native_env_id = env
+        .cast::<IUnknown>()
+        .map_err(|e| format!("COM identity:{e:?}"))?
+        .as_raw() as usize;
     let env5: ICoreWebView2Environment5 = env.cast().map_err(|e| format!("Environment5:{e:?}"))?;
     let (exit_tx, exit_rx) = mpsc::channel();
     let exit_handler = BrowserProcessExitedEventHandler::create(Box::new(move |sender, args| {
@@ -221,7 +248,10 @@ fn child(root: &Path, session: &str, phase: &str) -> Result<Value, String> {
             unsafe {
                 args.BrowserProcessId(&mut pid)?;
             }
-            let _ = exit_tx.send((pid, sender.cast::<IUnknown>()?.as_raw() as usize == native_env_id));
+            let _ = exit_tx.send((
+                pid,
+                sender.cast::<IUnknown>()?.as_raw() as usize == native_env_id,
+            ));
         }
         Ok(())
     }));
@@ -242,11 +272,15 @@ fn child(root: &Path, session: &str, phase: &str) -> Result<Value, String> {
         .data_directory(udf.clone())
         .with_environment(env.clone())
         .on_navigation(move |url| {
-            if url.host_str() == Some("c2a-denied.invalid") { let _ = deny_tx.send("navigation"); }
+            if url.host_str() == Some("c2a-denied.invalid") {
+                let _ = deny_tx.send("navigation");
+            }
             url.as_str() == "http://tauri.localhost/index.html"
         })
         .on_new_window(move |url, _| {
-            if url.host_str() == Some("c2a-denied.invalid") { let _ = popup_tx.send("new-window"); }
+            if url.host_str() == Some("c2a-denied.invalid") {
+                let _ = popup_tx.send("new-window");
+            }
             tauri::webview::NewWindowResponse::Deny
         })
         .on_page_load(move |_, payload| {
@@ -300,7 +334,7 @@ fn child(root: &Path, session: &str, phase: &str) -> Result<Value, String> {
                 let _ = result_tx.send(v.map(|v| (pid, source, v, native_profile)));
                 Ok(())
             }));
-            unsafe { core.ExecuteScript(script.as_ref().as_pcwstr(), &handler)?; }
+            unsafe { core.ExecuteScript(*script.as_ref().as_pcwstr(), &handler)?; }
             Ok(())
         })();
         if let Err(e) = result { let _ = tx.send(Err(format!("Native read:{e:?}"))); }
@@ -338,28 +372,50 @@ fn child(root: &Path, session: &str, phase: &str) -> Result<Value, String> {
         .map_err(|e| format!("Owned browser handle:{e:?}"))?
     });
     let (guard_tx, guard_rx) = mpsc::channel();
-    window.with_webview(move |native| {
-        let result = (|| -> windows::core::Result<()> {
-            let core = unsafe { native.controller().CoreWebView2()? };
-            let script = CoTaskMemPWSTR::from("window.open('http://c2a-denied.invalid/popup','_blank')");
-            let callback = ExecuteScriptCompletedHandler::create(Box::new(move |hr, _| hr));
-            unsafe { core.ExecuteScript(script.as_ref().as_pcwstr(), &callback)?; }
-            let denied = CoTaskMemPWSTR::from("http://c2a-denied.invalid/navigation");
-            unsafe { core.Navigate(denied.as_ref().as_pcwstr())?; }
-            Ok(())
-        })();
-        let _ = guard_tx.send(result.map_err(|e| format!("Guard request:{e:?}")));
-    }).map_err(|e| format!("Guard native access:{e:?}"))?;
+    window
+        .with_webview(move |native| {
+            let result = (|| -> windows::core::Result<()> {
+                let core = unsafe { native.controller().CoreWebView2()? };
+                let script =
+                    CoTaskMemPWSTR::from("window.open('http://c2a-denied.invalid/popup','_blank')");
+                let callback = ExecuteScriptCompletedHandler::create(Box::new(move |hr, _| hr));
+                unsafe {
+                    core.ExecuteScript(*script.as_ref().as_pcwstr(), &callback)?;
+                }
+                let denied = CoTaskMemPWSTR::from("http://c2a-denied.invalid/navigation");
+                unsafe {
+                    core.Navigate(*denied.as_ref().as_pcwstr())?;
+                }
+                Ok(())
+            })();
+            let _ = guard_tx.send(result.map_err(|e| format!("Guard request:{e:?}")));
+        })
+        .map_err(|e| format!("Guard native access:{e:?}"))?;
     let deadline = Instant::now() + BUDGET;
     let mut denied_events = Vec::new();
     let mut requests_sent = false;
-    while !(requests_sent && denied_events.contains(&"navigation") && denied_events.contains(&"new-window")) {
-        if let Ok(result) = guard_rx.try_recv() { result?; requests_sent = true; }
-        while let Ok(kind) = deny_rx.try_recv() { denied_events.push(kind); }
-        require(Instant::now() < deadline, "Navigation/new-window denial not observed")?;
+    while !(requests_sent
+        && denied_events.contains(&"navigation")
+        && denied_events.contains(&"new-window"))
+    {
+        if let Ok(result) = guard_rx.try_recv() {
+            result?;
+            requests_sent = true;
+        }
+        while let Ok(kind) = deny_rx.try_recv() {
+            denied_events.push(kind);
+        }
+        require(
+            Instant::now() < deadline,
+            "Navigation/new-window denial not observed",
+        )?;
         tick(&mut app);
     }
-    require(app.webview_windows().len() == 1 && window.url().map_err(|e| e.to_string())?.as_str() == source, "Denied request changed window/source")?;
+    require(
+        app.webview_windows().len() == 1
+            && window.url().map_err(|e| e.to_string())?.as_str() == source,
+        "Denied request changed window/source",
+    )?;
     put(
         &root.join(format!("ready-{phase}.json")),
         &json!({"phase":phase,"pid":pid,"profile":profile,"source":source,"runtime":version,"native_profile":native_profile}),
@@ -454,8 +510,11 @@ fn close(root: &Path, phase: &str) -> Result<(), String> {
 }
 
 fn valid_denial(value: &Value, code: i32, profile: &str) -> bool {
-    code == 0 && value["state"] == "EnvironmentRejected" && value["hresult"] == EXPECTED_DENIAL
-        && value["phase"] == "a-contender" && value["profile"] == profile
+    code == 0
+        && value["state"] == "EnvironmentRejected"
+        && value["hresult"] == EXPECTED_DENIAL
+        && value["phase"] == "a-contender"
+        && value["profile"] == profile
 }
 
 fn qualify(root: &Path) -> Result<Value, String> {
@@ -482,7 +541,10 @@ fn qualify(root: &Path) -> Result<Value, String> {
         let contender_exit = wait(&mut contender)?;
         exits.push(json!({"phase":"a-contender","worker_exit":contender_exit}));
         let denial = read(&root.join("result-a-contender.json"))?;
-        require(valid_denial(&denial, contender_exit, &marker.profile_a), "Same-UDF contender not rejected with expected HRESULT and identity")?;
+        require(
+            valid_denial(&denial, contender_exit, &marker.profile_a),
+            "Same-UDF contender not rejected with expected HRESULT and identity",
+        )?;
         let mut b = spawn(&root, &marker.session, "b-first")?;
         let b_observed = ready(&root, "b-first", &mut b);
         let _ = close(&root, "b-first");
@@ -504,7 +566,10 @@ fn qualify(root: &Path) -> Result<Value, String> {
         close(&root, "a-first")?;
         let a_exit = wait(&mut a)?;
         exits.push(json!({"phase":"a-first","worker_exit":a_exit}));
-        require(a_exit == 0 && read(&root.join("result-a-first.json"))?["state"] == "PASS", "A close failed")?;
+        require(
+            a_exit == 0 && read(&root.join("result-a-first.json"))?["state"] == "PASS",
+            "A close failed",
+        )?;
         for phase in ["a-reopen", "b-reopen"] {
             let mut p = spawn(&root, &marker.session, phase)?;
             let observed = ready(&root, phase, &mut p);
@@ -521,7 +586,8 @@ fn qualify(root: &Path) -> Result<Value, String> {
     })();
     let _ = close(&root, "a-first");
     let cleanup = wait(&mut a);
-    let exe = fs::read(std::env::current_exe().map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    let exe =
+        fs::read(std::env::current_exe().map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
     let report = json!({"state":if outcome.is_ok() && cleanup.is_ok() {"PASS"} else {"FAIL"},"source_commit":env!("C2A_BUILD_COMMIT"),"exe_sha256":format!("{:x}",Sha256::digest(exe)),"profiles":[marker.profile_a,marker.profile_b],"observation":outcome.as_ref().ok(),"failure":outcome.err(),"worker_exits":exits,"owner_exit":cleanup.ok(),"migration_allowed":false,"preparation_allowed":false,"verified_quiescent":false});
     put(&root.join("qualification.json"), &report)?;
     Ok(report)
@@ -592,8 +658,14 @@ mod tests {
         assert!(valid_denial(&good, 0, "a"));
         assert!(!valid_denial(&good, 2, "a"));
         assert!(!valid_denial(&good, 0, "b"));
-        for (field, value) in [("hresult","0x80004005"),("hresult","Environment callback timeout"),("state","PASS"),("phase","b-first")] {
-            let mut bad = good.clone(); bad[field] = json!(value);
+        for (field, value) in [
+            ("hresult", "0x80004005"),
+            ("hresult", "Environment callback timeout"),
+            ("state", "PASS"),
+            ("phase", "b-first"),
+        ] {
+            let mut bad = good.clone();
+            bad[field] = json!(value);
             assert!(!valid_denial(&bad, 0, "a"));
         }
     }
@@ -616,7 +688,12 @@ mod tests {
     }
     #[test]
     fn duplicate_ownership_fields_are_not_silently_collapsed() {
-        assert!(serde_json::from_str::<Marker>(r#"{"format":"x","format":"y","session":"s","profile_a":"a","profile_b":"b"}"#).is_err());
+        assert!(
+            serde_json::from_str::<Marker>(
+                r#"{"format":"x","format":"y","session":"s","profile_a":"a","profile_b":"b"}"#
+            )
+            .is_err()
+        );
     }
     #[test]
     fn existing_root_and_existing_evidence_cannot_be_overwritten() {
@@ -629,8 +706,12 @@ mod tests {
     #[test]
     fn oversized_evidence_is_rejected_before_json_parse() {
         let (root, _) = fixture();
-        fs::write(root.join("oversize.json"), vec![b' ';65537]).unwrap();
-        assert!(read(&root.join("oversize.json")).unwrap_err().contains("Oversize"));
+        fs::write(root.join("oversize.json"), vec![b' '; 65537]).unwrap();
+        assert!(
+            read(&root.join("oversize.json"))
+                .unwrap_err()
+                .contains("Oversize")
+        );
     }
     #[test]
     fn damaged_owned_marker_is_retained_and_rejected() {
