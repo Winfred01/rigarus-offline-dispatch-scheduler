@@ -258,12 +258,23 @@ def connect(
         raise ValueError("A read-only connection cannot create a database.")
     mode = "ro" if read_only else "rw"
     location = path if create else f"{path.resolve().as_uri()}?mode={mode}"
-    connection = sqlite3.connect(
-        location,
-        uri=not create,
-        timeout=5,
-        autocommit=sqlite3.LEGACY_TRANSACTION_CONTROL,
-    )
+    from .compatibility import admit, GuardedConnection
+
+    lease = admit(path)
+    try:
+        connection = sqlite3.connect(
+            location,
+            uri=not create,
+            timeout=5,
+            autocommit=sqlite3.LEGACY_TRANSACTION_CONTROL,
+            factory=GuardedConnection if lease is not None else sqlite3.Connection,
+        )
+    except BaseException:
+        if lease is not None:
+            lease.__exit__(None, None, None)
+        raise
+    if lease is not None:
+        connection.lease = lease
     try:
         connection.execute("PRAGMA foreign_keys = ON")
         if read_only:

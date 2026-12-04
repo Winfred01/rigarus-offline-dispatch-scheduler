@@ -18,6 +18,65 @@ from rigarus_backend.storage import DRAFT_ASSIGNMENTS, initialize_database
 
 
 class SidecarTests(unittest.TestCase):
+    def test_c0_packaged_cli_safety_restart_and_unknown_state_refusal(self):
+        from rigarus_backend.compatibility import create_synthetic_profile
+        from rigarus_backend.day_backup import logical_digest
+        from uuid import uuid4
+
+        root = self.database.parent.parent / "new-c0-profile"
+        create_synthetic_profile(root)
+        db = root / "data/rigarus.db"
+        with closing(sqlite3.connect(db)) as c:
+            before = logical_digest(c)
+        command = (
+            [os.environ["RIGARUS_SIDECAR_TEST_EXE"]]
+            if os.environ.get("RIGARUS_SIDECAR_TEST_EXE")
+            else [sys.executable, "-m", "rigarus_backend.sidecar"]
+        )
+        env = os.environ | {
+            "RIGARUS_C0_TEST": "1",
+            "RIGARUS_SMOKE_DATA_ROOT": str(root),
+        }
+        key = str(uuid4())
+
+        def run(action, environment=env):
+            p = subprocess.run(
+                [
+                    *command,
+                    "--compatibility-foundation",
+                    "--database",
+                    str(db),
+                    "--action",
+                    action,
+                    "--request-id",
+                    key,
+                ],
+                env=environment,
+                capture_output=True,
+                text=True,
+                timeout=20,
+                creationflags=subprocess.CREATE_NO_WINDOW,
+            )
+            return p.returncode, json.loads(p.stdout)
+
+        self.assertEqual(run("status")[1]["state"], "OriginalSchema")
+        self.assertEqual(run("capture")[0], 0)
+        self.assertEqual(run("verify")[0], 0)
+        for _ in range(2):
+            code, value = run("status")
+            self.assertEqual(code, 0)
+            self.assertEqual(value["state"], "SafetyPointVerified")
+            self.assertFalse(value["migration_allowed"])
+        self.assertEqual(run("status", env | {"RIGARUS_C0_TEST": "0"})[0], 2)
+        result = root / "compatibility/result.json"
+        value = json.loads(result.read_text())
+        value["phase"] = "CommittedPendingVerification"
+        result.write_text(json.dumps(value))
+        for _ in range(2):
+            self.assertEqual(run("status")[0], 2)
+        with closing(sqlite3.connect(db)) as c:
+            self.assertEqual(logical_digest(c), before)
+
     def test_safe_backup_auth_gated_wal_snapshot_verify_and_restart_catalog(self):
         import time
         import uuid

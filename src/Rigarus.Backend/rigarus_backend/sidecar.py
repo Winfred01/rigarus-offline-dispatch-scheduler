@@ -202,6 +202,18 @@ def _ordinary_main() -> int:
 
 
 def main() -> int:
+    if "--compatibility-foundation" in sys.argv[1:]:
+        parser = argparse.ArgumentParser()
+        parser.add_argument("--compatibility-foundation", action="store_true")
+        parser.add_argument("--database", required=True, type=Path)
+        parser.add_argument(
+            "--action", choices=("status", "capture", "verify"), default="status"
+        )
+        parser.add_argument("--request-id")
+        args = parser.parse_args()
+        from rigarus_backend.compatibility import cli
+
+        return cli(args.database, args.action, args.request_id)
     # Maintenance never enters normal initialization or starts an HTTP listener.
     if "--database-maintenance" in sys.argv[1:]:
         parser = argparse.ArgumentParser()

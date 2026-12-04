@@ -1,0 +1,416 @@
+"""Opt-in synthetic C0 admission/safety components. Never a migration engine."""
+
+import hashlib
+import json
+import os
+import re
+import shutil
+import sqlite3
+from itertools import islice
+from contextlib import closing
+from pathlib import Path
+from time import monotonic
+
+from .backup_paths import pin
+from .day_backup import logical_digest, verified_copy
+from .db_recovery_io import new_json
+from .db_recovery_scope import Lease, directories, exact, read_json, uid
+from .schema_registry import dependencies, validate
+
+MARKER = "c0-synthetic-profile.json"
+FORMAT = "rigarus-c0-synthetic-v1"
+
+
+class CompatibilityError(sqlite3.DatabaseError):
+    pass
+
+
+def require(ok, code):
+    if not ok:
+        raise CompatibilityError(code)
+
+
+def create_synthetic_profile(root):
+    """Test-only bootstrap; cannot adopt an existing directory or database."""
+    from .storage import initialize_database
+
+    root = Path(root).absolute()
+    with directories(root.parent):
+        root.mkdir()  # Exclusive: no exist_ok, no upgrade of an old profile.
+        (root / "data").mkdir()
+        db = root / "data/rigarus.db"
+        initialize_database(db)
+        with closing(sqlite3.connect(db)) as c:
+            _, identity = validate(c)
+        new_json(
+            root / MARKER, dict(format=FORMAT, synthetic_only=True, profile_id=identity)
+        )
+    return identity
+
+
+class Scope:
+    def __init__(self, root):
+        self.root = Path(root).absolute()
+        require(
+            os.environ.get("RIGARUS_C0_TEST") == "1"
+            and os.environ.get("RIGARUS_SMOKE_DATA_ROOT")
+            and Path(os.environ["RIGARUS_SMOKE_DATA_ROOT"]).absolute() == self.root,
+            "C0_SYNTHETIC_SCOPE_CLOSED",
+        )
+        self.db = self.root / "data/rigarus.db"
+        with (
+            directories(self.root),
+            pin(self.root / "data", directory=True),
+            pin(self.db),
+        ):
+            marker = read_json(self.root / MARKER, 4096)
+            exact(marker, ("format", "synthetic_only", "profile_id"))
+            require(
+                marker["format"] == FORMAT and marker["synthetic_only"] is True,
+                "C0_MARKER_INVALID",
+            )
+            self.profile = uid(marker["profile_id"])
+
+    def _connection(self, lease, *, reserve=False):
+        # Private callers hold this profile's OS lease and pinned directories.
+        require(
+            lease.root == self.root and lease.handle is not None,
+            "C0_ADMISSION_REQUIRED",
+        )
+        c = sqlite3.connect(
+            self.db.as_uri() + ("?mode=rw" if reserve else "?mode=ro"),
+            uri=True,
+            timeout=1,
+        )
+        deadline = monotonic() + 30
+        c.set_progress_handler(lambda: int(monotonic() > deadline), 1000)
+        try:
+            c.execute("PRAGMA foreign_keys=ON")
+            c.execute("BEGIN IMMEDIATE" if reserve else "BEGIN")
+            if not reserve:
+                c.execute("PRAGMA query_only=ON")
+            _, identity = validate(c)
+            require(identity == self.profile, "C0_PROFILE_MISMATCH")
+        except BaseException:
+            c.close()
+            raise
+        return c
+
+    def external_state(self):
+        # Presence checks only in this registered fresh root. No guessing which
+        # receipt/journal can be cleared. No user AppData/WebView search.
+        for relative in ("attachments", "data/draft-recovery", "db-recovery"):
+            path = self.root / relative
+            if path.exists() or path.is_symlink():
+                with pin(path, directory=True):
+                    require(
+                        next(path.iterdir(), None) is None,
+                        "C0_EXTERNAL_STATE_REVIEW_REQUIRED",
+                    )
+
+    def state(self):
+        folder = self.root / "compatibility"
+        if not folder.exists() and not folder.is_symlink():
+            return "OriginalSchema", None
+        with pin(folder, directory=True):
+            require(
+                {p.name for p in islice(folder.iterdir(), 4)}
+                <= {"attempt.json", "result.json", "safety"},
+                "C0_UNKNOWN_STATE_FILES",
+            )
+            attempt = read_json(folder / "attempt.json")
+            exact(attempt, ("format", "request_id", "profile_id", "source_digest"))
+            require(
+                attempt["format"] == FORMAT and attempt["profile_id"] == self.profile,
+                "C0_STATE_IDENTITY_MISMATCH",
+            )
+            uid(attempt["request_id"])
+            require(
+                isinstance(attempt["source_digest"], str)
+                and re.fullmatch("[a-f0-9]{64}", attempt["source_digest"]),
+                "C0_STATE_INVALID",
+            )
+            if not (folder / "result.json").exists():
+                return "PreparationInterrupted", attempt
+            result = read_json(folder / "result.json")
+            exact(result, ("format", "request_id", "profile_id", "phase"))
+            require(
+                all(
+                    result[k] == attempt[k]
+                    for k in ("format", "request_id", "profile_id")
+                ),
+                "C0_STATE_IDENTITY_MISMATCH",
+            )
+            require(
+                result["phase"]
+                in ("SafetyPointVerified", "Cancelled", "PreparationFailed"),
+                "C0_OUTCOME_UNKNOWN",
+            )
+            safety = folder / "safety"
+            with pin(safety, directory=True):
+                require(
+                    {p.name for p in islice(safety.iterdir(), 3)}
+                    <= {
+                        attempt["request_id"] + ".sqlite",
+                        attempt["request_id"] + ".json",
+                    },
+                    "C0_UNKNOWN_SAFETY_FILES",
+                )
+            if result["phase"] == "SafetyPointVerified":
+                proof = self.verify(attempt["request_id"])
+                require(
+                    proof["logical_sha256"] == attempt["source_digest"],
+                    "C0_STATE_PROOF_MISMATCH",
+                )
+            return result["phase"], attempt
+
+    def status(self):
+        with (
+            directories(self.root),
+            Lease(self.root) as lease,
+            pin(self.db),
+            closing(self._connection(lease)) as c,
+        ):
+            self.external_state()
+            state, _ = self.state()
+            return dict(
+                state=state,
+                profile_id=self.profile,
+                schema_version=21,
+                webview_state="Unsupported",
+                migration_allowed=False,
+                preparation_allowed=False,
+                dependencies=dependencies(c),
+                logical_sha256=logical_digest(c, deadline=monotonic() + 10),
+            )
+
+    def verify(self, request):
+        uid(request)
+        folder = self.root / "compatibility/safety"
+        with directories(folder):
+            proof = read_json(folder / (request + ".json"))
+            exact(
+                proof,
+                (
+                    "format",
+                    "request_id",
+                    "profile_id",
+                    "schema_version",
+                    "schema_sha256",
+                    "logical_sha256",
+                    "size",
+                    "sha256",
+                ),
+            )
+            require(
+                proof["format"] == FORMAT
+                and proof["request_id"] == request
+                and proof["profile_id"] == self.profile
+                and type(proof["schema_version"]) is int
+                and proof["schema_version"] == 21,
+                "C0_SAFETY_IDENTITY_MISMATCH",
+            )
+            path = folder / (request + ".sqlite")
+            with pin(path, immutable=True), path.open("rb") as f:
+                require(
+                    type(proof["size"]) is int
+                    and 0 < proof["size"] <= 256 * 1024 * 1024
+                    and path.stat().st_size == proof["size"],
+                    "C0_SAFETY_SIZE",
+                )
+                require(
+                    hashlib.file_digest(f, "sha256").hexdigest() == proof["sha256"],
+                    "C0_SAFETY_HASH",
+                )
+                with closing(
+                    sqlite3.connect(path.as_uri() + "?mode=ro&immutable=1", uri=True)
+                ) as c:
+                    deadline = monotonic() + 30
+                    c.set_progress_handler(lambda: int(monotonic() > deadline), 1000)
+                    schema, identity = validate(c)
+                    require(
+                        identity == self.profile
+                        and schema.sha256 == proof["schema_sha256"]
+                        and logical_digest(c, deadline=deadline)
+                        == proof["logical_sha256"],
+                        "C0_SAFETY_CONTENT_MISMATCH",
+                    )
+            return proof
+
+    def capture(self, request, *, cancel=lambda: False, hook=lambda phase: None):
+        uid(request)
+        with (
+            directories(self.root),
+            Lease(self.root, maintenance=True) as lease,
+            pin(self.db),
+            closing(self._connection(lease, reserve=True)) as reservation,
+        ):
+            self.external_state()
+            state, old = self.state()
+            if state == "SafetyPointVerified" and old["request_id"] == request:
+                return self.verify(request)
+            require(state == "OriginalSchema", "C0_PREPARATION_ALREADY_EXISTS")
+            original = logical_digest(reservation, deadline=monotonic() + 30)
+            folder = self.root / "compatibility"
+            folder.mkdir()
+            new_json(
+                folder / "attempt.json",
+                dict(
+                    format=FORMAT,
+                    request_id=request,
+                    profile_id=self.profile,
+                    source_digest=original,
+                ),
+            )
+            safety = folder / "safety"
+            safety.mkdir()
+            path = safety / (request + ".sqlite")
+            created = False
+            try:
+
+                def check():
+                    require(not cancel(), "C0_CANCELLED")
+
+                check()
+                hook("reserved")
+                require(
+                    shutil.disk_usage(safety).free
+                    > 3
+                    * reservation.execute("PRAGMA page_count").fetchone()[0]
+                    * reservation.execute("PRAGMA page_size").fetchone()[0]
+                    + 8 * 1024 * 1024,
+                    "C0_SPACE",
+                )
+                with path.open("xb"):
+                    created = True
+                with (
+                    closing(self._connection(lease)) as source,
+                    closing(sqlite3.connect(path)) as target,
+                ):
+                    digest = verified_copy(
+                        source, target, deadline=monotonic() + 30, check=check
+                    )
+                    require(digest == original, "C0_SOURCE_CHANGED")
+                with path.open("rb+") as f:
+                    os.fsync(f.fileno())
+                    size = path.stat().st_size
+                    sha = hashlib.file_digest(f, "sha256").hexdigest()
+                hook("flushed")
+                check()
+                schema, _ = validate(reservation)
+                proof = dict(
+                    format=FORMAT,
+                    request_id=request,
+                    profile_id=self.profile,
+                    schema_version=21,
+                    schema_sha256=schema.sha256,
+                    logical_sha256=original,
+                    size=size,
+                    sha256=sha,
+                )
+                new_json(safety / (request + ".json"), proof)
+                self.verify(request)
+                hook("verified")
+                new_json(
+                    folder / "result.json",
+                    dict(
+                        format=FORMAT,
+                        request_id=request,
+                        profile_id=self.profile,
+                        phase="SafetyPointVerified",
+                    ),
+                )
+                return proof
+            except BaseException as error:
+                # A verified/uncertain published proof is retained. Only this
+                # request's exclusively created unsealed file may be removed.
+                if created and not (safety / (request + ".json")).exists():
+                    path.unlink(missing_ok=True)
+                if not (folder / "result.json").exists():
+                    new_json(
+                        folder / "result.json",
+                        dict(
+                            format=FORMAT,
+                            request_id=request,
+                            profile_id=self.profile,
+                            phase="Cancelled"
+                            if str(error) == "C0_CANCELLED"
+                            else "PreparationFailed",
+                        ),
+                    )
+                raise
+
+
+class GuardedConnection(sqlite3.Connection):
+    lease = None
+
+    def close(self):
+        try:
+            super().close()
+        finally:
+            if self.lease is not None:
+                self.lease.__exit__(None, None, None)
+                self.lease = None
+
+    def __del__(self):
+        self.close()
+
+
+def admit(path):
+    root = Path(path).absolute().parent.parent
+    if (
+        not (root / MARKER).exists()
+        and not (root / MARKER).is_symlink()
+        and not (root / "compatibility").exists()
+    ):
+        return None
+    scope = Scope(root)
+    require(Path(path).absolute() == scope.db, "C0_DATABASE_PATH_MISMATCH")
+    lease = Lease(root)
+    lease.__enter__()
+    try:
+        with directories(root), pin(scope.db), closing(scope._connection(lease)):
+            scope.external_state()
+            state, _ = scope.state()
+            require(
+                state
+                in (
+                    "OriginalSchema",
+                    "SafetyPointVerified",
+                    "Cancelled",
+                    "PreparationFailed",
+                ),
+                "C0_MAINTENANCE_REQUIRED",
+            )
+        return lease
+    except BaseException:
+        lease.__exit__(None, None, None)
+        raise
+
+
+def cli(database, action, request):
+    try:
+        scope = Scope(Path(database).absolute().parent.parent)
+        require(Path(database).absolute() == scope.db, "C0_DATABASE_PATH_MISMATCH")
+        if action == "status":
+            value = scope.status()
+        elif action == "capture":
+            value = dict(
+                safety_point=scope.capture(request),
+                migration_allowed=False,
+                webview_state="Unsupported",
+            )
+        elif action == "verify":
+            value = dict(safety_point=scope.verify(request), migration_allowed=False)
+        else:
+            raise CompatibilityError("C0_ACTION_UNSUPPORTED")
+        print(json.dumps(value, separators=(",", ":")))
+        return 2 if value.get("state") == "PreparationInterrupted" else 0
+    except (ValueError, OSError, sqlite3.Error) as error:
+        code = (
+            str(error)
+            if re.fullmatch("[A-Z][A-Z0-9_]{1,80}", str(error))
+            else "C0_SOURCE_OR_STATE_UNREADABLE"
+        )
+        print(json.dumps(dict(state="Blocked", code=code, migration_allowed=False)))
+        return 2

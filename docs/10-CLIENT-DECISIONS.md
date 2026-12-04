@@ -1,5 +1,18 @@
 # Decision register
 
+## C0-only implementation authorized (December4,2026)
+
+[Owner169 decision7408486493](https://github.com/Winfred01/rigarus-offline-dispatch-scheduler/issues/169#issuecomment-7408486493)
+accepts180's D1–D5 technical directions and limited D6.168 stage acceptance is
+already recorded; the historical pending sections below are not current gates.
+Only the [C0 compatibility foundation](design/2026-12-04-issue-169-c0.md) may be
+implemented/tested on newly created isolated synthetic profiles. No actual new
+schema/version activation, three-table product rebuild, Employee/Skill PR A,
+175, production or customer migration is authorized. C0 must receive separate
+human review/merge/qualification before another explicit PR A authorization.
+WebView absence cannot be assumed; unknown outcomes fail closed. Number/tag/
+preset directions apply to future approved PR A, not today's employee contract.
+
 ## Employee and bulk-entry scope, predecessor retained (December3,2026)
 
 The owner's current employee-workflow request confirms that169 includes optional

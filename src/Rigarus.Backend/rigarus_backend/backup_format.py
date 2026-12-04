@@ -20,8 +20,7 @@ from pydantic import (
 )
 
 from .day_backup import logical_digest
-from .day_editor_store import profile
-from .recommendation_adapter import CURRENT_HISTORY, _read_schema
+from .schema_registry import SCHEMA21, backup_schema, validate_v1
 
 DB_LIMIT = 256 * 1024 * 1024
 ARCHIVE_LIMIT = DB_LIMIT + 128 * 1024
@@ -77,7 +76,7 @@ class Database(Exact):
     @field_validator("migration_ids")
     @classmethod
     def migrations(cls, v):
-        if tuple(v) != CURRENT_HISTORY:
+        if tuple(v) != SCHEMA21.migrations:
             raise ValueError("UNSUPPORTED_SCHEMA")
         return v
 
@@ -140,7 +139,7 @@ def schema_digest(c):
 
 
 def database_metadata(c, *, deadline, check):
-    history = _read_schema(c)
+    schema, identity = validate_v1(c)
     if (
         c.execute("PRAGMA integrity_check").fetchall() != [("ok",)]
         or c.execute("PRAGMA foreign_key_check").fetchone()
@@ -148,8 +147,8 @@ def database_metadata(c, *, deadline, check):
         raise ValueError("DATABASE_INVALID")
     return Database(
         schema_version=21,
-        migration_ids=list(history),
-        profile_id=profile(c),
+        migration_ids=list(schema.migrations),
+        profile_id=identity,
         schema_sha256=schema_digest(c),
         logical_sha256=logical_digest(c, deadline=deadline, check=check),
     )
@@ -206,6 +205,7 @@ def read_metadata(stream, *, expected_id, expected_profile):
                 ValueError("INVALID_JSON_NUMBER")
             ),
         )
+        backup_schema(value.get("backup_format") if isinstance(value, dict) else None)
         m = Manifest.model_validate(value)
         if (
             m.backup_id != expected_id
