@@ -742,7 +742,11 @@ mod tests {
         assert!(profile_matches("Default", &path, udf));
         assert!(!profile_matches("Other", &path, udf));
         assert!(!profile_matches("", &udf.join("Other"), udf));
-        assert!(!profile_matches("", &path, Path::new(r"C:\C2A-Synthetic\b")));
+        assert!(!profile_matches(
+            "",
+            &path,
+            Path::new(r"C:\C2A-Synthetic\b")
+        ));
     }
     #[test]
     fn unknown_marker_fields_are_rejected() {
