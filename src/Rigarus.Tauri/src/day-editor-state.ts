@@ -86,7 +86,7 @@ const positive = (v: unknown) =>
 export const journalKey = (profile: string) =>
   `rigarus.day-editor.pending.v1.${profile}`;
 export function readJournal(
-  storage: Journal,
+  storage: Pick<Journal, "getItem">,
   profile: string,
 ): EditorRequest | undefined {
   if (!uuid(profile)) throw Error("Invalid database identity");

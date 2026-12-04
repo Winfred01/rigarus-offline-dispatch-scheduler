@@ -1,5 +1,17 @@
 # Decision register
 
+## C1 partial attestation boundary (December4,2026)
+
+C0 PR181 is human-merged at main2c7a215. The owner's subsequent C1 task allows
+bounded observation/protection components on newly created isolated synthetic
+profiles, while reserving major WebView persistence redesign for separate
+approval. Follow the [C1 design](design/2026-12-04-issue-169-c1-attestation.md)
+and [partial evidence/remaining gates](acceptance/2026-12-04-issue-169-c1-attestation.md).
+Known-key renderer observations and held backend reservations do not establish
+trusted physical WebView coverage. No Verified Quiescent producer or migration
+authority is activated. PR A,175, real schema/rebuild, production, release and
+customer data remain unapproved; C0 merge does not supply those permissions.
+
 ## C0-only implementation authorized (December4,2026)
 
 [Owner169 decision7408486493](https://github.com/Winfred01/rigarus-offline-dispatch-scheduler/issues/169#issuecomment-7408486493)

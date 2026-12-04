@@ -202,6 +202,15 @@ def _ordinary_main() -> int:
 
 
 def main() -> int:
+    if "--maintenance-attestation" in sys.argv[1:]:
+        parser = argparse.ArgumentParser()
+        parser.add_argument("--maintenance-attestation", action="store_true")
+        parser.add_argument("--database", required=True, type=Path)
+        parser.add_argument("--observation-json", required=True)
+        args = parser.parse_args()
+        from rigarus_backend.maintenance_attestation import cli
+
+        return cli(args.database, args.observation_json)
     if "--compatibility-foundation" in sys.argv[1:]:
         parser = argparse.ArgumentParser()
         parser.add_argument("--compatibility-foundation", action="store_true")

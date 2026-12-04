@@ -18,6 +18,74 @@ from rigarus_backend.storage import DRAFT_ASSIGNMENTS, initialize_database
 
 
 class SidecarTests(unittest.TestCase):
+    def test_c1_partial_observation_reopens_never_grant_migration(self):
+        from rigarus_backend.compatibility import create_synthetic_profile
+        from rigarus_backend.day_backup import logical_digest
+        from rigarus_backend.maintenance_attestation import FORMAT
+        from uuid import uuid4
+
+        root = self.database.parent.parent / "new-c1-profile"
+        identity = create_synthetic_profile(root)
+        db = root / "data/rigarus.db"
+        with closing(sqlite3.connect(db)) as c:
+            before = logical_digest(c)
+        command = (
+            [os.environ["RIGARUS_SIDECAR_TEST_EXE"]]
+            if os.environ.get("RIGARUS_SIDECAR_TEST_EXE")
+            else [sys.executable, "-m", "rigarus_backend.sidecar"]
+        )
+        env = os.environ | {
+            "RIGARUS_C0_TEST": "1",
+            "RIGARUS_C1_TEST": "1",
+            "RIGARUS_SMOKE_DATA_ROOT": str(root),
+        }
+        observation = dict(
+            format=FORMAT,
+            profile_id=identity,
+            claimed_store_id=str(uuid4()),
+            origin="http://tauri.localhost",
+            read_status="Observed",
+            coverage="KnownKeysOnly",
+            unknown_keys=False,
+            pending=[],
+        )
+        sessions = []
+        key = str(uuid4())
+        for pending in (
+            [],
+            [],
+            [dict(kind="DayEditor", profile_id=identity, request_id=key)],
+        ):
+            observation["pending"] = pending
+            child = subprocess.run(
+                [
+                    *command,
+                    "--maintenance-attestation",
+                    "--database",
+                    str(db),
+                    "--observation-json",
+                    json.dumps(observation),
+                ],
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=30,
+                creationflags=subprocess.CREATE_NO_WINDOW,
+            )
+            self.assertEqual(child.returncode, 2, child.stderr)
+            result = json.loads(child.stdout)
+            self.assertEqual(
+                result["state"], "Pending/Active" if pending else "Unsupported"
+            )
+            self.assertEqual(result["report_lifetime"], "Expired")
+            self.assertFalse(result["usable"] or result["migration_allowed"])
+            if pending:
+                self.assertEqual(result["pending"][0]["request_id"], key)
+            sessions.append(result["session_id"])
+        self.assertEqual(len(set(sessions)), 3)
+        with closing(sqlite3.connect(db)) as c:
+            self.assertEqual(logical_digest(c), before)
+
     def test_c0_packaged_cli_safety_restart_and_unknown_state_refusal(self):
         from rigarus_backend.compatibility import create_synthetic_profile
         from rigarus_backend.day_backup import logical_digest
