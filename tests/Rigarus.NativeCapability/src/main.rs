@@ -390,10 +390,7 @@ fn child(root: &Path, session: &str, phase: &str) -> Result<Value, String> {
         require(Instant::now() < deadline, "Native source/script timeout")?;
         tick(&mut app);
     };
-    require(
-        source == format!("{ORIGIN}/"),
-        "Native Source mismatch",
-    )?;
+    require(source == format!("{ORIGIN}/"), "Native Source mismatch")?;
     require(
         storage["origin"] == ORIGIN && storage["current"] == *profile,
         "Synthetic storage mismatch",
