@@ -1,5 +1,18 @@
 # Decision register
 
+## C2 architecture review only (December4,2026)
+
+Human-merged182/main d2df3b0 retains the limited C1 protections, not complete
+WebView authority. The owner's current request advances an **independent C2
+design review**, documented in [proposed native authority/store protocol](design/2026-12-04-issue-169-c2-native-authority.md)
+and [actual review/model evidence](acceptance/2026-12-04-issue-169-c2-review.md).
+C2-D1–D5 choices are Proposed; no native persistence/store implementation or
+migration is approved here. Unknown outcomes must retain original identities;
+no automatic replay/cleanup, old-store adoption or general master-data recovery
+is inferred. C2-A capability qualification and C2-B intent authority each await
+their own explicit implementation approval. PR A/175 and production gates stay
+closed. This does not change168's acceptance or grant a new Release permission.
+
 ## C1 partial attestation boundary (December4,2026)
 
 C0 PR181 is human-merged at main2c7a215. The owner's subsequent C1 task allows

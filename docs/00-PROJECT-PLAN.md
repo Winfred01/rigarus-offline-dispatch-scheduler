@@ -1,5 +1,17 @@
 # Project plan for repository use
 
+## December4 C2 architecture review after partial C1
+
+C0/partial-C1 PR181/182 are human-merged; [C2 native authority design](design/2026-12-04-issue-169-c2-native-authority.md)
+and [bounded C1/CI review](acceptance/2026-12-04-issue-169-c2-review.md) are the
+current design-only slice. CI260's single unchanged retry succeeded; retain the
+first45s failure and unconfirmed cause. Full WebView attestation remains missing.
+Next separately approve locked-runtime native-store capability qualification,
+then intent/admission architecture implementation. No C2 runtime, actual schema
+or PR A/175 authorization is inferred. Historical168 pending wording below is
+superseded by its recorded owner acceptance; installation/UAT/production gates
+remain independent. Do not repeat audits or enlarge the merged C1 PR.
+
 ## December3 employee foundation and bulk-entry split (#169)
 
 The owner explicitly adds Bulk Add Employees to169. Follow the
