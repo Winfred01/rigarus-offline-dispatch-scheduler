@@ -372,7 +372,12 @@ fn child(root: &Path, session: &str, phase: &str) -> Result<Value, String> {
     window.with_webview(move |native| {
         let result = (|| -> windows::core::Result<()> {
             let native_env = native.environment();
-            require(native_env.cast::<IUnknown>()?.as_raw() as usize == native_env_id, "Injected Environment mismatch")
+            let actual_env_id = native_env.cast::<IUnknown>()?.as_raw() as usize;
+            eprintln!(
+                "C2A_NATIVE_ENV {}",
+                json!({"expected":native_env_id,"actual":actual_env_id,"matched":actual_env_id == native_env_id})
+            );
+            require(actual_env_id == native_env_id, "Injected Environment mismatch")
                 .map_err(|_| windows::core::Error::from_hresult(windows::core::HRESULT(0x80004005u32 as i32)))?;
             let core = unsafe { native.controller().CoreWebView2()? };
             let mut source = PWSTR::null();
@@ -385,7 +390,12 @@ fn child(root: &Path, session: &str, phase: &str) -> Result<Value, String> {
             unsafe { native_profile.ProfileName(&mut name)?; native_profile.ProfilePath(&mut path)?; }
             let native_name = CoTaskMemPWSTR::from(name).to_string();
             let native_path = CoTaskMemPWSTR::from(path).to_string();
-            let contained = fs::canonicalize(native_path).is_ok_and(|p| p.starts_with(&expected_udf));
+            let resolved = fs::canonicalize(&native_path);
+            let contained = resolved.as_ref().is_ok_and(|p| p.starts_with(&expected_udf));
+            eprintln!(
+                "C2A_NATIVE_PROFILE {}",
+                json!({"name":native_name,"path":native_path,"expected_udf":expected_udf,"resolved":format!("{resolved:?}"),"contained":contained})
+            );
             require(contained && !native_name.is_empty(), "Native browser Profile mismatch")
                 .map_err(|_| windows::core::Error::from_hresult(windows::core::HRESULT(0x80004005u32 as i32)))?;
             let native_profile = json!({"name":native_name,"path_within_udf":contained});
