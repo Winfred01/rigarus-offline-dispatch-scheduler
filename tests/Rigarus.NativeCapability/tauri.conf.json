@@ -2,10 +2,19 @@
   "productName": "Rigarus C2-A Qualification Only",
   "version": "0.1.0",
   "identifier": "com.rigarus.c2a.qualification",
-  "build": { "frontendDist": "web" },
+  "build": {
+    "frontendDist": "web"
+  },
   "app": {
     "windows": [],
-    "security": { "csp": "default-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-src 'none'" }
+    "security": {
+      "csp": "default-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-src 'none'"
+    }
   },
-  "bundle": { "active": false }
+  "bundle": {
+    "active": false,
+    "icon": [
+      "../../src/Rigarus.Tauri/src-tauri/icons/icon.ico"
+    ]
+  }
 }
