@@ -57,6 +57,7 @@ async def serve(
     chain_fault_test=False,
     backup_test=False,
     c2b_instance=None,
+    c2b_faults=False,
 ) -> bool:
     app = create_app(
         database,
@@ -81,11 +82,19 @@ async def serve(
         from rigarus_backend.replanning_faults import ChainFaults
 
         app = ChainFaults(app, database, os.environ.get("RIGARUS_SMOKE_DATA_ROOT"))
+    protocol = H11Protocol
+    if c2b_faults:
+        from rigarus_backend.day_create_faults import CreateFaults, FaultProtocol
+
+        app = CreateFaults(
+            app, database, os.environ["RIGARUS_SMOKE_DATA_ROOT"], c2b_instance
+        )
+        protocol = FaultProtocol
     app = private_api(app, token)
     config = uvicorn.Config(
         app,
         loop="asyncio",
-        http=H11Protocol,
+        http=protocol,
         ws="none",
         lifespan="on",
         interface="asgi3",
@@ -134,7 +143,23 @@ def _ordinary_main() -> int:
     parser.add_argument("--synthetic-safe-backup", action="store_true")
     parser.add_argument("--synthetic-database-recovery", action="store_true")
     parser.add_argument("--synthetic-c2b-instance")
+    parser.add_argument("--synthetic-c2b-faults", action="store_true")
     arguments = parser.parse_args()
+    if arguments.synthetic_c2b_faults and not (
+        arguments.synthetic_c2b_instance and arguments.synthetic_day_editor
+    ):
+        parser.error("C2B faults require the separate owned Create prototype.")
+    if arguments.synthetic_c2b_faults and any(
+        (
+            arguments.synthetic_draft_transactions,
+            arguments.synthetic_draft_restores,
+            arguments.synthetic_restore_faults,
+            arguments.synthetic_chain_faults,
+            arguments.synthetic_safe_backup,
+            arguments.synthetic_database_recovery,
+        )
+    ):
+        parser.error("C2B fault qualification cannot combine unrelated writer modes.")
     if arguments.synthetic_restore_faults and not arguments.synthetic_draft_restores:
         parser.error("Synthetic faults require the separate Restore test gate.")
     if (
@@ -204,6 +229,7 @@ def _ordinary_main() -> int:
                     chain_fault_test=arguments.synthetic_chain_faults,
                     backup_test=arguments.synthetic_safe_backup,
                     c2b_instance=arguments.synthetic_c2b_instance,
+                    c2b_faults=arguments.synthetic_c2b_faults,
                 )
             ):
                 return 0

@@ -17,6 +17,15 @@ from migration_fixture import remove_staffing_schema
 from rigarus_backend.storage import DRAFT_ASSIGNMENTS, initialize_database
 
 
+def load_tests(loader, tests, pattern):
+    # Preserve every existing sidecar test; extend the packaged selection only.
+    if os.environ.get("RIGARUS_SIDECAR_TEST_EXE"):
+        from test_day_create_faults import CreateFaultTests
+
+        tests.addTests(loader.loadTestsFromTestCase(CreateFaultTests))
+    return tests
+
+
 class SidecarTests(unittest.TestCase):
     def test_c2b_exact_create_proof_and_two_read_only_reopens(self):
         from uuid import uuid4
@@ -968,6 +977,7 @@ class SidecarTests(unittest.TestCase):
         draft_restore_test=False,
         backup_test=False,
         c2b_instance=None,
+        c2b_faults=False,
     ):
         packaged = os.environ.get("RIGARUS_SIDECAR_TEST_EXE")
         command = (
@@ -980,6 +990,8 @@ class SidecarTests(unittest.TestCase):
         if c2b_instance:
             environment["RIGARUS_SMOKE_DATA_ROOT"] = str(self.database.parent.parent)
             extra.extend(["--synthetic-c2b-instance", c2b_instance])
+        if c2b_faults:
+            extra.append("--synthetic-c2b-faults")
         if editor_test:
             environment["RIGARUS_SMOKE_DATA_ROOT"] = str(self.database.parent.parent)
             extra.append("--synthetic-day-editor")

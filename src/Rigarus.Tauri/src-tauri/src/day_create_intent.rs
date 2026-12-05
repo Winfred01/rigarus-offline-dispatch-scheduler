@@ -741,12 +741,17 @@ impl Coordinator {
     pub fn unknown(&self, id: &str, blocked: bool, server: Option<String>) -> Result<(), String> {
         let mut s = self.state.lock().map_err(|_| ERROR)?;
         let e = s.entries.get_mut(id).ok_or(ERROR)?;
-        if e.state == "TerminalConfirmed" {
+        let confirmed = e.state == "TerminalConfirmed"
+            || (e.state == "Blocked"
+                && matches!(e.server.as_deref(), Some("Committed" | "Rejected")));
+        if confirmed {
             // A previous receipt remains historical server evidence, not permission
             // to ignore a failed current identity/proof check or admit another write.
             e.state = "Blocked";
         } else {
             e.state = if blocked { "Blocked" } else { "Unknown" };
+        }
+        if server.is_some() {
             e.server = server;
         }
         s.phase = "Blocked";
@@ -1048,6 +1053,12 @@ pub fn native_main() -> Result<(), String> {
                         }
                         if response.is_err() {
                             co.unknown(id, false, None)?;
+                            if std::env::var("RIGARUS_C2B_FAULT_TEST").as_deref() == Ok("1") {
+                                eprintln!(
+                                    "{}",
+                                    json!({"event":"C2BFaultUnknownAfterTransport", "status":co.status()?, "intent_exists":co.folder.join(id).join("intent.json").exists(), "attempt_exists":co.folder.join(id).join("dispatch-attempt.json").exists(), "terminal_exists":co.folder.join(id).join("terminal.json").exists()})
+                                );
+                            }
                         }
                         co.reconcile(id, service.c2b(false, q))
                     } else {
@@ -1478,6 +1489,25 @@ mod tests {
                     .is_err()
             );
             assert_eq!(fs::read(path).unwrap(), original);
+        }
+    }
+    #[test]
+    fn successive_unavailable_proofs_preserve_confirmed_outcome_and_files() {
+        let (root, co, q) = fixture();
+        register(&co, &q);
+        assert!(co.claim(REQUEST).unwrap());
+        co.reconcile(REQUEST, Ok(proof(&q))).unwrap();
+        let path = root.join(format!("c2b-full-day/{PROFILE}/{REQUEST}/terminal.json"));
+        let original = fs::read(&path).unwrap();
+        for _ in 0..2 {
+            let status = co
+                .reconcile(REQUEST, Err("observed proof unavailable".into()))
+                .unwrap();
+            assert_eq!(status["phase"], "Blocked");
+            assert_eq!(status["requests"][0]["request_state"], "Blocked");
+            assert_eq!(status["requests"][0]["server_outcome"], "Committed");
+            assert_eq!(status["dispatch_claims"], 1);
+            assert_eq!(fs::read(&path).unwrap(), original);
         }
     }
     #[test]
