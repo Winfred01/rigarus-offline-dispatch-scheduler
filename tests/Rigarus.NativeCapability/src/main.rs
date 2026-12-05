@@ -1,4 +1,5 @@
 // Standalone qualification only. Never linked into the dispatch application.
+mod diagnostic;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -114,8 +115,8 @@ fn validate(root: &Path, session: &str, phase: &str) -> Result<(Marker, &'static
         "Not this owned synthetic root",
     )?;
     let pair = match phase {
-        "a-first" | "a-contender" | "a-reopen" => "a",
-        "b-first" | "b-reopen" => "b",
+        "a-first" | "a-contender" | "a-reopen" | "d-occupied" | "d-released" => "a",
+        "b-first" | "b-reopen" | "d-free" => "b",
         _ => return Err("Unknown fixed phase".into()),
     };
     require(
@@ -207,6 +208,9 @@ impl Drop for OwnedWindow {
 }
 
 fn child(root: &Path, session: &str, phase: &str) -> Result<Value, String> {
+    if phase.starts_with("d-") {
+        return diagnostic::peer(root, session, phase);
+    }
     let (marker, pair) = validate(root, session, phase)?;
     let profile = if pair == "a" {
         &marker.profile_a
@@ -696,6 +700,8 @@ fn main() {
     }
     let result = if args.len() == 3 && args[1] == "qualify" {
         qualify(&PathBuf::from(&args[2]))
+    } else if args.len() == 3 && args[1] == "diagnose" {
+        diagnostic::run(&PathBuf::from(&args[2]))
     } else if args.len() == 5 && args[1] == "child" {
         let root = Path::new(&args[2]);
         let result = child(root, &args[3], &args[4]);

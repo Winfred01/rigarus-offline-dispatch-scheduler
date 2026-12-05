@@ -13,7 +13,7 @@ $allowedBackend = '^src/Rigarus\.Backend/(?:pyproject\.toml|uv\.lock|tests/fixtu
 $allowedTauri = '^src/Rigarus\.Tauri/(?:index\.html|(?:package(?:-lock)?|tsconfig)\.json|src/[A-Za-z0-9_-]+\.(?:ts|tsx|css)|tests/[A-Za-z0-9_-]+\.test\.mjs|src-tauri/(?:Cargo\.(?:toml|lock)|build\.rs|tauri\.conf\.json|icons/icon\.ico|src/[A-Za-z0-9_-]+\.rs))$'
 $allowedDocs = '^(?:docs/|samples/synthetic-only/)(?:[A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+\.md$'
 $allowedAutomation = '^(?:\.github/(?:workflows/(?:ci|c2a-native)\.yml|pull_request_template\.md|ISSUE_TEMPLATE/(?:config\.yml|feature\.yml|bug\.yml))|\.config/dotnet-tools\.json|scripts/[A-Za-z0-9_.-]+\.ps1)$'
-$allowedNativeProbe = '^tests/Rigarus\.NativeCapability/(?:Cargo\.(?:toml|lock)|build\.rs|tauri\.conf\.json|src/main\.rs|web/index\.html)$'
+$allowedNativeProbe = '^tests/Rigarus\.NativeCapability/(?:Cargo\.(?:toml|lock)|build\.rs|tauri\.conf\.json|src/(?:main|diagnostic)\.rs|web/index\.html)$'
 # Owner-requested native EXE evidence: visually reviewed synthetic captures only.
 # Exact paths AND staged blob identities; this does not allow arbitrary images.
 $nativeEvidence = [System.Collections.Generic.Dictionary[string,string]]::new([System.StringComparer]::Ordinal)
