@@ -126,7 +126,9 @@ fn lifecycle(
         exit_pid == pid && sender_match && kind == 0 && signalled,
         "Diagnostic normal browser exit mismatch",
     )?;
-    Ok(json!({"verified":true,"browser_pid":pid,"exit_pid":exit_pid,"exit_kind":kind,"exit_sender_match":sender_match,"browser_handle_signalled":signalled,"exit_callback_thread":callback_thread,"native_profile":path,"profile_name":name,"actual_environment":actual_env}))
+    Ok(
+        json!({"verified":true,"browser_pid":pid,"exit_pid":exit_pid,"exit_kind":kind,"exit_sender_match":sender_match,"browser_handle_signalled":signalled,"exit_callback_thread":callback_thread,"native_profile":path,"profile_name":name,"actual_environment":actual_env}),
+    )
 }
 
 pub(super) fn peer(root: &Path, session: &str, phase: &str) -> Result<Value, String> {
@@ -158,15 +160,11 @@ pub(super) fn peer(root: &Path, session: &str, phase: &str) -> Result<Value, Str
     co_hr.ok().map_err(|e| format!("COM:{e:?}"))?;
     let _apartment = Apartment;
     let env = environment(&udf)?;
-    let env_id = env
-        .cast::<IUnknown>()
-        .map_err(|e| e.to_string())?
-        .as_raw() as usize;
+    let env_id = env.cast::<IUnknown>().map_err(|e| e.to_string())?.as_raw() as usize;
     let env7: ICoreWebView2Environment7 = env.cast().map_err(|e| e.to_string())?;
     let mut ptr = PWSTR::null();
     unsafe {
-        env7.UserDataFolder(&mut ptr)
-            .map_err(|e| e.to_string())?;
+        env7.UserDataFolder(&mut ptr).map_err(|e| e.to_string())?;
     }
     let native_udf = CoTaskMemPWSTR::from(ptr).to_string();
     require(
@@ -270,7 +268,10 @@ pub(super) fn peer(root: &Path, session: &str, phase: &str) -> Result<Value, Str
         result["callback_hresult"] = json!(code(hr));
         result["callback_thread"] = json!(callback_thread);
         result["controller_non_null"] = json!(controller.is_some());
-        require(logged && callback_thread == thread, "Callback trace/thread mismatch")?;
+        require(
+            logged && callback_thread == thread,
+            "Callback trace/thread mismatch",
+        )?;
         if let Some(controller) = controller {
             let observed = lifecycle(CloseOnce(Some(controller)), &udf, env_id, &exit_rx, &trace);
             match observed {
