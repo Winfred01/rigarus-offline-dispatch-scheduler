@@ -76,6 +76,16 @@ no UI, navigation, renderer or product UX change; no screenshot/GUI PASS planned
 
 ## Stop and interpretation rules
 
+Implementation/qualification follow-through: ebf8e7b is the final runtime
+correction. CI301 build125e3c6 is its matching test-merge (empty source-tree
+diff, parents verified). Qualifier0006eca ran one corrected Windows group:
+B08, known/unknown60s Timeout, WAL control, repeated real DELETE Busy, in-SQL
+packaged sidecar exit and ordinary-token junction refusal all PASS.
+See the [actual report and PR A dependency classification](../acceptance/2026-12-05-issue-169-c2b-faults.md).
+The earlier source fixture errors and pre-fix native FAIL remain separate.
+All claimed B01–B24 PASS entries are labelled by layer; B19/B22 GUI BLOCKED,
+full C2-B/migration and all three authority flags remain unchanged.
+
 B09 bounded hypothesis: two consecutive failed revalidations after a verified
 commit must preserve that known server outcome on both calls. A source review
 suggests the second failure might overwrite the known outcome when already
