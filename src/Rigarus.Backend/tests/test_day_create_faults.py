@@ -247,6 +247,13 @@ class CreateFaultTests(unittest.TestCase):
             busy = event(self.root, "sqlite-error")
             self.assertEqual(busy["sqlite_errorcode"], sqlite3.SQLITE_BUSY)
             self.assertEqual(busy["sqlite_errorname"], "SQLITE_BUSY")
+            self.assertEqual(self.post("/day-editor/prototype/resolve-create")[0], 503)
+            repeated = [
+                json.loads(p.read_text(encoding="utf-8"))
+                for p in self.root.glob("c2b-fault-sqlite-error-*.json")
+            ]
+            self.assertEqual(len(repeated), 1)
+            self.assertEqual(repeated[0]["sqlite_errorcode"], sqlite3.SQLITE_BUSY)
             lock.rollback()
         self.assertEqual(
             self.post("/day-editor/prototype/resolve-create")[1]["outcome"], "Committed"

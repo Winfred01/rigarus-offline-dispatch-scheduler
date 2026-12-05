@@ -69,6 +69,7 @@ class CreateFaults:
             json.dumps(self.plan, sort_keys=True, separators=(",", ":")).encode()
         ).hexdigest()
         self.wire_submit_posts = 0
+        self.sqlite_failures = 0
         self.install_observers()
 
     def control(self, name):
@@ -183,13 +184,18 @@ class CreateFaults:
             try:
                 return original_scope(path, root, instance)
             except sqlite3.Error as e:
-                if (
-                    ACTIVE.get() is self
-                    and self.control("arm")
-                    and not self.fired("sqlite-error")
-                ):
+                if ACTIVE.get() is self and self.control("arm"):
+                    self.sqlite_failures += 1
+                    name = (
+                        "sqlite-error"
+                        if not self.fired("sqlite-error")
+                        else "sqlite-error-"
+                        + self.instance
+                        + "-"
+                        + str(self.sqlite_failures)
+                    )
                     self.emit(
-                        "sqlite-error",
+                        name,
                         stage="prototype_scope",
                         sqlite_errorcode=e.sqlite_errorcode,
                         sqlite_errorname=e.sqlite_errorname,

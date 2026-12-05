@@ -316,6 +316,9 @@ def main():
                 original_files=originals(root, request),
             )
         )
+        json_write(
+            parent / f"case-{len(report['cases'])}-summary.json", report["cases"][-1]
+        )
         return after
 
     root, q, digest, before = fixture(parent, "B08", "socket-loss")
@@ -412,6 +415,12 @@ def main():
                     and busy["sqlite_errorname"] == "SQLITE_BUSY"
                 )
                 assert 4500 <= busy["elapsed_ms"] <= 8000
+                state(n.resolve(q), "Blocked", "Committed")
+                repeated = [
+                    json.loads(p.read_text(encoding="utf-8"))
+                    for p in root.glob("c2b-fault-sqlite-error-*.json")
+                ]
+                assert len(repeated) == 1 and repeated[0]["sqlite_errorcode"] == 5
             lock.rollback()
         state(n.resolve(q), "TerminalConfirmed", "Committed")
         assert originals(root, q) == files
@@ -479,6 +488,9 @@ def main():
                 result="NOT RUN",
                 reason="ordinary junction unavailable; no escalation or fallback",
             )
+        )
+        json_write(
+            parent / f"case-{len(report['cases'])}-summary.json", report["cases"][-1]
         )
     else:
         assert original.lstat().st_file_attributes & 0x400

@@ -76,6 +76,21 @@ no UI, navigation, renderer or product UX change; no screenshot/GUI PASS planned
 
 ## Stop and interpretation rules
 
+B09 bounded hypothesis: two consecutive failed revalidations after a verified
+commit must preserve that known server outcome on both calls. A source review
+suggests the second failure might overwrite the known outcome when already
+Blocked. First probe the current matching package on a new DELETE-journal root;
+retain actual results. Only a reproduced failure permits the minimal coordinator
+state-retention correction and its regression; do not change receipt semantics.
+
+Confirmed on CI300 package/a17885a, owned repeat-Busy batch
+94c9274e-6abd-46f4-81ae-bcf81509d437: first failure Blocked/Committed, second
+Unknown/null. Actual SQLITE_BUSY5; POST1; database/files unchanged; later exact
+resolve restores Committed. Minimal approved-scope fix: keep already-confirmed
+server outcome and native Blocked on repeated failed proof. Cached historical
+outcome on a reopened Unknown request must not become current confirmation.
+Add a Rust regression and repeat actual Busy twice in the corrected native run.
+
 Source-control fixture correction: Windows venv launcher PID and actual base
 Python server PID can differ. Capture the server's checkpoint PID and verify
 its exact image plus direct parent PID through a retained Windows handle before
