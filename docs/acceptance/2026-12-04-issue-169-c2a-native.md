@@ -70,6 +70,12 @@ Run1 result SHA-256 `776a4aba0814c89faa85aab68aaa90c486d774ff3ff887b4b56b4cc1eb4
 
 ## Actual native results
 
+**Follow-up:** the owner-authorized [A04 original-peer controls](2026-12-05-issue-169-c2a-a04-controls.md)
+now record two new owned rounds, including released same-A and other free UDF.
+Both show free success-status versus occupied0x8000FFFF. Strict A04 remains FAIL;
+error substage/non-null peer identity remains unverified. The following original
+run4 account is preserved as historical evidence, not overwritten by the controls.
+
 **Overall C2-A qualification: FAIL / Needs Review.** Four qualifier attempts on
 four recorded binaries all failed; no unchanged native retry was used to find
 a green run. Three early failures are above. Run4 on corrected source4343c5c
@@ -148,7 +154,7 @@ sanitized locator `c2a-native13/run4`. No database or raw log is uploaded.
 | A01 frozen registry parity/compile | PASS, exact registry parity/strict CI | PASS, identity/hash matched | Exact product registry versions/checksums retained |
 | A02 fresh owned root/two pairs | PASS, ownership tests | PASS, run4 two pairs | Earlier failed roots retained, no customer-store adoption |
 | A03 native Environment/UDF/Profile/Source | PASS, default-path regression | PASS, scoped to recorded lifecycles | Not SQLite lineage or every existing store |
-| A04 same-UDF contender | PASS, generic-denial rejection unit | FAIL / Needs Review,0x8000FFFF | Same raw-peer free-UDF control NOT RUN; no causal exclusivity claim |
+| A04 same-UDF contender | PASS, generic-denial rejection unit | FAIL / Needs Review,0x8000FFFF | Follow-up free controls show success-status; exact error origin and non-null peer evidence unverified; original run4 preserved |
 | A05 different-UDF concurrent process | Existing native protocol reused | PASS, independent continuation | A-reopen alive while B-first runs; not whole-parent PASS |
 | A06 BrowserProcessExited/resource release | Native observer and retained handle | PASS, four recorded normal exits | Window close alone not counted; early failures unverified |
 | A07 reopen identity/persistence | Exact original IDs/paths | PASS, A and B | No persisted Ready or maintenance authority |

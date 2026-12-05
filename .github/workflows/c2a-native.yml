@@ -6,6 +6,7 @@ on:
     paths:
       - 'tests/Rigarus.NativeCapability/**'
       - 'scripts/Test-NativeCapability.ps1'
+      - 'scripts/Test-C2APeerControls.ps1'
       - '.github/workflows/c2a-native.yml'
   workflow_dispatch:
 
@@ -27,6 +28,8 @@ jobs:
       - run: rustup toolchain install 1.95.0 --profile minimal --component rustfmt
       - name: Verify frozen registry lock parity
         run: ./scripts/Test-NativeCapability.ps1
+      - name: Peer-control classification regressions (no native launch)
+        run: ./scripts/Test-C2APeerControls.ps1 -SelfTest
       - name: Check formatting
         id: formatting
         run: cargo +1.95.0 fmt --manifest-path tests/Rigarus.NativeCapability/Cargo.toml --check
