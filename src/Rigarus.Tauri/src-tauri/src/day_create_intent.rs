@@ -741,11 +741,15 @@ impl Coordinator {
     pub fn unknown(&self, id: &str, blocked: bool, server: Option<String>) -> Result<(), String> {
         let mut s = self.state.lock().map_err(|_| ERROR)?;
         let e = s.entries.get_mut(id).ok_or(ERROR)?;
-        if e.state != "TerminalConfirmed" {
+        if e.state == "TerminalConfirmed" {
+            // A previous receipt remains historical server evidence, not permission
+            // to ignore a failed current identity/proof check or admit another write.
+            e.state = "Blocked";
+        } else {
             e.state = if blocked { "Blocked" } else { "Unknown" };
             e.server = server;
-            s.phase = "Blocked";
         }
+        s.phase = "Blocked";
         Ok(())
     }
     pub fn reconcile(&self, id: &str, proof: Result<Value, String>) -> Result<Value, String> {
@@ -1445,6 +1449,36 @@ mod tests {
         p["result"]["record"]["crew_id"] = json!(99);
         let s = co.reconcile(REQUEST, Ok(p)).unwrap();
         assert_eq!(s["requests"][0]["request_state"], "Blocked");
+    }
+    #[test]
+    fn failed_terminal_revalidation_blocks_admission_and_retains_known_commit() {
+        for unavailable in [true, false] {
+            let (root, co, q) = fixture();
+            register(&co, &q);
+            assert!(co.claim(REQUEST).unwrap());
+            co.reconcile(REQUEST, Ok(proof(&q))).unwrap();
+            let path = root.join(format!("c2b-full-day/{PROFILE}/{REQUEST}/terminal.json"));
+            let original = fs::read(&path).unwrap();
+            let mut mismatch = proof(&q);
+            mismatch["database_identity"] = json!(new_id());
+            let current = if unavailable {
+                Err("unavailable".into())
+            } else {
+                Ok(mismatch)
+            };
+            let state = co.reconcile(REQUEST, current).unwrap();
+            assert_eq!(state["phase"], "Blocked");
+            assert_eq!(state["requests"][0]["request_state"], "Blocked");
+            assert_eq!(state["requests"][0]["server_outcome"], "Committed");
+            assert_eq!(state["dispatch_claims"], 1);
+            let mut next = q.clone();
+            next["request_id"] = json!(new_id());
+            assert!(
+                co.register(&next, state["native_session"].as_str().unwrap(), 1)
+                    .is_err()
+            );
+            assert_eq!(fs::read(path).unwrap(), original);
+        }
     }
     #[test]
     fn unsupported_payloads_and_wrong_generation_never_enter_registration() {

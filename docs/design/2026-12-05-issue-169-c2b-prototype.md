@@ -55,6 +55,14 @@ changes, merge, Issue closure or Release. `migration_allowed=false`,
 
 ## Implementation result and qualification boundary
 
+Final review follow-up, before the affected correction: a failed later receipt
+revalidation must block native admission even if a prior proof had already
+terminalized the request. Preserve the known server outcome and immutable files;
+do not leave TerminalConfirmed as a substitute for the failed current check.
+Add one exact Rust regression for unavailable and mismatching revalidation, change
+only Coordinator::unknown, then qualify the corrected runtime package separately.
+The earlier five native passes remain earlier-build evidence, not new-build PASS.
+
 Design commit3e29709 preceded product f43a20b.6dea161 corrects only native
 envelope canonicalization and fixture imports;9b263b4 supplies bounded native
 qualification checkpoints/counters;21b15e2 adds source-backend interruption
