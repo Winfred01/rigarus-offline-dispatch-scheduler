@@ -367,6 +367,7 @@ struct State {
     entries: BTreeMap<String, Entry>,
     active: Option<String>,
     posts: u64,
+    observed_submit_posts: Option<u64>,
     freeze_requested: bool,
 }
 pub struct Coordinator {
@@ -474,6 +475,7 @@ impl Coordinator {
                 entries: BTreeMap::new(),
                 active: None,
                 posts: 0,
+                observed_submit_posts: None,
                 freeze_requested: false,
             }),
         };
@@ -571,7 +573,7 @@ impl Coordinator {
         let s = self.state.lock().map_err(|_| ERROR)?;
         let requests:Vec<_>=s.entries.iter().map(|(id,e)|json!({"request_id":id,"request":e.intent.request,"request_state":e.state,"server_outcome":e.server,"dispatch_claimed":e.claimed,"origin_session":e.intent.native_session})).collect();
         Ok(
-            json!({"enabled":true,"profile_id":self.profile,"native_instance":self.instance,"native_session":self.session,"generation":s.generation,"phase":s.phase,"requests":requests,"dispatch_claims":s.posts,
+            json!({"enabled":true,"profile_id":self.profile,"native_instance":self.instance,"native_session":self.session,"generation":s.generation,"phase":s.phase,"requests":requests,"dispatch_claims":s.posts,"observed_submit_posts":s.observed_submit_posts,
             "scope":"FullDayCreateOnly","store_state":"Unsupported","migration_allowed":false,"preparation_allowed":false,"verified_quiescent":false}),
         )
     }
@@ -765,6 +767,8 @@ impl Coordinator {
                 return self.status();
             }
         };
+        self.state.lock().map_err(|_| ERROR)?.observed_submit_posts =
+            p["observed_submit_posts"].as_u64();
         if !matches!(outcome.as_str(), "Committed" | "Rejected") {
             self.unknown(id, outcome == "Blocked", None)?;
             return self.status();
@@ -857,6 +861,15 @@ pub fn validate_proof(
         validate_result(request, &p["result"], &outcome)?;
     } else {
         check(p["result"].is_null())?;
+        if outcome == "Unknown" {
+            check(p["receipt_payload_sha256"].is_null())?;
+        } else if !p["receipt_payload_sha256"].is_null() {
+            check(p["receipt_payload_sha256"].as_str().is_some_and(|s| {
+                s.len() == 64
+                    && s.bytes()
+                        .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+            }))?;
+        }
     }
     if let Some(count) = p.get("observed_submit_posts") {
         check(count.as_u64().is_some())?;
@@ -869,6 +882,21 @@ pub fn validate_proof(
     Ok((outcome, immutable))
 }
 fn validate_result(q: &Value, r: &Value, outcome: &str) -> Result<(), String> {
+    let keys = [
+        "outcome",
+        "request_id",
+        "code",
+        "message",
+        "record",
+        "observation",
+        "validation_status",
+        "applyable",
+        "publishable",
+    ];
+    check(
+        r.as_object()
+            .is_some_and(|o| o.keys().all(|k| keys.contains(&k.as_str()))),
+    )?;
     check(
         r["request_id"] == q["request_id"]
             && r["outcome"] == outcome
@@ -930,6 +958,11 @@ pub fn native_main() -> Result<(), String> {
     let status = service.day_editor("status", &json!({}))?;
     let profile = identity(&status["profile_id"])?;
     check(status["production_writes_enabled"] == false && status["test_writes_enabled"] == true)?;
+    println!(
+        "{}",
+        json!({"event":"C2BSidecarOwned","sidecar_pid":service.process_id(),"native_instance":instance()})
+    );
+    std::io::stdout().flush().map_err(|_| ERROR)?;
     let co = Coordinator::open(&root, profile, instance())?;
     println!(
         "{}",
@@ -948,6 +981,21 @@ pub fn native_main() -> Result<(), String> {
         }
         let command = parse(&raw, 131072)?;
         let action = command["action"].as_str().ok_or(ERROR)?;
+        let allowed: &[&str] = match action {
+            "submit" | "submit-exit-after-post" | "register-exit" => {
+                &["action", "request", "native_session", "generation"]
+            }
+            "resolve" => &["action", "request_id"],
+            "inspect-create" => &["action", "request"],
+            _ => &["action"],
+        };
+        check(
+            command
+                .as_object()
+                .ok_or(ERROR)?
+                .keys()
+                .all(|k| allowed.contains(&k.as_str())),
+        )?;
         if action == "close" {
             return Ok(());
         }
@@ -960,12 +1008,29 @@ pub fn native_main() -> Result<(), String> {
                     let q = co.original(id)?;
                     co.reconcile(id, service.c2b(false, &q))
                 }
-                "submit" | "submit-exit-after-post" => {
+                "inspect-create" => {
+                    // Native qualification only: observe the real HTTP counter without dispatch or terminalization.
+                    let q = &command["request"];
+                    validate_create(q, profile)?;
+                    let proof = service.c2b(false, q)?;
+                    validate_proof(q, &proof, profile)?;
+                    Ok(json!({"native":co.status()?,"proof":proof}))
+                }
+                "submit" | "submit-exit-after-post" | "register-exit" => {
                     let q = &command["request"];
                     let id = identity(&q["request_id"])?;
                     let session = identity(&command["native_session"])?;
                     let generation = command["generation"].as_u64().ok_or(ERROR)?;
-                    if co.register(q, session, generation)? && co.claim(id)? {
+                    let registered = co.register(q, session, generation)?;
+                    if action == "register-exit" && registered {
+                        println!(
+                            "{}",
+                            json!({"event":"AfterIntentBeforeClaim","status":co.status()?})
+                        );
+                        std::io::stdout().flush().map_err(|_| ERROR)?;
+                        std::process::exit(77);
+                    }
+                    if registered && co.claim(id)? {
                         // This synchronous call is the one irrevocable transport handoff.
                         let response = service.c2b(true, q);
                         if action == "submit-exit-after-post" {
