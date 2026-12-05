@@ -1,5 +1,17 @@
 # Project plan for repository use
 
+## December5 C2-B one-operation design and explicit implementation gate
+
+Main bfd43497 includes human-merged187; it does not release T4. The current task
+permits only [FullDayCreate intent/freeze/Unknown design](design/2026-12-05-issue-169-c2b-full-day-intent.md),
+[future acceptance matrix](acceptance/2026-12-05-issue-169-c2b-full-day-gate.md)
+and [precise owner approval sheet](design/2026-12-05-issue-169-c2b-implementation-approval.md).
+No later explicit C2-B implementation approval was found at review. Native files,
+receipt-proof API, scope guards and React prototype controls are proposals only.
+Future implementation requires a separate approved product branch/PR. A04 FAIL,
+full C2-A NOT READY, migration/PR A/175 blocked and all three false authority flags
+remain unchanged; no all-writer/Store/Closed-Store safety claim is implied.
+
 ## December5 approved C2-A disposition follow-up — documents only
 
 PR #185/#186 are human-merged; main reviewed at 5bb822b7. The
