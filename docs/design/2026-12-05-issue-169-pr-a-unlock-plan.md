@@ -5,7 +5,10 @@
 **Ready for owner planning review; PR A implementation/migration NOT APPROVED.**
 This document accompanies the separate [PR190 review](../acceptance/2026-12-05-issue-169-pr190-independent-review.md).
 It changes no schema, startup, C0 interface, Store, scheduling rule or Release.
-Main inspected: `d109488d170c88e2e943f7cc0eccc39eee26035f`.
+Initial main inspected: `d109488d170c88e2e943f7cc0eccc39eee26035f`.
+Final main: `bcab0a78870db269d65501ba85e227c2c86c9fd3`, human merge of190 during
+review; product src equals the reviewed190 HEAD. No new feature/migration grant
+was found. CI303 is separate from the successful candidate CI302.
 
 [168 Accepted with conditions](https://github.com/Winfred01/rigarus-offline-dispatch-scheduler/issues/168#issuecomment-7406210865)
 and [D1–D5/conditional D6](https://github.com/Winfred01/rigarus-offline-dispatch-scheduler/issues/169#issuecomment-7408486493)
@@ -117,7 +120,7 @@ row starts from human-merged prerequisite main; none is an implementation grant.
 
 | Slice | Minimum deliverable | Prerequisite / authorization | Acceptance before dependent work |
 | --- | --- | --- | --- |
-| S0 — close PR190 review | Fix only R190-01, exact conflicting-proof and repeated-error regressions; retain every original PASS/FAIL | Existing PR190 bounded correction authority; this review does not implement it | Contradictory terminal preserves prior outcome/files, Blocked, no POST; correct first-proof terminal-write failure still reports known commit; exact-head CI and human decision |
+| S0 — close PR190 review | New bounded follow-up PR fixes only R190-01, exact conflicting-proof and repeated-error regressions; retain merged190 and every original PASS/FAIL | Owner confirms this named correction slice; current review is documentation only | Contradictory terminal preserves prior outcome/files, Blocked, no POST; correct first-proof terminal-write failure still reports known commit; exact-head CI and human decision |
 | S1 — offline eligibility **design only** | Exact fresh-only versus used-profile contract, finite writer/old-client matrix, native ownership and live C0 SafetyPoint handoff API/lifetime, Employee Save/Unknown contract | Current planning permission covers documentation, not changing C0/bootstrap/Store; owner must select the alternate synthetic scope and name any future interface changes | Reviewable protocol has no unowned participants, gap, boolean permit or silent adoption; unresolved cases explicitly Blocked |
 | S2 — unchanged-schema maintenance qualification | Only after S1 approval: one fresh synthetic lab worker, continuous lease/reservation and verified safety point, no DDL or production bootstrap | New named implementation grant, including any C0 in-session adapter; not a generic C2-B rollout | Schema21 WAL snapshot, active writer/old-client refusal, Unknown/pending refusal, failed backup/cancel/crash/restart invariance, ownership loss, no check-act gap; native and CI evidence |
 | S3 — PR A compatibility/model foundation | Approved single-transaction three-table rebuild plus additive employee/profile/tags/preset/audit/receipt models and strict nullable consumers; preserve frozen archive readers | S2 qualified/human-merged or separately approved equivalent proof; explicit schema descriptor/migration/backup and D6 implementation authorization | Nonempty old staff/day/legacy/FullDay/history/sequence, both external triggers, mid-copy/index/commit faults, old-binary refusal, versioned backup Verify; atomic employee+skills and original-ID outcomes |
@@ -169,10 +172,11 @@ this plan. Universal no-installer/offline/absent-WebView claims need actual test
 
 ## Next concrete Codex task and owner decisions
 
-**Immediate: address R190-01 in existing PR190**, with the bounded state conflict
-fix/regressions, not a new broad safety PR. Human decides whether that amended
-finite prototype can merge. No repeated whole-GUI qualification is requested
-solely to inflate PASS counts.
+**Immediate: address R190-01 in a new bounded follow-up PR**, because190 was
+human-merged during review. Limit it to the state conflict fix/regressions, not
+a new broad safety architecture. Owner confirms this named next implementation
+scope; human reviews its exact HEAD. No repeated whole-GUI qualification is
+requested solely to inflate PASS counts.
 
 **Next planning task:** S1 offline synthetic maintenance eligibility and Employee
 Save authority contract. It can be drafted under design authorization. Before
@@ -194,7 +198,7 @@ relax safety checks. All future matrix executions remain NOT RUN here.
 
 | Final gate | Current decision |
 | --- | --- |
-| PR190 finite prototype | Changes requested: R190-01, then human exact-head review |
+| PR190 finite prototype | Already human-merged; Changes requested for R190-01 in a separate bounded correction, then human exact-head review |
 | PR A implementation | BLOCKED / not authorized |
 | Full database migration / used-profile maintenance | BLOCKED; positive scope/handoff/compatibility proof missing |
 | C2-A / complete C2-B | A04 FAIL / not qualified; no general freeze |

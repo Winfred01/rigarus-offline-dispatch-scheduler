@@ -2,7 +2,7 @@
 
 ## Decision and exact scope
 
-**Changes requested before bounded merge review.** B08/B09/B11/B18's recorded
+**Changes requested — bounded follow-up needed.** B08/B09/B11/B18's recorded
 native evidence is supported by the inspected code and retained event files.
 It does not cover the conflicting-terminal branch identified as R190-01 below.
 Keep those seven historical PASS results; do not relabel them as failures or as
@@ -14,8 +14,9 @@ dependency, workflow or existing evidence was changed by this review.
 
 | Identity | Rechecked value |
 | --- | --- |
-| Fetched main | `d109488d170c88e2e943f7cc0eccc39eee26035f` |
-| PR190 | [Draft/open/unmerged](https://github.com/Winfred01/rigarus-offline-dispatch-scheduler/pull/190), HEAD `085f133feddc3b6913cc811de1301047d1b2d1c4` |
+| Initial fetched main | `d109488d170c88e2e943f7cc0eccc39eee26035f` |
+| Final fetched main | `bcab0a78870db269d65501ba85e227c2c86c9fd3` |
+| PR190 | [Human-merged during this review](https://github.com/Winfred01/rigarus-offline-dispatch-scheduler/pull/190) at21:46:45 UTC; reviewed HEAD `085f133feddc3b6913cc811de1301047d1b2d1c4` unchanged |
 | Actual product correction | `ebf8e7b1812249f5ace01192208190bf36e131b3` |
 | Native build/test merge | `125e3c6af5ec22a87ae2e1f194b3237cf1f5028b`; runtime tree matches product correction |
 | Native qualifier | `0006ecaddf360a8a8ad1f7dc2425e5a2072284ba`, hash `3469878e5ed99723023be0908f39da100b32c67ece8892c204e3bfbc7154b7c5` |
@@ -36,7 +37,12 @@ checkout/evidence preserved. Source of authority: the current owner review task,
 [bounded fault authorization](https://github.com/Winfred01/rigarus-offline-dispatch-scheduler/issues/169#issuecomment-7444686344),
 and [existing B-D1–B-D6](https://github.com/Winfred01/rigarus-offline-dispatch-scheduler/issues/169#issuecomment-7436062428).
 No later migration, Employee or all-writer authorization was found in the live
-Issue169 comments. PR190 remains unmerged at this inspection.
+Issue169 comments. PR190 was initially Draft/unmerged; final fetch discovered the
+human merge above. Main's complete src tree equals the reviewed HEAD, so the
+finding remains applicable. The docs branch incorporates that main; this report
+neither changes the human merge nor claims Codex performed it. Main CI303
+[47573102048](https://github.com/Winfred01/rigarus-offline-dispatch-scheduler/actions/runs/47573102048)
+is separately in progress at the final inspection, not inherited from CI302.
 
 | Source actually read | Revision / relevant review |
 | --- | --- |
@@ -87,7 +93,7 @@ This review inspected those records rather than repeating DB reads or executions
 
 ## A2 — R190-01: preserve old authority when terminal evidence conflicts
 
-**P1, bounded prototype state-integrity review blocker. Source-level finding;
+**P1, bounded prototype state-integrity follow-up. Source-level finding;
 not a newly observed Windows failure or customer-data corruption.**
 
 Location: [unknown lines741–758 and reconcile lines785–808 at reviewed HEAD](https://github.com/Winfred01/rigarus-offline-dispatch-scheduler/blob/085f133feddc3b6913cc811de1301047d1b2d1c4/src/Rigarus.Tauri/src-tauri/src/day_create_intent.rs#L741).
@@ -127,7 +133,7 @@ performed**; Rust/MSVC is not locally available. The first audit read used the
 host GBK default and failed decoding; the corrected explicit UTF-8 read succeeded,
 with no source/evidence modification. This check is not a new native PASS.
 
-### Required before recommending merge
+### Required follow-up (merge had already occurred before final reporting)
 
 - Preserve already validated historical Committed/Rejected when newly supplied
   evidence contradicts that immutable terminal; keep native Blocked and retain
@@ -145,8 +151,9 @@ with no source/evidence modification. This check is not a new native PASS.
 There is **one** P1 source finding and no confirmed P0 in this reviewed scope.
 No automatic replay, business mutation, terminal overwrite or admission unlock
 was observed from it; the defect is contradictory in-memory authority/reporting.
-It is a merge blocker under this task's explicit outcome-preservation criterion,
-not evidence that the four reviewed physical fault mechanisms are invalid.
+It would block a new recommendation to merge under this task's explicit
+outcome-preservation criterion; the already-completed human merge is a separate
+fact. It does not invalidate the four reviewed physical fault mechanisms.
 
 ## A3 — test-entry isolation and remaining trust assumptions
 
@@ -181,8 +188,10 @@ assertion or historical record changed. Published B01–B24 remains its original
 22 PASS/2 BLOCKED by layer; R190-01 is an additional review finding, not a covert
 rewrite of that matrix.
 
-**Do not merge yet:** resolve R190-01 and obtain human review of the exact amended
-HEAD. No full C2-B, PR A, migration, Store or ZIP qualification follows either way.
+**No unconditional acceptance recommendation:** PR190 is already human-merged;
+resolve R190-01 in a new bounded correction PR and obtain human exact-head review.
+Do not rewrite its history or reopen/close it automatically. No full C2-B, PR A,
+migration, Store or ZIP qualification follows either way.
 `migration_allowed=false`, `preparation_allowed=false`, `Verified Quiescent=false`.
 No #130 D10 access, pending cleanup/replay, #153 change, host/security change,
 automation edit, Issue closure, customer UAT approval or Release.
@@ -190,7 +199,8 @@ automation edit, Issue closure, customer UAT approval or Release.
 ## Documentation delivery checks
 
 Two intended Markdown files: strict UTF-8 and four relative local links PASS;
-staged whitespace/diff PASS; repository index privacy scan **686 paths PASS**.
+staged whitespace/diff PASS; initial index privacy scan686 paths PASS, then
+**691 paths PASS** after incorporating the human-merged main.
 Public content contains sanitized source/hash/counterexample details only; raw
 requests, binaries, logs and snapshots were not staged. No new product tests,
 native runs, installer execution or manual CI/build dispatch. Existing CI302
