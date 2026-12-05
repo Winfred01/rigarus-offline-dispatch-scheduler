@@ -47,6 +47,7 @@ def create_app(
     draft_restore_test_root: Path | None = None,
     enable_safe_backup_test: bool = False,
     safe_backup_test_root: Path | None = None,
+    day_create_prototype: tuple[Path, str] | None = None,
 ) -> FastAPI:
     store = DemoStore(database_path)
     backups = BackupManager(
@@ -66,6 +67,16 @@ def create_app(
 
     app = FastAPI(lifespan=lifespan, openapi_url=None)
     app.state.backups = backups
+    app.state.c2b_posts = 0
+
+    if day_create_prototype is not None:
+
+        @app.middleware("http")
+        async def c2b_wire_counter(request, call_next):
+            # Test-only wire observation, not a receipt or a database mutation.
+            if request.method == "POST" and request.url.path == "/day-editor/submit":
+                app.state.c2b_posts += 1
+            return await call_next(request)
 
     @app.middleware("http")
     async def backup_boundary(request, call_next):
@@ -112,7 +123,9 @@ def create_app(
     )
     app.include_router(
         day_editor_router(
-            database_path, enable_test_writes=enable_day_editor_test_writes
+            database_path,
+            enable_test_writes=enable_day_editor_test_writes,
+            prototype=day_create_prototype,
         )
     )
     app.include_router(

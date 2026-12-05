@@ -1,5 +1,19 @@
 # Decision register
 
+## B-D1–B-D6 approved: synthetic FullDayCreate prototype only (December5,2026)
+
+[Owner7436062428](https://github.com/Winfred01/rigarus-offline-dispatch-scheduler/issues/169#issuecomment-7436062428)
+explicitly authorizes the bounded native intent/freeze/read-only receipt prototype
+designed in PR188. This later decision supersedes only the one-operation
+implementation hold recorded in the historical design review below. It does not
+approve C2-B as a whole, C2-A A04, migration, PR A,175 or production writes.
+The final native dispatch claim is the irrevocable handoff: a prior Freeze stops
+unclaimed work; a prior claim may still send/commit and must be reconciled.
+Missing real Store/Origin binding blocks GUI Create; it cannot be supplied by a
+test label. [Actual results and remaining cases](acceptance/2026-12-05-issue-169-c2b-prototype.md)
+retain `migration_allowed=false`, `preparation_allowed=false`,
+`Verified Quiescent=false`. No automatic replay, cleanup, merge or Release.
+
 ## C2-B FullDayCreate design only; implementation not approved (December5,2026)
 
 The current task explicitly requires a separate T4 implementation release.

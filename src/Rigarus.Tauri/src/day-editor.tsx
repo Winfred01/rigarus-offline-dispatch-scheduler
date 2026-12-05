@@ -13,6 +13,8 @@ import {
   type DraftRecord,
   type EditorRequest,
   type EditorResult,
+  nativeCreateState,
+  type NativeCreateState,
 } from "./day-editor-state";
 type Work = {
   id: number;
@@ -81,6 +83,7 @@ export function DayEditor({
     [result, setResult] = useState<EditorResult>();
   const [message, setMessage] = useState(""),
     [refreshed, setRefreshed] = useState(false);
+  const [native, setNative] = useState<NativeCreateState>();
   function fields(r: DraftRecord) {
     setBase(r);
     setWork(String(r.work_item_id));
@@ -100,11 +103,26 @@ export function DayEditor({
           profile_id: string;
           test_writes_enabled: boolean;
           production_writes_enabled: false;
+          prototype?: unknown;
         }>("status");
         if (!alive.current) return;
         setProfile(status.profile_id);
+        if (status.prototype) {
+          setEnabled(false);
+          setNative(
+            nativeCreateState(
+              status.prototype,
+              status.profile_id,
+              readJournal(localStorage, status.profile_id),
+            ),
+          );
+          setMessage(
+            "C2-B synthetic native-core mode. GUI Create is blocked: physical Store/Origin qualification is incomplete. No retry submit.",
+          );
+        }
         setEnabled(
-          status.test_writes_enabled === true &&
+          !status.prototype &&
+            status.test_writes_enabled === true &&
             status.production_writes_enabled === false,
         );
         const saved = readJournal(localStorage, status.profile_id);
@@ -198,6 +216,14 @@ export function DayEditor({
     try {
       if (mode === "Resolve") {
         if (!request) return;
+        if (native) {
+          const value = await call<unknown>("prototype_resolve", {
+            request_id: request.request_id,
+          });
+          if (alive.current)
+            setNative(nativeCreateState(value, profile, request));
+          return;
+        }
         const value = await call<EditorResult>("receipt", {
           profile_id: request.profile_id,
           request_id: request.request_id,
@@ -355,6 +381,75 @@ export function DayEditor({
       </p>
       {loading && (
         <p role="status">Reading saved revision and recovery state…</p>
+      )}
+      {native && (
+        <section
+          className="editor-recovery"
+          aria-label="Synthetic native Create state"
+        >
+          <h3>Full Day Create — native core test only</h3>
+          <p role="status">
+            {native.phase} · FullDayCreate scope only · GUI Store identity
+            Unsupported.
+          </p>
+          <p>
+            GUI Create is BLOCKED. No migration or complete WebView
+            qualification is granted.
+          </p>
+          <button
+            disabled={busy}
+            onClick={() => {
+              setBusy(true);
+              void call<unknown>("prototype_freeze")
+                .then((v) => {
+                  if (alive.current)
+                    setNative(nativeCreateState(v, profile, pending));
+                })
+                .catch(() => {
+                  if (alive.current)
+                    setMessage("Native state unavailable; originals retained.");
+                })
+                .finally(() => {
+                  if (alive.current) setBusy(false);
+                });
+            }}
+          >
+            Freeze Full Day Create only
+          </button>
+          <ul>
+            {native.requests.map((r) => (
+              <li key={r.request_id}>
+                Request {r.request_id} · {r.request_state} · Claim{" "}
+                {r.dispatch_claimed ? "obtained" : "not obtained"} · Server{" "}
+                {r.server_outcome ?? "Unknown"}
+                <button
+                  disabled={busy}
+                  onClick={() => {
+                    setBusy(true);
+                    void call<unknown>("prototype_resolve", {
+                      request_id: r.request_id,
+                    })
+                      .then((v) => {
+                        if (alive.current)
+                          setNative(nativeCreateState(v, profile, pending));
+                      })
+                      .catch(() => {
+                        if (alive.current)
+                          setMessage(
+                            "Read-only resolution unavailable; keep the original request.",
+                          );
+                      })
+                      .finally(() => {
+                        if (alive.current) setBusy(false);
+                      });
+                  }}
+                >
+                  Read-only Resolve
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
       {message && (
         <p

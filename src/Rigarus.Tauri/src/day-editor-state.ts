@@ -37,6 +37,82 @@ export type EditorResult = {
   applyable?: false;
   publishable?: false;
 };
+export type NativeCreateState = {
+  enabled: true;
+  profile_id: string;
+  native_instance: string;
+  native_session: string;
+  generation: number;
+  phase: "Running" | "FreezeRequested" | "Frozen" | "Blocked";
+  store_state: "Unsupported";
+  requests: {
+    request_id: string;
+    request: EditorRequest;
+    request_state: string;
+    server_outcome: string | null;
+    dispatch_claimed: boolean;
+  }[];
+  migration_allowed: false;
+  preparation_allowed: false;
+  verified_quiescent: false;
+};
+export function nativeCreateState(
+  value: unknown,
+  profile: string,
+  local?: EditorRequest,
+): NativeCreateState {
+  const s = value as NativeCreateState;
+  if (
+    !s ||
+    s.enabled !== true ||
+    s.profile_id !== profile ||
+    !uuid(s.native_instance) ||
+    !uuid(s.native_session) ||
+    !positive(s.generation) ||
+    !["Running", "FreezeRequested", "Frozen", "Blocked"].includes(s.phase) ||
+    s.store_state !== "Unsupported" ||
+    s.migration_allowed !== false ||
+    s.preparation_allowed !== false ||
+    s.verified_quiescent !== false ||
+    !Array.isArray(s.requests) ||
+    s.requests.length > 16
+  )
+    throw Error(
+      "Native Create state unavailable or mismatched; retain both journals.",
+    );
+  for (const r of s.requests) {
+    if (
+      !uuid(r.request_id) ||
+      r.request_id !== r.request.request_id ||
+      r.request.profile_id !== profile ||
+      r.request.action !== "Create" ||
+      typeof r.dispatch_claimed !== "boolean" ||
+      (r.server_outcome !== null &&
+        !["Committed", "Rejected"].includes(r.server_outcome)) ||
+      (r.request_state === "TerminalConfirmed" && r.server_outcome === null) ||
+      ![
+        "Registering",
+        "DurableQueued",
+        "InFlight",
+        "TerminalConfirmed",
+        "Unknown",
+        "Blocked",
+      ].includes(r.request_state)
+    )
+      throw Error("Native request identity is invalid; retain both journals.");
+  }
+  const exact = (r: EditorRequest) =>
+    JSON.stringify(
+      Object.keys(r)
+        .sort()
+        .map((k) => [k, r[k as keyof EditorRequest]]),
+    );
+  if (local && !s.requests.some((r) => exact(r.request) === exact(local)))
+    throw Error(
+      "Blocked: WebView and native originals disagree. Neither journal was cleared.",
+    );
+  return s;
+}
 export type Journal = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 export type Transport = (
   action: string,

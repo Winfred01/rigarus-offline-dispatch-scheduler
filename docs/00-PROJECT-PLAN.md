@@ -1,5 +1,17 @@
 # Project plan for repository use
 
+## December5 bounded C2-B implementation, not migration authority
+
+[Owner B-D1–B-D6 approval](https://github.com/Winfred01/rigarus-offline-dispatch-scheduler/issues/169#issuecomment-7436062428)
+releases only the one synthetic FullDayCreate prototype from the earlier T4
+implementation hold. PR188's NOT APPROVED entries below describe its design-time
+inspection, not the current authorization. See the
+[pre-code implementation checklist](design/2026-12-05-issue-169-c2b-prototype.md)
+and [layered qualification report](acceptance/2026-12-05-issue-169-c2b-prototype.md).
+No schema, migration, C0 interface, production bootstrap, full Store attestation,
+other writer coordination, employee/skills or import authority follows.
+All three authority flags remain false. GUI Store qualification is still blocked.
+
 ## December5 C2-B one-operation design and explicit implementation gate
 
 Main bfd43497 includes human-merged187; it does not release T4. The current task

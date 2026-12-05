@@ -15,6 +15,132 @@ from .schedule_workbench import _week
 from .storage import connect
 
 
+def prototype_scope(path, root, instance):
+    """Only a test-owned fixture, never an ordinary profile or browser Store."""
+    from pathlib import Path
+    from .db_recovery_scope import directories, read_json
+    from .schema_registry import validate
+
+    root, path = Path(root).absolute(), Path(path).absolute()
+    if path != root / "data/rigarus.db" or str(UUID(instance)) != instance:
+        raise ValueError("C2B_SCOPE_MISMATCH")
+    with directories(root), directories(root / "data"):
+        marker = read_json(root / "c2b-scope.json", 4096)
+        if (
+            type(marker) is not dict
+            or set(marker) != {"format", "synthetic_only", "profile_id", "fixture_id"}
+            or marker["format"] != "rigarus-c2b-scope-v1"
+            or marker["synthetic_only"] is not True
+            or not isinstance(marker["fixture_id"], str)
+            or str(UUID(marker["fixture_id"])) != marker["fixture_id"]
+        ):
+            raise ValueError("C2B_SCOPE_INVALID")
+        with closing(connect(path, read_only=True)) as c, c:
+            c.execute("BEGIN")
+            _, identity = validate(c)
+            if identity != marker["profile_id"]:
+                raise ValueError("C2B_PROFILE_MISMATCH")
+    return marker["profile_id"]
+
+
+def resolve_create(path, request):
+    """Read-only exact proof; existing submit/hash/receipt semantics are untouched."""
+    from .db_recovery_scope import unique
+    from .schema_registry import validate
+
+    if (
+        request.action != "Create"
+        or request.id is not None
+        or request.expected_revision is not None
+    ):
+        raise ValueError("C2B_CREATE_ONLY")
+    # Intentionally the identical expression used by submit; ASCII escaping matters.
+    encoded = json.dumps(
+        request.model_dump(mode="json"), sort_keys=True, separators=(",", ":")
+    )
+    if len(encoded.encode("utf-8")) > 64000:
+        raise ValueError("C2B_REQUEST_LIMIT")
+    sha = hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+    with closing(connect(path, read_only=True)) as c, c:
+        c.execute("BEGIN")
+        _, identity = validate(c)
+        proof = dict(
+            format="rigarus-c2b-create-proof-v1",
+            operation="FullDayCreate",
+            database_identity=identity,
+            request_id=str(request.request_id),
+            canonical_request=encoded,
+            payload_sha256=sha,
+            receipt_payload_sha256=None,
+            outcome="Unknown",
+            result=None,
+        )
+        if identity != str(request.profile_id):
+            proof["outcome"] = "Blocked"
+            return proof
+        row = receipt_in(c, request.request_id)
+        if row is None:
+            return proof
+        proof["receipt_payload_sha256"] = row[0]
+        if row[0] != sha:
+            proof["outcome"] = "Blocked"
+            return proof
+        result = json.loads(row[1], object_pairs_hook=unique)
+        if not _create_result_matches(request, result):
+            proof["outcome"] = "Blocked"
+            return proof
+        proof.update(outcome=result["outcome"], result=result)
+        if len(json.dumps(proof).encode()) > 1_048_576:
+            raise ValueError("C2B_PROOF_LIMIT")
+        return proof
+
+
+def _create_result_matches(request, result):
+    if (
+        not isinstance(result, dict)
+        or result.get("request_id") != str(request.request_id)
+        or result.get("validation_status") != "Pending"
+        or result.get("applyable") is not False
+        or result.get("publishable") is not False
+    ):
+        return False
+    if result.get("outcome") == "Rejected":
+        return result.get("code") in {
+            "STALE_PROJECT",
+            "STAFFING_RECONFIRM",
+            "NOT_FOUND",
+            "OCCUPANCY_OR_REVISION",
+            "INVALID_DRAFT",
+            "SQL_GUARD",
+        }
+    r = result.get("record")
+    if result.get("outcome") != "Committed" or not isinstance(r, dict):
+        return False
+    return (
+        type(r.get("id")) is int
+        and 0 < r["id"] <= 9_007_199_254_740_991
+        and type(r.get("revision")) is int
+        and r["revision"] == 1
+        and r.get("record_kind") == "FullDayDraft"
+        and all(
+            type(r.get(k)) is int and 0 < r[k] <= 9_007_199_254_740_991
+            for k in ("work_item_id", "project_id", "crew_id")
+        )
+        and r.get("status") == "Draft"
+        and r.get("work_item_id") == request.work_item_id
+        and r.get("project_id") == request.expected_project_id
+        and r.get("crew_id") == request.crew_id
+        and r.get("local_date") == request.local_date
+        and r.get("notes") == request.notes
+        and r.get("employee_ids")
+        == (None if request.employee_ids is None else sorted(request.employee_ids))
+        and r.get("staffing_configured") is (request.employee_ids is not None)
+        and r.get("validation_status") == "Pending"
+        and r.get("applyable") is False
+        and r.get("publishable") is False
+    )
+
+
 def profile(c):
     row = c.execute("SELECT ProfileId FROM DayEditorWorkspace WHERE Id=1").fetchone()
     if row is None or str(UUID(row[0])) != row[0]:

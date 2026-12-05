@@ -2,6 +2,7 @@
 
 mod daily_evidence;
 mod database_recovery;
+mod day_create_intent;
 mod draft_journal;
 mod draft_restore;
 mod replanning;
@@ -123,7 +124,66 @@ async fn schedule_workbench(
 
 #[tauri::command]
 async fn day_editor(app: tauri::AppHandle, action: String, input: Value) -> Result<Value, String> {
+    if day_create_intent::enabled() {
+        return c2b_editor(app, action, input).await;
+    }
     with_sidecar(app, move |service| service.day_editor(&action, &input)).await
+}
+
+async fn c2b_editor(app: tauri::AppHandle, action: String, input: Value) -> Result<Value, String> {
+    if action == "prototype_freeze" {
+        let holder = app.state::<Mutex<Option<std::sync::Arc<day_create_intent::Coordinator>>>>();
+        let value = holder.lock().map_err(|_| "C2B state unavailable")?.clone();
+        return value
+            .ok_or("C2B status must be initialized before freeze")?
+            .freeze();
+    }
+    // No trusted physical Store attestation exists. No renderer can unlock Create.
+    if action == "submit" {
+        return Err("C2B GUI Create BLOCKED: physical Store/Origin qualification is incomplete. Native-core only; no POST.".into());
+    }
+    if !matches!(
+        action.as_str(),
+        "status" | "prototype_resolve" | "read" | "history"
+    ) {
+        return Err("C2B Unsupported operation".into());
+    }
+    let status = with_sidecar(app.clone(), |s| {
+        s.day_editor("status", &serde_json::json!({}))
+    })
+    .await?;
+    let profile = status["profile_id"]
+        .as_str()
+        .ok_or("C2B profile missing")?
+        .to_owned();
+    let root = std::env::var_os("RIGARUS_SMOKE_DATA_ROOT").ok_or("C2B root missing")?;
+    let co = {
+        let holder = app.state::<Mutex<Option<std::sync::Arc<day_create_intent::Coordinator>>>>();
+        let mut h = holder.lock().map_err(|_| "C2B state unavailable")?;
+        if h.is_none() {
+            *h = Some(std::sync::Arc::new(day_create_intent::Coordinator::open(
+                &PathBuf::from(root),
+                &profile,
+                day_create_intent::instance(),
+            )?));
+        }
+        h.as_ref().unwrap().clone()
+    };
+    if action == "prototype_resolve" {
+        let id = input["request_id"]
+            .as_str()
+            .ok_or("C2B original request required")?
+            .to_owned();
+        let q = co.original(&id)?;
+        let proof = with_sidecar(app, move |s| s.c2b(false, &q)).await;
+        return co.reconcile(&id, proof);
+    }
+    if action != "status" {
+        return with_sidecar(app, move |s| s.day_editor(&action, &input)).await;
+    }
+    let mut result = status;
+    result["prototype"] = co.status()?;
+    Ok(result)
 }
 
 #[tauri::command]
@@ -424,8 +484,21 @@ fn stop_sidecar(state: State<'_, Mutex<Option<Sidecar>>>) {
 }
 
 fn main() {
+    if day_create_intent::enabled() && std::env::args().any(|a| a == "--c2b-native-core") {
+        let code = match day_create_intent::native_main() {
+            Ok(()) => 0,
+            Err(e) => {
+                eprintln!("{e}");
+                2
+            }
+        };
+        std::process::exit(code);
+    }
     tauri::Builder::default()
         .manage(Mutex::<Option<Sidecar>>::new(None))
+        .manage(Mutex::<
+            Option<std::sync::Arc<day_create_intent::Coordinator>>,
+        >::new(None))
         .invoke_handler(tauri::generate_handler![
             desktop_ready,
             preview_import,
