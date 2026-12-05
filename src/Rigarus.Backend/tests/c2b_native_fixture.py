@@ -7,6 +7,8 @@ Raw fixture data remains only in its newly created caller-owned test directory.
 import hashlib
 import json
 import sqlite3
+import subprocess
+import os
 import sys
 from contextlib import closing
 from pathlib import Path
@@ -107,7 +109,61 @@ def main():
         root / "c2b-full-day" / body["profile_id"] / body["request_id"] / "intent.json"
     )
     assert json.loads(intent.read_text(encoding="utf-8"))["request"] == body
+    if action == "die-after-apply":
+        from rigarus_backend import day_editor_store
+
+        application = create_app(
+            database,
+            database_initialized=True,
+            enable_day_editor_test_writes=True,
+            day_create_prototype=(root, instance),
+        )
+        original = day_editor_store.apply_request
+
+        def interrupted(c, path, request):
+            result = original(c, path, request)
+            print(
+                json.dumps(
+                    dict(
+                        event="InsideCreateBeforeReceipt",
+                        request_id=str(request.request_id),
+                        in_transaction=c.in_transaction,
+                        observed_submit_posts=application.state.c2b_posts,
+                        row_id=result["id"],
+                    )
+                ),
+                flush=True,
+            )
+            os._exit(78)
+
+        day_editor_store.apply_request = interrupted
+        TestClient(application).post(
+            "/day-editor/submit",
+            json=body,
+            headers={"x-rigarus-c2b-instance": instance},
+        )
+        raise AssertionError("Controlled child must exit inside transaction")
+    witness = None
     before = snapshot(database)
+    if action == "kill-transaction":
+        child = subprocess.run(
+            [sys.executable, __file__, "die-after-apply", str(root), instance],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=30,
+            creationflags=subprocess.CREATE_NO_WINDOW,
+        )
+        assert child.returncode == 78, (
+            "Expected only the owned transaction interruption"
+        )
+        witness = json.loads(child.stdout)
+        assert (
+            witness["in_transaction"] is True and witness["observed_submit_posts"] == 1
+        )
+        assert before == snapshot(database), (
+            "Interrupted transaction must retain original snapshot"
+        )
     client = TestClient(
         create_app(
             database,
@@ -121,7 +177,7 @@ def main():
         result = client.post("/day-editor/submit", json=body, headers=headers)
         assert result.status_code == 200, "Create failed"
     else:
-        assert action == "resolve", "No arbitrary operation"
+        assert action in ("resolve", "kill-transaction"), "No arbitrary operation"
     proof = client.post(
         "/day-editor/prototype/resolve-create", json=body, headers=headers
     )
@@ -139,7 +195,13 @@ def main():
     assert after["integrity"] == [("ok",)] and after["foreign_keys"] == []
     print(
         json.dumps(
-            dict(proof=proof.json(), before=before, after=after, changed_tables=changed)
+            dict(
+                proof=proof.json(),
+                before=before,
+                after=after,
+                changed_tables=changed,
+                interruption_witness=witness,
+            )
         )
     )
 

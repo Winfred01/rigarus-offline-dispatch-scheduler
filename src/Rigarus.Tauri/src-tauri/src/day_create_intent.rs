@@ -1172,6 +1172,39 @@ mod tests {
             assert!(!register(&co, q));
         }
     }
+
+    #[test]
+    fn real_backend_process_exit_inside_sql_transaction_remains_unknown_without_replay() {
+        let root = std::env::temp_dir().join(format!("rigarus-c2b-exit-{}", new_id()));
+        let instance = new_id();
+        let f = python_fixture("setup", &root, &instance);
+        let profile = f["profile_id"].as_str().unwrap();
+        let q = &f["request"];
+        let id = q["request_id"].as_str().unwrap();
+        let co = Coordinator::open(&root, profile, &instance).unwrap();
+        register(&co, q);
+        assert!(co.claim(id).unwrap());
+        let failed = python_fixture("kill-transaction", &root, &instance);
+        assert_eq!(failed["interruption_witness"]["in_transaction"], true);
+        assert_eq!(failed["interruption_witness"]["observed_submit_posts"], 1);
+        assert_eq!(failed["before"], failed["after"]);
+        assert_eq!(failed["proof"]["outcome"], "Unknown");
+        let s = co
+            .reconcile(id, Err("owned backend exited inside transaction".into()))
+            .unwrap();
+        assert_eq!(s["requests"][0]["request_state"], "Unknown");
+        drop(co);
+        for _ in 0..2 {
+            let instance = new_id();
+            let co = Coordinator::open(&root, profile, &instance).unwrap();
+            let result = python_fixture("resolve", &root, &instance);
+            assert_eq!(result["proof"]["observed_submit_posts"], 0);
+            assert_eq!(result["before"], result["after"]);
+            let s = co.reconcile(id, Ok(result["proof"].clone())).unwrap();
+            assert_eq!(s["requests"][0]["request_state"], "Unknown");
+            assert_eq!(s["dispatch_claims"], 0);
+        }
+    }
     fn fixture() -> (PathBuf, Coordinator, Value) {
         let root = std::env::temp_dir().join(format!("rigarus-c2b-unit-{}", new_id()));
         fs::create_dir(&root).unwrap();
