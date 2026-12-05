@@ -1,5 +1,19 @@
 # Decision register
 
+## C2-A T1–T4 accepted; follow-up architecture only (December5,2026)
+
+[Formal owner record 7434593456](https://github.com/Winfred01/rigarus-offline-dispatch-scheduler/issues/169#issuecomment-7434593456)
+accepts T1–T4. Keep strict 0x8007139F; accept partial native evidence without
+qualifying A04 or full C2-A; stop repeated probes; C2-B, PR A, migration and #175
+stay blocked. The older Proposed entry below is retained as historical context.
+Only [unsent vendor material](design/2026-12-05-issue-169-webview2-upstream-clarification.md)
+and [Closed-Store design](design/2026-12-05-issue-169-closed-store-maintenance.md)
+with [alternatives/evidence limits](acceptance/2026-12-05-issue-169-c2-alternatives-review.md)
+are authorized now. [CS-D1–D7](design/2026-12-05-issue-169-next-owner-decisions.md)
+are new **Proposed** decisions, not approval to implement a guard, native request
+authority or maintenance worker. No external sending/new tests/Runtime changes.
+All authority flags stay false; architecture acceptance cannot unlock migration.
+
 ## C2-A technical disposition review only (December5,2026)
 
 Owner requests bounded contract/alternative review after completed native

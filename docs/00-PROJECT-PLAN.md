@@ -1,5 +1,19 @@
 # Project plan for repository use
 
+## December5 approved C2-A disposition follow-up — documents only
+
+PR #185/#186 are human-merged; main reviewed at 5bb822b7. The
+[owner's formal T1–T4 acceptance](https://github.com/Winfred01/rigarus-offline-dispatch-scheduler/issues/169#issuecomment-7434593456)
+supersedes earlier Proposed disposition wording. Preserve strict 0x8007139F,
+A04 FAIL/full C2-A NOT READY and all previous evidence; stop repetitive probes.
+Current work is an [unsent upstream clarification](design/2026-12-05-issue-169-webview2-upstream-clarification.md),
+[Closed-Store architecture](design/2026-12-05-issue-169-closed-store-maintenance.md),
+[alternatives/future NOT RUN matrix](acceptance/2026-12-05-issue-169-c2-alternatives-review.md)
+and [new Proposed owner decisions](design/2026-12-05-issue-169-next-owner-decisions.md).
+No implementation, vendor sending, Runtime change or new execution is approved.
+C2-B, PR A, #175 and migration stay BLOCKED; all three authority flags remain false.
+Closed browser resources are not proof of terminal requests or future exclusion.
+
 ## December5 C2-A disposition after bounded diagnosis
 
 PR185 is human-merged at a8ad212; its exact-head CI is green but A04 remains FAIL
