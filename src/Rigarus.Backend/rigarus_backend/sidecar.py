@@ -56,10 +56,14 @@ async def serve(
     restore_fault_test=False,
     chain_fault_test=False,
     backup_test=False,
+    c2b_instance=None,
 ) -> bool:
     app = create_app(
         database,
         database_initialized=True,
+        day_create_prototype=(Path(os.environ["RIGARUS_SMOKE_DATA_ROOT"]), c2b_instance)
+        if c2b_instance
+        else None,
         enable_day_editor_test_writes=editor_test,
         enable_draft_transaction_test_writes=draft_transaction_test,
         enable_draft_restore_test_writes=draft_restore_test,
@@ -129,6 +133,7 @@ def _ordinary_main() -> int:
     parser.add_argument("--synthetic-chain-faults", action="store_true")
     parser.add_argument("--synthetic-safe-backup", action="store_true")
     parser.add_argument("--synthetic-database-recovery", action="store_true")
+    parser.add_argument("--synthetic-c2b-instance")
     arguments = parser.parse_args()
     if arguments.synthetic_restore_faults and not arguments.synthetic_draft_restores:
         parser.error("Synthetic faults require the separate Restore test gate.")
@@ -139,6 +144,7 @@ def _ordinary_main() -> int:
         or arguments.synthetic_chain_faults
         or arguments.synthetic_safe_backup
         or arguments.synthetic_database_recovery
+        or arguments.synthetic_c2b_instance
     ):
         root = os.environ.get("RIGARUS_SMOKE_DATA_ROOT", "")
         if (
@@ -157,7 +163,14 @@ def _ordinary_main() -> int:
         return 2
 
     try:
-        initialize_database(arguments.database)
+        if arguments.synthetic_c2b_instance:
+            from rigarus_backend.day_editor_store import prototype_scope
+
+            prototype_scope(
+                arguments.database, Path(root), arguments.synthetic_c2b_instance
+            )
+        else:
+            initialize_database(arguments.database)
     except UnsupportedDatabaseError:
         print(
             "This database needs a compatible version of Rigarus. Verify the selected database.",
@@ -190,6 +203,7 @@ def _ordinary_main() -> int:
                     restore_fault_test=arguments.synthetic_restore_faults,
                     chain_fault_test=arguments.synthetic_chain_faults,
                     backup_test=arguments.synthetic_safe_backup,
+                    c2b_instance=arguments.synthetic_c2b_instance,
                 )
             ):
                 return 0

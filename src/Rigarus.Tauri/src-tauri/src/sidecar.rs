@@ -107,6 +107,17 @@ impl Sidecar {
 
         let mut command = Command::new(executable);
         command.arg("--database").arg(&database);
+        if crate::day_create_intent::enabled() {
+            let root = std::env::var_os("RIGARUS_SMOKE_DATA_ROOT")
+                .ok_or("C2B requires its own synthetic root")?;
+            if database != PathBuf::from(root).join("data/rigarus.db") {
+                return Err("C2B database scope mismatch".into());
+            }
+            command
+                .arg("--synthetic-day-editor")
+                .arg("--synthetic-c2b-instance")
+                .arg(crate::day_create_intent::instance());
+        }
         if std::env::var("RIGARUS_DATABASE_RECOVERY_TEST").as_deref() == Ok("1") {
             let root = std::env::var_os("RIGARUS_SMOKE_DATA_ROOT")
                 .ok_or("Synthetic recovery requires a separate root.")?;
@@ -544,6 +555,46 @@ impl Sidecar {
             _ => return Err("Choose a supported day editor action.".into()),
         };
         self.send(request.timeout(Duration::from_secs(60)))
+    }
+
+    pub fn c2b(&self, submit: bool, input: &Value) -> Result<Value, String> {
+        use crate::day_create_intent as core;
+        if !core::enabled() || input.to_string().len() > core::WIRE_LIMIT {
+            return Err("C2B test-only scope closed".into());
+        }
+        let client = Client::builder()
+            .no_proxy()
+            .redirect(reqwest::redirect::Policy::none())
+            .retry(reqwest::retry::never())
+            .timeout(Duration::from_secs(60))
+            .build()
+            .map_err(|_| SERVICE_UNAVAILABLE)?;
+        let path = if submit {
+            "/day-editor/submit"
+        } else {
+            "/day-editor/prototype/resolve-create"
+        };
+        let mut response = client
+            .post(self.url(path))
+            .bearer_auth(&self.token)
+            .header("x-rigarus-c2b-instance", core::instance())
+            .json(input)
+            .send()
+            .map_err(|_| SERVICE_UNAVAILABLE)?;
+        let ok = response.status().is_success();
+        let mut bytes = Vec::new();
+        response
+            .by_ref()
+            .take((core::PROOF_LIMIT + 1) as u64)
+            .read_to_end(&mut bytes)
+            .map_err(|_| SERVICE_UNAVAILABLE)?;
+        if !ok {
+            return Err("C2B outcome unavailable; preserve the original".into());
+        }
+        core::parse(&bytes, core::PROOF_LIMIT)
+    }
+    pub fn process_id(&self) -> u32 {
+        self.child.id()
     }
 
     fn draft_wire(&self, action: &str, input: &Value) -> Result<Value, String> {

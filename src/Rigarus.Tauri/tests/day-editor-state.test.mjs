@@ -21,7 +21,70 @@ const {
   journalKey,
   refreshCommitted,
   editorDeadline,
+  nativeCreateState,
 } = await import(stateUrl);
+
+test("native prototype state remains narrow, false-gated and Store Unsupported", () => {
+  const s = nativeStatus();
+  assert.equal(nativeCreateState(s, profile).store_state, "Unsupported");
+  for (const change of [
+    { migration_allowed: true },
+    { verified_quiescent: true },
+    { profile_id: request.request_id },
+    { store_state: "Ready" },
+    { phase: "Approved" },
+  ])
+    assert.throws(() => nativeCreateState({ ...s, ...change }, profile));
+});
+test("renderer/native conflict preserves both originals and null versus empty", () => {
+  const local = structuredClone(request);
+  const s = nativeStatus();
+  s.requests = [
+    {
+      request_id: request.request_id,
+      request: Object.fromEntries(Object.entries(local).reverse()),
+      request_state: "Unknown",
+      server_outcome: null,
+      dispatch_claimed: true,
+    },
+  ];
+  assert.doesNotThrow(() => nativeCreateState(s, profile, local));
+  s.requests[0].request = { ...local, employee_ids: [] };
+  assert.throws(() => nativeCreateState(s, profile, local));
+  assert.deepEqual(local, request);
+});
+test("native terminal state requires a real recognized server outcome", () => {
+  const s = nativeStatus();
+  s.requests = [
+    {
+      request_id: request.request_id,
+      request,
+      request_state: "TerminalConfirmed",
+      server_outcome: null,
+      dispatch_claimed: true,
+    },
+  ];
+  assert.throws(() => nativeCreateState(s, profile));
+  s.requests[0].server_outcome = "Approved";
+  assert.throws(() => nativeCreateState(s, profile));
+  s.requests[0].server_outcome = "Committed";
+  assert.doesNotThrow(() => nativeCreateState(s, profile));
+});
+function nativeStatus() {
+  return {
+    enabled: true,
+    profile_id: profile,
+    native_instance: request.request_id,
+    native_session: profile,
+    generation: 1,
+    phase: "Running",
+    store_state: "Unsupported",
+    requests: [],
+    migration_allowed: false,
+    preparation_allowed: false,
+    verified_quiescent: false,
+  };
+}
 
 test("bounded desktop timeout keeps the original journal even if a commit reply arrives late", async () => {
   const s = storage();
