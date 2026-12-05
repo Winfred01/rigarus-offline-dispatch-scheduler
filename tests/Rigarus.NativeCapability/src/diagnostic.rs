@@ -20,7 +20,7 @@ fn event(trace: &Trace, value: Value) -> Result<(), String> {
 #[implement(ICoreWebView2CreateCoreWebView2ControllerCompletedHandler)]
 struct RawCompleted {
     tx: mpsc::Sender<(HRESULT, Option<ICoreWebView2Controller>, u32, bool)>,
-    count: Rc<Cell<u32>>,
+    observed_calls: Rc<Cell<u32>>,
     trace: Trace,
 }
 
@@ -32,10 +32,10 @@ impl ICoreWebView2CreateCoreWebView2ControllerCompletedHandler_Impl for RawCompl
     ) -> windows_core::Result<()> {
         let controller = controller.cloned();
         let thread = unsafe { windows::Win32::System::Threading::GetCurrentThreadId() };
-        self.count.set(self.count.get() + 1);
+        self.observed_calls.set(self.observed_calls.get() + 1);
         let logged = event(
             &self.trace,
-            json!({"event":"controller_callback","hresult":code(hr),"controller_non_null":controller.is_some(),"thread":thread,"count":self.count.get()}),
+            json!({"event":"controller_callback","hresult":code(hr),"controller_non_null":controller.is_some(),"thread":thread,"count":self.observed_calls.get()}),
         )
         .is_ok();
         let _ = self.tx.send((hr, controller, thread, logged));
@@ -231,7 +231,7 @@ pub(super) fn peer(root: &Path, session: &str, phase: &str) -> Result<Value, Str
     let count = Rc::new(Cell::new(0));
     let handler: ICoreWebView2CreateCoreWebView2ControllerCompletedHandler = RawCompleted {
         tx,
-        count: count.clone(),
+        observed_calls: count.clone(),
         trace: trace.clone(),
     }
     .into();
@@ -400,7 +400,7 @@ mod tests {
         let count = Rc::new(Cell::new(0));
         let handler: ICoreWebView2CreateCoreWebView2ControllerCompletedHandler = RawCompleted {
             tx,
-            count: count.clone(),
+            observed_calls: count.clone(),
             trace,
         }
         .into();
