@@ -132,6 +132,12 @@ impl Sidecar {
                 .arg("--synthetic-day-editor")
                 .arg("--synthetic-c2b-instance")
                 .arg(crate::day_create_intent::instance());
+            if std::env::var("RIGARUS_C2B_FAULT_TEST").as_deref() == Ok("1") {
+                if !std::env::args().any(|a| a == "--c2b-native-core") {
+                    return Err("C2B fault qualification is native-core only".into());
+                }
+                command.arg("--synthetic-c2b-faults");
+            }
         }
         if std::env::var("RIGARUS_DATABASE_RECOVERY_TEST").as_deref() == Ok("1") {
             let root = std::env::var_os("RIGARUS_SMOKE_DATA_ROOT")
@@ -589,13 +595,19 @@ impl Sidecar {
         } else {
             "/day-editor/prototype/resolve-create"
         };
+        let started = std::time::Instant::now();
         let mut response = client
             .post(self.url(path))
             .bearer_auth(&self.token)
             .header("x-rigarus-c2b-instance", core::instance())
             .json(input)
             .send()
-            .map_err(|_| SERVICE_UNAVAILABLE)?;
+            .map_err(|error| {
+                if std::env::var("RIGARUS_C2B_FAULT_TEST").as_deref() == Ok("1") {
+                    eprintln!("{}", serde_json::json!({"event":"C2BFaultTransportError", "request_id":input["request_id"],"submit":submit,"elapsed_ms":started.elapsed().as_millis(),"is_timeout":error.is_timeout(),"is_connect":error.is_connect(),"error_chain":format!("{error:?}").chars().take(2048).collect::<String>()}));
+                }
+                SERVICE_UNAVAILABLE
+            })?;
         let ok = response.status().is_success();
         let mut bytes = Vec::new();
         response
