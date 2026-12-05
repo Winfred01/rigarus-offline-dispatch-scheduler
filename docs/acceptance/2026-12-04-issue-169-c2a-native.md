@@ -70,6 +70,11 @@ Run1 result SHA-256 `776a4aba0814c89faa85aab68aaa90c486d774ff3ff887b4b56b4cc1eb4
 
 ## Actual native results
 
+Latest separately authorized [raw-HRESULT diagnostic evidence](2026-12-05-issue-169-c2a-diagnostic.md)
+locates0x8000FFFF in the completed callback and verifies both free Controller
+lifecycles. Strict A04 still FAIL; complete C2-A NOT READY. Original results and
+binary identities below remain unchanged historical evidence.
+
 **Follow-up:** the owner-authorized [A04 original-peer controls](2026-12-05-issue-169-c2a-a04-controls.md)
 now record two new owned rounds, including released same-A and other free UDF.
 Both show free success-status versus occupied0x8000FFFF. Strict A04 remains FAIL;

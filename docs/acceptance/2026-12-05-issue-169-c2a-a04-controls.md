@@ -2,6 +2,11 @@
 
 ## Decision
 
+Subsequent separately authorized [single diagnostic image](2026-12-05-issue-169-c2a-diagnostic.md)
+confirms the error is in the raw completed callback and proves the two free
+Controller lifecycles. Strict A04 remains FAIL. The original-image limitations
+and observations below are preserved, not retroactively changed.
+
 **A04: FAIL against the unchanged strict HRESULT contract. Complete C2-A: NOT
 READY. Error origin: INCONCLUSIVE; occupancy correlation is now observed.**
 
