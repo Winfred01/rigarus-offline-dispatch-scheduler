@@ -122,3 +122,60 @@ The diagnostic driver validates the exact executable/hash/source, original faile
 context, protected evidence hashes and fresh child phase names. It closes only
 its exact owned children and reports overall qualification failed, both gates
 false and Verified Quiescent false even when independent cases succeed.
+
+## A04 peer positive controls — resumed Design-First
+
+The owner's follow-up specifically authorizes original-peer controls and error
+attribution, not C2-B or a product architecture change. Refetched main remains
+f37379d; PR185 is Draft at3897438. Its CI279 is now3/3 SUCCESS and Standalone14
+SUCCESS. Re-read AGENTS/checklist, plan/decisionsc592869, playbook/demo73f5813,
+architecturec98e6df, datab20bd30, the locked capability audit and both C2-A records.
+Checkout mtimes are not authority. UI figures are not applicable: no product UI,
+IPC, SQLite or bootstrap change. Original root-worktree edits remain protected.
+
+### Compliance and observation boundaries
+
+- Freeze the actually native-tested4343c5c executable/hash; do not replace it with
+  a newer CI executable. Keep the entire original run4 evidence immutable.
+- Use a new marked control round with the identical two-pair marker and child
+  protocol. A fresh A owner is the occupancy reference for all controls in this
+  round. This reproduces the original relationship without moving run4 records.
+- Invoke the exact same `a-contender` child, STA COM initialization, Win32 STATIC
+  HWND and single CreateCoreWebView2Controller call. No retry, flag, assertion or
+  timing-budget change. Capture stdout/stderr and actual process exit separately.
+- The old binary has a fixed result filename. Preserve each new result by an
+  exclusive, no-overwrite rename into its named scenario archive before the next
+  invocation; never modify its bytes or any previously published failure record.
+- For the different-UDF control, a separate fresh marked pair uses its own empty
+  A slot while the reference A owner stays alive. Keep the executable and phase
+  constant; only the owned marker/UDF identity changes. No directory junctions,
+  Store copying, existing-data clearing or unmarked path adoption.
+- Observe own HWND/PID/thread/class from outside through read-only Win32 APIs.
+  Successful COM initialization is source-inferred if execution reaches the
+  controller; the old binary does not expose its success HRESULT. Its merged
+  synchronous/callback controller error cannot independently identify that
+  substage. Mark unobservable values NOT OBSERVED, not fabricated measurements.
+- The original peer closes a successful controller without registering a browser
+  exit callback or reporting Browser PID. Do not infer exit qualification from
+  process exit. The separate owner retains its existing native callback/handle
+  assertions. No debugger injection, host component or policy change is proposed.
+
+### Implementation Plan
+
+1. Add one bounded PowerShell control driver. Verify exact executable hash and
+   embedded source, fresh root creation, marker/session/phase and closed gates.
+   Keep create-new raw evidence and original hashes; sample only owned windows.
+2. On the new reference pair: start A owner, run peer against occupied A, close
+   owner with its existing control file, verify normal callback/handle result,
+   then run the identical peer against the released exact A UDF. Separately keep
+   a new reference owner alive while the peer visits a fresh other pair.
+3. Report HRESULT/state/actual exits/observable windows plus explicit unobservable
+   COM and callback fields. Stop at a bounded failure; never reinterpret worker0
+   as capability PASS. Existing45s native and90s child budgets stay unchanged.
+4. Add focused driver result-classification regressions: free failure is not
+   exclusivity, generic denial cannot qualify, missing/unknown evidence blocks,
+   expected denial needs both positive controls. Native evidence remains distinct.
+5. Append sanitized A04 findings to acceptance and update existing Draft PR185.
+   Do not rewrite historical FAIL, broaden the strict0x8007139F contract or claim
+   a complete C2-A pass from this diagnostic driver. Both gates and Verified
+   Quiescent stay false. More invasive instrumentation requires separate review.
