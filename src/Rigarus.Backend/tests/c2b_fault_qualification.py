@@ -46,7 +46,37 @@ def sha(path):
 
 
 def snap(root):
+    assert (root / "data/rigarus.db").is_file(), (
+        "Never initialize a missing evidence database"
+    )
     return json.loads(json.dumps(snapshot(root / "data/rigarus.db")))
+
+
+def elevated_token():
+    K.GetCurrentProcess.restype = wintypes.HANDLE
+    security = ctypes.WinDLL("advapi32", use_last_error=True)
+    security.OpenProcessToken.argtypes = [
+        wintypes.HANDLE,
+        wintypes.DWORD,
+        ctypes.POINTER(wintypes.HANDLE),
+    ]
+    security.GetTokenInformation.argtypes = [
+        wintypes.HANDLE,
+        ctypes.c_int,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        ctypes.POINTER(wintypes.DWORD),
+    ]
+    handle = wintypes.HANDLE()
+    assert security.OpenProcessToken(K.GetCurrentProcess(), 8, ctypes.byref(handle))
+    try:
+        value, size = wintypes.DWORD(), wintypes.DWORD()
+        assert security.GetTokenInformation(
+            handle, 20, ctypes.byref(value), ctypes.sizeof(value), ctypes.byref(size)
+        )
+        return bool(value.value)
+    finally:
+        K.CloseHandle(handle)
 
 
 def fixture(parent, name, mode):
@@ -301,10 +331,14 @@ def main():
         sidecar_sha256=sha(exe.parent / "sidecar/Rigarus.Sidecar.exe"),
         cases=[],
     )
+    report["token_elevated"] = elevated_token()
+    report["qualifier_sha256"] = sha(Path(__file__))
 
     def save_case(name, root, request, before, committed):
         after = snap(root)
         account(before, after, committed)
+        with closing(sqlite3.connect(root / "data/rigarus.db")) as c:
+            journal_mode = c.execute("PRAGMA journal_mode").fetchone()[0]
         report["cases"].append(
             dict(
                 case=name,
@@ -314,6 +348,7 @@ def main():
                 before=before,
                 after=after,
                 original_files=originals(root, request),
+                journal_mode=journal_mode,
             )
         )
         json_write(
@@ -444,6 +479,30 @@ def main():
     reopens(exe, root, q, after, expected="Unknown")
 
     # B18: ordinary junction, both endpoints fresh and task-owned. Never clean it.
+    if report["token_elevated"]:
+        report["cases"].append(
+            dict(
+                case="B18",
+                result="NOT RUN",
+                reason="elevated token is not ordinary-permission evidence; no token change attempted",
+            )
+        )
+        report.update(
+            migration_allowed=False, preparation_allowed=False, verified_quiescent=False
+        )
+        json_write(parent / "qualification.json", report)
+        print(
+            json.dumps(
+                dict(
+                    evidence=str(parent),
+                    cases=[
+                        dict(case=c["case"], result=c["result"])
+                        for c in report["cases"]
+                    ],
+                )
+            )
+        )
+        return
     root, q, digest, before = fixture(parent, "B18", "busy-observe")
     n = Native(exe, root, 1)
     n.create(q, "register-exit")
