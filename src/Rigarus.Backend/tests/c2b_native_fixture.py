@@ -12,6 +12,8 @@ from contextlib import closing
 from pathlib import Path
 from uuid import UUID, uuid4
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 from fastapi.testclient import TestClient
 from rigarus_backend.api import create_app
 from rigarus_backend.day_backup import logical_digest

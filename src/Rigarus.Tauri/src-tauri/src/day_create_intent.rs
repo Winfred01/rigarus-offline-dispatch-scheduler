@@ -304,12 +304,15 @@ fn file_identity(f: &File) -> Result<String, String> {
 fn pin(path: &Path, dir: bool) -> Result<File, String> {
     let m = fs::symlink_metadata(path).map_err(|_| ERROR)?;
     check(m.file_attributes() & 0x400 == 0 && m.is_dir() == dir)?;
-    OpenOptions::new()
+    let f = OpenOptions::new()
         .read(true)
         .share_mode(if dir { 3 } else { 1 })
         .custom_flags(0x0020_0000 | if dir { 0x0200_0000 } else { 0 })
         .open(path)
-        .map_err(|_| ERROR.into())
+        .map_err(|_| ERROR)?;
+    let observed = f.metadata().map_err(|_| ERROR)?;
+    check(observed.file_attributes() & 0x400 == 0 && observed.is_dir() == dir)?;
+    Ok(f)
 }
 fn read(path: &Path, limit: usize) -> Result<Value, String> {
     let mut f = pin(path, false)?;
@@ -405,6 +408,17 @@ impl Coordinator {
                 && uuid(&marker.fixture_id),
         )?;
         pins.push(marker_file);
+        // Presence-only refusal in this task-owned root; never inspect/retire old recovery files.
+        for relative in [
+            "data/draft-recovery",
+            "db-recovery",
+            "compatibility",
+            "attachments",
+        ] {
+            check(
+                matches!(fs::symlink_metadata(root.join(relative)),Err(e) if e.kind()==std::io::ErrorKind::NotFound),
+            )?;
+        }
         // Database remains writable by SQLite, but cannot be renamed underneath the scope.
         let db = OpenOptions::new()
             .read(true)
@@ -425,14 +439,26 @@ impl Coordinator {
             fs::create_dir(&folder).map_err(|_| ERROR)?;
         }
         pins.push(pin(&folder, true)?);
+        let siblings = fs::read_dir(&base)
+            .map_err(|_| ERROR)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|_| ERROR)?;
+        check(siblings.len() == 1 && siblings[0].file_name() == std::ffi::OsStr::new(profile))?;
         let guard = OpenOptions::new()
             .read(true)
             .write(true)
             .create(true)
             .truncate(false)
             .share_mode(0)
+            .custom_flags(0x0020_0000)
             .open(folder.join("guard.lock"))
             .map_err(|_| ERROR)?;
+        let guard_meta = guard.metadata().map_err(|_| ERROR)?;
+        check(
+            guard_meta.is_file()
+                && guard_meta.file_attributes() & 0x400 == 0
+                && guard_meta.len() == 0,
+        )?;
         let mut this = Self {
             folder,
             profile: profile.into(),
@@ -536,7 +562,7 @@ impl Coordinator {
                 && i.generation > 0
                 && i.schema_version == 21
                 && i.application_version == env!("CARGO_PKG_VERSION")
-                && !i.build_commit.is_empty()
+                && i.build_commit == option_env!("GITHUB_SHA").unwrap_or("local-unqualified")
                 && i.payload_sha256 == sha(&encoded(&i.request)?)
                 && fields == i.field_names,
         )
@@ -594,7 +620,9 @@ impl Coordinator {
             field_names: request.as_object().unwrap().keys().cloned().collect(),
             payload_sha256: sha(&encoded(request)?),
         };
-        let digest = sha(&encoded(&intent)?);
+        let digest = sha(&encoded(
+            &serde_json::to_value(&intent).map_err(|_| ERROR)?,
+        )?);
         {
             let mut s = self.state.lock().map_err(|_| ERROR)?;
             check(session == self.session && generation == s.generation)?;
@@ -647,13 +675,13 @@ impl Coordinator {
     }
     // Caller holds the actual existing sidecar slot. Disk I/O never holds state lock.
     pub fn claim(&self, id: &str) -> Result<bool, String> {
-        let result = self.claim_inner(id);
+        let result = self.claim_inner(id, || {});
         if result.is_err() {
             self.unknown(id, true, None)?;
         }
         result
     }
-    fn claim_inner(&self, id: &str) -> Result<bool, String> {
+    fn claim_inner(&self, id: &str, after_attempt: impl FnOnce()) -> Result<bool, String> {
         let entry = {
             let s = self.state.lock().map_err(|_| ERROR)?;
             let e = s.entries.get(id).ok_or(ERROR)?;
@@ -668,11 +696,20 @@ impl Coordinator {
         };
         let folder = self.folder.join(id);
         let _dir = pin(&folder, true)?;
+        let members = fs::read_dir(&folder)
+            .map_err(|_| ERROR)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|_| ERROR)?;
+        check(members.len() == 1 && members[0].file_name() == std::ffi::OsStr::new("intent.json"))?;
         let actual: Intent =
             serde_json::from_value(read(&folder.join("intent.json"), INTENT_LIMIT)?)
                 .map_err(|_| ERROR)?;
         self.validate_intent(&actual, id)?;
-        check(sha(&encoded(&actual)?) == entry.digest)?;
+        check(
+            sha(&encoded(
+                &serde_json::to_value(&actual).map_err(|_| ERROR)?,
+            )?) == entry.digest,
+        )?;
         let a = Attempt {
             format: "rigarus-c2b-attempt-v1".into(),
             intent_sha256: entry.digest,
@@ -684,6 +721,7 @@ impl Coordinator {
             self.unknown(id, true, None)?;
             return Err(e);
         }
+        after_attempt();
         let mut s = self.state.lock().map_err(|_| ERROR)?;
         if s.phase != "Running"
             || s.generation != entry.intent.generation
@@ -1108,6 +1146,10 @@ mod tests {
         )
         .unwrap();
         assert_eq!(disk["request"], q);
+        assert_eq!(
+            co.state.lock().unwrap().entries[REQUEST].digest,
+            sha(&encoded(&disk).unwrap())
+        );
         assert!(
             !root
                 .join(format!(
@@ -1145,6 +1187,46 @@ mod tests {
             root.join(format!("c2b-full-day/{PROFILE}/{REQUEST}/intent.json"))
                 .exists()
         );
+    }
+
+    #[test]
+    fn freeze_during_attempt_persistence_is_rechecked_without_state_lock_io() {
+        let (root, co, q) = fixture();
+        register(&co, &q);
+        assert!(
+            !co.claim_inner(REQUEST, || {
+                co.freeze().unwrap();
+            })
+            .unwrap()
+        );
+        assert_eq!(co.status().unwrap()["dispatch_claims"], 0);
+        assert!(
+            root.join(format!(
+                "c2b-full-day/{PROFILE}/{REQUEST}/dispatch-attempt.json"
+            ))
+            .exists()
+        );
+    }
+
+    #[test]
+    fn existing_directory_and_unknown_files_fail_closed_without_dispatch() {
+        let (root, co, q) = fixture();
+        let folder = root.join(format!("c2b-full-day/{PROFILE}/{REQUEST}"));
+        fs::create_dir(&folder).unwrap();
+        fs::write(folder.join("retained-unknown.txt"), b"synthetic original").unwrap();
+        let s = co.status().unwrap();
+        assert!(
+            co.register(&q, s["native_session"].as_str().unwrap(), 1)
+                .is_err()
+        );
+        assert_eq!(co.status().unwrap()["phase"], "Blocked");
+        assert_eq!(co.status().unwrap()["dispatch_claims"], 0);
+        assert_eq!(
+            fs::read(folder.join("retained-unknown.txt")).unwrap(),
+            b"synthetic original"
+        );
+        drop(co);
+        assert!(Coordinator::open(&root, PROFILE, &new_id()).is_err());
     }
     #[test]
     fn claimed_operation_settles_after_freeze_without_reopening_admission() {
@@ -1305,6 +1387,24 @@ mod tests {
         fs::rename(&db, root.join("data/retained-original.db")).unwrap();
         fs::write(&db, b"different file").unwrap();
         assert!(Coordinator::open(&root, PROFILE, &new_id()).is_err());
+    }
+
+    #[test]
+    fn unrelated_pending_presence_is_preserved_and_blocks_scope() {
+        let (root, co, _) = fixture();
+        drop(co);
+        let pending = root.join("data/draft-recovery");
+        fs::create_dir(&pending).unwrap();
+        fs::write(
+            pending.join("owned-synthetic-pending.json"),
+            b"retain exact original",
+        )
+        .unwrap();
+        assert!(Coordinator::open(&root, PROFILE, &new_id()).is_err());
+        assert_eq!(
+            fs::read(pending.join("owned-synthetic-pending.json")).unwrap(),
+            b"retain exact original"
+        );
     }
     #[test]
     fn terminal_must_be_reconfirmed_after_restart_and_no_new_post() {

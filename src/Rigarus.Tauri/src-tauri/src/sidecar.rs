@@ -108,6 +108,21 @@ impl Sidecar {
         let mut command = Command::new(executable);
         command.arg("--database").arg(&database);
         if crate::day_create_intent::enabled() {
+            for flag in [
+                "RIGARUS_DRAFT_TRANSACTIONS_TEST",
+                "RIGARUS_DRAFT_RESTORE_TEST",
+                "RIGARUS_SAFE_BACKUP_TEST",
+                "RIGARUS_DATABASE_RECOVERY_TEST",
+                "RIGARUS_CHAIN_PREVIEW_FAULT_TEST",
+                "RIGARUS_C0_TEST",
+                "RIGARUS_C1_TEST",
+            ] {
+                if std::env::var(flag).as_deref() == Ok("1") {
+                    return Err(
+                        "C2B cannot combine unrelated synthetic writer/maintenance modes".into(),
+                    );
+                }
+            }
             let root = std::env::var_os("RIGARUS_SMOKE_DATA_ROOT")
                 .ok_or("C2B requires its own synthetic root")?;
             if database != PathBuf::from(root).join("data/rigarus.db") {
@@ -591,7 +606,11 @@ impl Sidecar {
         if !ok {
             return Err("C2B outcome unavailable; preserve the original".into());
         }
-        core::parse(&bytes, core::PROOF_LIMIT)
+        let value = core::parse(&bytes, core::PROOF_LIMIT)?;
+        if !submit && value["observed_submit_posts"].as_u64().is_none() {
+            return Err("C2B wire-count proof unavailable".into());
+        }
+        Ok(value)
     }
     pub fn process_id(&self) -> u32 {
         self.child.id()

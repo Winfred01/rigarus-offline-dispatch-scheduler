@@ -18,6 +18,111 @@ from rigarus_backend.storage import DRAFT_ASSIGNMENTS, initialize_database
 
 
 class SidecarTests(unittest.TestCase):
+    def test_c2b_exact_create_proof_and_two_read_only_reopens(self):
+        from uuid import uuid4
+        from rigarus_backend.day_backup import logical_digest
+        from rigarus_backend.roster import CrewDraft
+        from rigarus_backend.roster_store import CrewStore
+        from rigarus_backend.projects import ProjectDraft, WorkItemDraft, WorkType
+        from rigarus_backend.project_store import ProjectStore
+
+        initialize_database(self.database)
+        crew = CrewStore(self.database).save(CrewDraft("Synthetic C2B Crew", "Civil"))
+        project = ProjectStore(self.database).save(
+            ProjectDraft(
+                "SYN-C2B-24",
+                "0024",
+                "Synthetic proof",
+                [WorkItemDraft(None, WorkType.CIVIL, 1, 4)],
+            )
+        )
+        with closing(sqlite3.connect(self.database)) as c:
+            profile = c.execute("SELECT ProfileId FROM DayEditorWorkspace").fetchone()[
+                0
+            ]
+        root = self.database.parent.parent
+        (root / "c2b-scope.json").write_text(
+            json.dumps(
+                dict(
+                    format="rigarus-c2b-scope-v1",
+                    synthetic_only=True,
+                    profile_id=profile,
+                    fixture_id=str(uuid4()),
+                )
+            ),
+            encoding="utf-8",
+        )
+        body = dict(
+            profile_id=profile,
+            request_id=str(uuid4()),
+            action="Create",
+            work_item_id=project.work_items[0].id,
+            expected_project_id=project.id,
+            crew_id=crew.id,
+            local_date="2026-12-10",
+            notes="Synthetic 中文 proof",
+            employee_ids=None,
+            staffing_confirmed=False,
+        )
+        token = secrets.token_hex(32)
+        instance = str(uuid4())
+        process = self.launch(token, editor_test=True, c2b_instance=instance)
+        port = self.read_port(process)
+        headers = {"x-rigarus-c2b-instance": instance}
+        self.assertEqual(
+            self.request(
+                port,
+                "POST",
+                "/day-editor/prototype/resolve-create",
+                payload=body,
+                headers=headers,
+            )[0],
+            401,
+        )
+        code, saved = self.request(
+            port, "POST", "/day-editor/submit", token, payload=body, headers=headers
+        )
+        self.assertEqual(code, 200)
+        self.assertEqual(saved["outcome"], "Committed")
+        code, proof = self.request(
+            port,
+            "POST",
+            "/day-editor/prototype/resolve-create",
+            token,
+            payload=body,
+            headers=headers,
+        )
+        self.assertEqual(code, 200)
+        self.assertEqual(proof["observed_submit_posts"], 1)
+        self.assertEqual(proof["result"], saved)
+        with closing(sqlite3.connect(self.database)) as c:
+            digest = logical_digest(c)
+        process.stdin.close()
+        self.assertEqual(process.wait(timeout=10), 0)
+        for _ in range(2):
+            instance = str(uuid4())
+            process = self.launch(token, editor_test=True, c2b_instance=instance)
+            port = self.read_port(process)
+            code, proof = self.request(
+                port,
+                "POST",
+                "/day-editor/prototype/resolve-create",
+                token,
+                payload=body,
+                headers={"x-rigarus-c2b-instance": instance},
+            )
+            self.assertEqual(code, 200)
+            self.assertEqual(proof["observed_submit_posts"], 0)
+            self.assertEqual(proof["result"], saved)
+            with closing(sqlite3.connect(self.database)) as c:
+                self.assertEqual(logical_digest(c), digest)
+                self.assertEqual(
+                    c.execute("PRAGMA integrity_check").fetchall(), [("ok",)]
+                )
+                self.assertEqual(c.execute("PRAGMA foreign_key_check").fetchall(), [])
+            process.stdin.close()
+            self.assertEqual(process.wait(timeout=10), 0)
+
     def test_c1_partial_observation_reopens_never_grant_migration(self):
         from rigarus_backend.compatibility import create_synthetic_profile
         from rigarus_backend.day_backup import logical_digest
@@ -862,6 +967,7 @@ class SidecarTests(unittest.TestCase):
         draft_transaction_test=False,
         draft_restore_test=False,
         backup_test=False,
+        c2b_instance=None,
     ):
         packaged = os.environ.get("RIGARUS_SIDECAR_TEST_EXE")
         command = (
@@ -871,6 +977,9 @@ class SidecarTests(unittest.TestCase):
         )
         environment = os.environ.copy()
         extra = []
+        if c2b_instance:
+            environment["RIGARUS_SMOKE_DATA_ROOT"] = str(self.database.parent.parent)
+            extra.extend(["--synthetic-c2b-instance", c2b_instance])
         if editor_test:
             environment["RIGARUS_SMOKE_DATA_ROOT"] = str(self.database.parent.parent)
             extra.append("--synthetic-day-editor")
