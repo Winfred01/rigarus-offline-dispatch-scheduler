@@ -1,5 +1,17 @@
 # Decision register
 
+## C2-A technical disposition review only (December5,2026)
+
+Owner requests bounded contract/alternative review after completed native
+diagnosis, with no repeated probes or new implementation. PR185 is now
+human-merged at a8ad212; that event and green CI do not grant full C2-A acceptance.
+The [technical review and Proposed T1–T4](design/2026-12-05-issue-169-c2a-disposition.md)
+recommend retaining strict0x8007139F, preserving partial evidence and A04 FAIL,
+and keeping full C2-A NOT READY. No alternative error code or runtime/architecture
+change is approved. Any next vendor submission, execution or native-guard design/
+implementation needs its own reviewed scope. C2-B, PR A,175 and migration remain
+blocked; migration_allowed/preparation_allowed/Verified Quiescent stay false.
+
 ## C2 architecture review only (December4,2026)
 
 Human-merged182/main d2df3b0 retains the limited C1 protections, not complete

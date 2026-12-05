@@ -1,5 +1,15 @@
 # Project plan for repository use
 
+## December5 C2-A disposition after bounded diagnosis
+
+PR185 is human-merged at a8ad212; its exact-head CI is green but A04 remains FAIL
+and full C2-A NOT READY. Follow the [documentation-only technical disposition](design/2026-12-05-issue-169-c2a-disposition.md)
+and [review evidence](acceptance/2026-12-05-issue-169-c2a-disposition.md). Stop
+repetitive probes; retain strict0x8007139F and all historical evidence. Proposed
+alternatives require separate owner review; no C2-B, native-guard implementation,
+migration, PR A or175 is unlocked. All authority flags remain false. Earlier dated
+design-only/pending-Draft entries describe their historical state.
+
 ## December4 C2 architecture review after partial C1
 
 C0/partial-C1 PR181/182 are human-merged; [C2 native authority design](design/2026-12-04-issue-169-c2-native-authority.md)
