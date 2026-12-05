@@ -1,5 +1,18 @@
 # Decision register
 
+## C2-B FullDayCreate design only; implementation not approved (December5,2026)
+
+The current task explicitly requires a separate T4 implementation release.
+Review found none in169 or187's review; merged187 does not supply it. The
+[bounded design](design/2026-12-05-issue-169-c2b-full-day-intent.md) and
+[B-D1–B-D6 approval sheet](design/2026-12-05-issue-169-c2b-implementation-approval.md)
+are **Proposed / NOT APPROVED**: native durable original intent, one-operation
+freeze, read-only hash-bound receipt proof and Unknown preservation only on a
+new synthetic Profile/owned instance. [Future cases](acceptance/2026-12-05-issue-169-c2b-full-day-gate.md)
+remain NOT RUN. No native/product implementation, new Schema, production gates,
+C0 core-interface or Store architecture change, PR A/175, merge or Release is
+authorized. T1–T4 and the three false authority flags remain effective.
+
 ## C2-A T1–T4 accepted; follow-up architecture only (December5,2026)
 
 [Formal owner record 7434593456](https://github.com/Winfred01/rigarus-offline-dispatch-scheduler/issues/169#issuecomment-7434593456)
