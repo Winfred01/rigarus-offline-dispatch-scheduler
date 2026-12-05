@@ -66,9 +66,12 @@ The earlier five native passes remain earlier-build evidence, not new-build PASS
 Design commit3e29709 preceded product f43a20b.6dea161 corrects only native
 envelope canonicalization and fixture imports;9b263b4 supplies bounded native
 qualification checkpoints/counters;21b15e2 adds source-backend interruption
-tests. Existing Pydantic hash/submit transaction/GET receipt are unchanged.
+tests.3ec2b8f then fixes the separately reviewed terminal revalidation admission
+boundary; the corrected package passes six fresh native-core cases, including
+owned Sidecar interruption. Earlier five-case evidence remains separate.
+Existing Pydantic hash/submit transaction/GET receipt are unchanged.
 See the [actual qualification report](../acceptance/2026-12-05-issue-169-c2b-prototype.md)
-for exact package/source identities, retained failures,5 actual Windows core
+for exact package/source identities, retained failures,6 actual Windows core
 cases, B01–B24 evidence layers and unresolved GUI/fault prerequisites.
 
 Product scope: four backend files, three native files (one new), two existing
