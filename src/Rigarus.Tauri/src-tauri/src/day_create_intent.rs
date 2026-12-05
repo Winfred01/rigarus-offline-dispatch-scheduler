@@ -1048,6 +1048,12 @@ pub fn native_main() -> Result<(), String> {
                         }
                         if response.is_err() {
                             co.unknown(id, false, None)?;
+                            if std::env::var("RIGARUS_C2B_FAULT_TEST").as_deref() == Ok("1") {
+                                eprintln!(
+                                    "{}",
+                                    json!({"event":"C2BFaultUnknownAfterTransport", "status":co.status()?, "intent_exists":co.folder.join(id).join("intent.json").exists(), "attempt_exists":co.folder.join(id).join("dispatch-attempt.json").exists(), "terminal_exists":co.folder.join(id).join("terminal.json").exists()})
+                                );
+                            }
                         }
                         co.reconcile(id, service.c2b(false, q))
                     } else {

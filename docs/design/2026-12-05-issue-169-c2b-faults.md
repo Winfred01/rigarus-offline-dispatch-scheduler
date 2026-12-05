@@ -76,6 +76,14 @@ no UI, navigation, renderer or product UX change; no screenshot/GUI PASS planned
 
 ## Stop and interpretation rules
 
+Source-control fixture correction: Windows venv launcher PID and actual base
+Python server PID can differ. Capture the server's checkpoint PID and verify
+its exact image plus direct parent PID through a retained Windows handle before
+termination; never infer ownership from its process name. The new Busy observer
+uses8s to observe the unchanged SQLite5s timeout (native remains60s); the old5s
+helper is untouched. Explicitly close test lock connections. Retain first-run
+fixture failures separately from product faults and packaged-native evidence.
+
 Stop for any need to change production startup/IPC/UDF, submit/hash/receipt
 semantics, C0, Schema,153, all-writer coordination, original-request protection,
 host policy/ACL/elevation, unknown data/process access or authoritative gates.
