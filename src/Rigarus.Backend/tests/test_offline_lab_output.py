@@ -41,10 +41,36 @@ class OutputTests(unittest.TestCase):
             output.send(b"no retry", time.monotonic() + 1)
 
     def test_cancel_check_interrupts_real_pending_write(self):
-        _, output = self.pipe()
+        import ctypes
+        import msvcrt
+        from ctypes import wintypes as w
+
+        reader, output = self.pipe()
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel.PeekNamedPipe.argtypes = [
+            w.HANDLE,
+            ctypes.c_void_p,
+            w.DWORD,
+            ctypes.c_void_p,
+            ctypes.POINTER(w.DWORD),
+            ctypes.c_void_p,
+        ]
 
         def check():
-            if output.active.is_set():
+            available = w.DWORD()
+            self.assertTrue(
+                kernel.PeekNamedPipe(
+                    msvcrt.get_osfhandle(reader),
+                    None,
+                    0,
+                    None,
+                    ctypes.byref(available),
+                    None,
+                )
+            )
+            # Thread activation alone is not proof WriteFile entered the OS.
+            # No consumer drains this oversized real pipe write.
+            if available.value:
                 raise ValueError("SYN_CANCEL")
 
         with self.assertRaisesRegex(ValueError, "SYN_CANCEL"):
