@@ -149,3 +149,56 @@ No approval or schema boundary was expanded. In particular:
 - Final exact lab package,18 native scenarios and101 applicable source tests
   were executed; final HEAD CI is separately tracked in Draft PR196. Historical
   failures/packages are retained, not overwritten or counted as final PASS.
+
+## Resumed S2 bounded-output plan (before code)
+
+Live main0736fc95 contains human-merged195;196 remains Draft at93e5838, CI327
+SUCCESS3/3. Reuse this approved branch/PR and preserve original workspace edits.
+Owner7449354430 and the current continuation authorize this fixed-worker slice.
+
+### Design Compliance Checklist
+
+- [x] Reread AGENTS/checklist, plan/delivery/architecture/data/demo/decisions,
+  S1 authority, current source and196 actual acceptance/limitations.
+- [x] Existing18 native/101 source/24 packed results remain historical, not
+  fresh results for changed code. Backpressure is explicitly NOT RUN there.
+- [x] Current main-thread os.write may block before the deadline can be checked.
+  No UI/HTTP/schema/ordinary startup/Runtime-selection change is needed.
+- [x] UI figures are not applicable; this is the existing fixed stdio worker.
+- [ ] New-owned original-image negative control, source invariance and exits.
+- [ ] Matching corrected build, bounded pipe controls and exact-head regression.
+
+### Implementation Plan
+
+1. One new-owned controller reads Ready then stops stdout consumption while
+   remaining alive. A real normal Inspect frame was measured at7034bytes.
+   Observe pipe occupancy and actual reservation; do not infer blocked IO from
+   elapsed time alone. Retain original Request/records and two audit reopens.
+2. If reproduced, put only response writes on one bounded private output thread.
+   Main still owns all SQLite work and waits within its original30s deadline,
+   checking parent/cancel/live Session. No frame or Capture retry.
+3. Retain/validate a handle to that exact own output thread. Windows
+   [CancelSynchronousIo](https://learn.microsoft.com/en-us/windows/win32/api/ioapiset/nf-ioapiset-cancelsynchronousio)
+   only requests cancellation; inspect completion separately. Never terminate
+   another thread/process or interpret cancellation as business rollback.
+4. Timeout/cancel poisons the sender and revokes Held. Any bounded error/close
+   wait after resources release stays within existing8s launcher exit budget;
+   it does not extend maintenance. Unknown/partial output remains Abandoned.
+5. Include observation/deadline metadata and reject stale Held responses in the
+   dedicated launcher. JSON is still not a transferable live capability.
+6. Modify only offline_lab.py, dedicated S2 tests/launcher and docs. Preserve
+   C0/C1 public contracts, FK ON/schema21/backup-v1, normal APIs/bootstrap,
+   R0 safety checks, dependency/workflow/packaging and all false global gates.
+7. Recheck affected source/native/packed paths on an exact matching lab image.
+   Stop if new IPC/host privileges/configuration or other architecture is needed.
+   No unrelated GUI/install repeats, timeout increases or original FAIL removal.
+
+M15's previous PASS covers its responsive-consumer case. The new subcase starts
+NOT RUN, never inherited. Resume preflight also observed a full C: volume and a
+truncated plan write. The tracked file was restored exactly from HEAD. Only this
+task's18-file PyInstaller cache (26110829bytes) was copied to a new owned local
+evidence directory, all hashes verified before completing relocation. No DB,
+Profile/backup, old image, ACL or host setting changed. Capacity fluctuated from
+1byte to1424371712bytes; the relocation alone does not explain the change. Raw
+catalog/location and original failure remain local. Stop new runs if capacity
+cannot safely accommodate the bounded build/fixtures.
