@@ -4,11 +4,13 @@ import hashlib
 import json
 import os
 import sqlite3
+import threading
 from contextlib import ExitStack, closing
 from pathlib import Path
 from time import monotonic
 from typing import Annotated, Literal
 from uuid import uuid4
+from types import SimpleNamespace
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -16,6 +18,7 @@ from .backup_paths import pin
 from .compatibility import Scope, require
 from .day_backup import logical_digest
 from .db_recovery_scope import Lease, directories, unique
+from .db_recovery_io import Image, api
 
 FORMAT = "rigarus-maintenance-observation-v1"
 LIMIT = 16384
@@ -90,25 +93,106 @@ class Session:
         try:
             stack.enter_context(directories(self.scope.root))
             lease = stack.enter_context(Lease(self.scope.root, maintenance=True))
+            self._lease = lease
             stack.enter_context(pin(self.scope.db))
             self.connection = stack.enter_context(
                 closing(self.scope._connection(lease, reserve=True))
             )
             self.scope.external_state()
             state, _ = self.scope.state()
-            require(state != "PreparationInterrupted", "C1_UNRESOLVED_PREPARATION")
+            require(
+                state != "PreparationInterrupted"
+                or getattr(self, "_lab_inspection", False),
+                "C1_UNRESOLVED_PREPARATION",
+            )
             self.digest = logical_digest(self.connection, deadline=self.deadline)
             self.stack = stack
+            self._owner = (os.getpid(), threading.get_ident())
+            self._lab = None
         except BaseException:
             stack.close()
             raise
         return self
 
     def __exit__(self, *_):
+        self._lab = None
         stack, self.stack = self.stack, None
         self.last = None
         if stack is not None:
             stack.close()
+
+    def _seal_lab(self):
+        """Private S2 capability: live object, never a JSON session/report."""
+        require(os.environ.get("RIGARUS_S2_TEST") == "1", "S2_SCOPE_CLOSED")
+        require(not getattr(self, "_lab_inspection", False), "S2_REOPEN_READ_ONLY")
+        require(self.stack is not None and self._lab is None, "S2_SESSION_NOT_LIVE")
+        stat = self.scope.db.stat()
+        handle = Image.file_id(SimpleNamespace(k=api(), handle=self._lease.handle))
+        self.connection.execute("PRAGMA query_only=ON")
+        self._lab = (
+            self.connection,
+            self._lease.handle,
+            handle,
+            (stat.st_dev, stat.st_ino),
+        )
+        self._lab_revoked = False
+        self._readers = 0
+        self._reader_opens = 0
+        self._reader_closes = 0
+        # Keep BEGIN IMMEDIATE, but prohibit all mutations and transaction
+        # boundaries. No FK toggle, commit/reacquire, DML or DDL is permitted.
+        allowed = {
+            sqlite3.SQLITE_SELECT,
+            sqlite3.SQLITE_READ,
+            sqlite3.SQLITE_FUNCTION,
+            sqlite3.SQLITE_RECURSIVE,
+        }
+
+        def authorize(action, first, second, *_):
+            if action in allowed or (
+                action == sqlite3.SQLITE_PRAGMA and second is None
+            ):
+                return sqlite3.SQLITE_OK
+            self._lab_revoked = True
+            return sqlite3.SQLITE_DENY
+
+        self.connection.set_authorizer(authorize)
+        self._assert_lab_held()
+
+    def _assert_lab_held(self):
+        require(self.stack is not None and self._lab is not None, "S2_SESSION_NOT_LIVE")
+        require(
+            self._owner == (os.getpid(), threading.get_ident()), "S2_OWNER_MISMATCH"
+        )
+        require(monotonic() < self.deadline, "S2_DEADLINE")
+        connection, handle, identity, physical = self._lab
+        require(
+            not self._lab_revoked
+            and self.connection is connection
+            and self._lease.handle == handle,
+            "S2_RESOURCE_LOST",
+        )
+        require(
+            Image.file_id(SimpleNamespace(k=api(), handle=handle)) == identity,
+            "S2_LEASE_IDENTITY",
+        )
+        stat = self.scope.db.stat()
+        require((stat.st_dev, stat.st_ino) == physical, "S2_DATABASE_IDENTITY")
+        require(
+            connection.in_transaction
+            and connection.execute("PRAGMA foreign_keys").fetchone() == (1,)
+            and connection.execute("PRAGMA query_only").fetchone() == (1,),
+            "S2_RESERVATION_LOST",
+        )
+        return self
+
+    def _inspect_lab_enter(self):
+        """S2 audit only, including interrupted attempts; never a held permit."""
+        require(os.environ.get("RIGARUS_S2_TEST") == "1", "S2_SCOPE_CLOSED")
+        self._lab_inspection = True
+        self.__enter__()
+        self.connection.execute("PRAGMA query_only=ON")
+        return self
 
     def inspect(self, raw):
         require(self.stack is not None, "C1_SESSION_CLOSED")

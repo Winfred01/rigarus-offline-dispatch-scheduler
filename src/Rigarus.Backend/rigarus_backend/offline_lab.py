@@ -170,3 +170,573 @@ def cli():
             )
         )
         return 2
+
+
+# S2 is a private, non-HTTP synthetic worker. It cannot open an arbitrary
+# database, execute supplied SQL, initialize an adopted profile or run business.
+LAB_FORMAT = "rigarus-fresh-offline-lab-v1"
+LAB_DLL = "4b59d3cded9dc1608544160f3b4b10ac974c6ac0d6ffc23064e5f4c8dbd05aea"
+LAB_SOURCE = "2026-10-16 14:45:20 555e07ef33f69a0957d24d8e555b702464a131d6f1607f4c3c1e4551e8e6ca76"
+
+
+def physical(path, *, directory=False):
+    value = ordinary(path, directory)
+    require(directory or value.st_nlink == 1, "S2_FILE_LINKS")
+    return [value.st_dev, value.st_ino]
+
+
+class Parent:
+    """A real process handle and creation time, not a reusable PID assertion."""
+
+    def __init__(self, pid, created):
+        from ctypes import wintypes as w
+
+        self.k = ctypes.WinDLL("kernel32", use_last_error=True)
+        self.k.OpenProcess.argtypes = [w.DWORD, w.BOOL, w.DWORD]
+        self.k.OpenProcess.restype = w.HANDLE
+        self.k.GetProcessTimes.argtypes = [w.HANDLE] + [ctypes.POINTER(w.FILETIME)] * 4
+        self.k.WaitForSingleObject.argtypes = [w.HANDLE, w.DWORD]
+        self.k.CloseHandle.argtypes = [w.HANDLE]
+        require(type(pid) is int and pid == os.getppid(), "S2_PARENT_MISMATCH")
+        self.handle = self.k.OpenProcess(0x100000 | 0x1000, False, pid)
+        require(bool(self.handle), "S2_PARENT_UNREADABLE")
+        try:
+            times = [w.FILETIME() for _ in range(4)]
+            require(
+                self.k.GetProcessTimes(self.handle, *[ctypes.byref(t) for t in times]),
+                "S2_PARENT_UNREADABLE",
+            )
+            require(
+                created == (times[0].dwHighDateTime << 32) | times[0].dwLowDateTime,
+                "S2_PARENT_GENERATION",
+            )
+            self.check()
+        except BaseException:
+            self.close()
+            raise
+
+    def check(self):
+        require(
+            self.handle and self.k.WaitForSingleObject(self.handle, 0) == 258,
+            "S2_PARENT_EXITED",
+        )
+
+    def close(self):
+        if self.handle:
+            self.k.CloseHandle(self.handle)
+            self.handle = None
+
+
+def sealed_json(path, value):
+    from .db_recovery_io import new_json
+    from .db_recovery_scope import read_json
+
+    new_json(path, value)
+    require(read_json(path) == value, "S2_REGISTRATION_READBACK")
+
+
+def lab_inventory(root):
+    from .backup_paths import pin
+    from .db_recovery_scope import uid
+
+    allowed = {
+        "data",
+        "c0-synthetic-profile.json",
+        "database-access.guard",
+        "lab-registration.json",
+        "maintenance-lab",
+        "compatibility",
+    }
+    require(
+        len(list(root.iterdir())) <= len(allowed)
+        and {p.name for p in root.iterdir()} <= allowed,
+        "S2_UNKNOWN_ROOT_STATE",
+    )
+    for item in root.iterdir():
+        with pin(item, directory=item.is_dir()):
+            if item.name == "data":
+                require(
+                    {p.name for p in item.iterdir()}
+                    <= {"rigarus.db", "rigarus.db-wal", "rigarus.db-shm"},
+                    "S2_UNKNOWN_DATA_STATE",
+                )
+                for child in item.iterdir():
+                    ordinary(child)
+            elif item.name == "maintenance-lab":
+                sessions = list(item.iterdir())
+                require(len(sessions) <= 16, "S2_SESSION_LIMIT")
+                for session in sessions:
+                    uid(session.name)
+                    with pin(session, directory=True):
+                        require(
+                            {p.name for p in session.iterdir()}
+                            <= {"started.json", "observed-exit.json"},
+                            "S2_UNKNOWN_SESSION_STATE",
+                        )
+                        for child in session.iterdir():
+                            ordinary(child)
+
+
+def seed_lab(db):
+    """Fixed initialization BEFORE the maintenance baseline. Keep WAL live."""
+    from .day_backup import logical_digest
+
+    before = image_identity(db)["sha256"]
+    c = sqlite3.connect(db)
+    try:
+        c.execute("PRAGMA foreign_keys=ON")
+        require(
+            c.execute("PRAGMA journal_mode").fetchone() == ("wal",), "S2_WAL_REQUIRED"
+        )
+        c.execute("PRAGMA wal_autocheckpoint=0")
+        initial = logical_digest(c)
+        stamp = "2026-12-01T00:00:00Z"
+        with c:
+            c.execute("INSERT INTO Crews VALUES(1,'SYN Crew','Civil',1)")
+            c.execute(
+                "INSERT INTO Employees VALUES(1,'SYN Person',1,2,1,1,'Unverified')"
+            )
+            c.execute("UPDATE sqlite_sequence SET seq=1010 WHERE name='Employees'")
+            c.execute("INSERT INTO Projects VALUES(1,'SYN-S2','0001','SYN Site')")
+            c.execute("INSERT INTO WorkItems VALUES(1,1,'Civil',1,2)")
+            c.execute(
+                "INSERT INTO DraftAssignments VALUES(1,1,1,'2026-12-01','PM','SYN PM','Draft',1,?,?)",
+                (stamp, stamp),
+            )
+            c.execute(
+                "INSERT INTO AssignmentStaffingChanges VALUES(1,1,1,1,1,'2026-12-01','PM',1,?)",
+                (stamp,),
+            )
+            c.execute(
+                "INSERT INTO AssignmentStaffingMembers VALUES(1,1,'SYN Person',1)"
+            )
+            c.execute(
+                "INSERT INTO DayDraftAssignments VALUES(1,1,1,'2026-12-02','SYN FullDay','Draft',1,?,?)",
+                (stamp, stamp),
+            )
+            c.execute(
+                "INSERT INTO DayDraftChanges VALUES(1,1,1,1,1,'2026-12-02','SYN FullDay','Draft',1,?)",
+                (stamp,),
+            )
+            c.execute("INSERT INTO DayDraftMembers VALUES(1,1,'SYN Person',1)")
+            c.execute(
+                "UPDATE DemoProjects SET Note='SYN committed uncheckpointed S2 WAL'"
+            )
+        c.execute("PRAGMA query_only=ON")
+        c.execute("BEGIN")
+        baseline = logical_digest(c)
+        require(
+            before == image_identity(db)["sha256"] and initial != baseline,
+            "S2_WAL_WITNESS_UNPROVEN",
+        )
+        return c, dict(
+            main_sha256=before,
+            initial_digest=initial,
+            baseline_digest=baseline,
+            committed_in_wal=True,
+        )
+    except BaseException:
+        c.close()
+        raise
+
+
+def worker_cli():
+    """Finite private pipe protocol; every refusal exits without HTTP fallback."""
+    from contextlib import ExitStack
+    from queue import Queue, Empty, Full
+    from threading import Event, Thread
+    from time import monotonic
+    from .compatibility import create_synthetic_profile
+    from .db_recovery_scope import directories, exact, read_json, uid, unique
+    from .day_backup import logical_digest
+    from .maintenance_attestation import Session
+    from .schema_registry import validate, dependencies
+
+    messages, cancelled, resume = Queue(maxsize=8), Event(), Event()
+    session = None
+    state = "Created"
+    reader_error = []
+    runtime = None
+    original = None
+    session_id = None
+    keeper = None
+
+    def emit(kind, **values):
+        print(
+            json.dumps(
+                dict(
+                    kind=kind,
+                    state=state,
+                    session_id=session_id,
+                    request_id=original,
+                    migration_allowed=False,
+                    preparation_allowed=False,
+                    verified_quiescent=False,
+                    **values,
+                ),
+                separators=(",", ":"),
+            ),
+            flush=True,
+        )
+
+    def read_pipe():
+        try:
+            for _ in range(64):
+                raw = sys.stdin.buffer.readline(16385)
+                require(
+                    raw and len(raw) <= 16384 and raw.endswith(b"\n"), "S2_PIPE_LOST"
+                )
+                value = json.loads(
+                    raw,
+                    object_pairs_hook=unique,
+                    parse_constant=lambda _: require(False, "S2_INVALID_JSON"),
+                )
+                exact(value, ("op", "session_id", "request_id", "generation"))
+                require(
+                    value["op"]
+                    in ("Inspect", "CaptureSafetyPoint", "Verify", "Cancel", "Close")
+                    and value["session_id"] == session_id
+                    and value["request_id"] == original
+                    and type(value["generation"]) is int
+                    and value["generation"] == generation,
+                    "S2_COMMAND_IDENTITY",
+                )
+                if value["op"] == "Cancel":
+                    cancelled.set()
+                if value["op"] == "Inspect":
+                    resume.set()
+                messages.put_nowait(value)
+            require(False, "S2_COMMAND_LIMIT")
+        except (ValueError, OSError, Full, RecursionError, sqlite3.Error) as error:
+            reader_error.append(type(error).__name__)
+            cancelled.set()
+            resume.set()
+
+    try:
+        runtime = runtime_report()
+        require(
+            runtime["evidence_layer"] == "PackagedSidecar"
+            and runtime["sqlite_version"] == "3.54.1"
+            and runtime["sqlite_source_id"] == LAB_SOURCE
+            and runtime["sqlite_module"]["sha256"] == LAB_DLL,
+            "S2_EXACT_LAB_RUNTIME_REQUIRED",
+        )
+        # An unresponsive launcher cannot leave a pre-session worker waiting
+        # indefinitely for its first pipe message.
+        bootstrap = Queue(maxsize=1)
+        Thread(
+            target=lambda: bootstrap.put(sys.stdin.buffer.readline(16385)), daemon=True
+        ).start()
+        raw = bootstrap.get(timeout=5)
+        require(raw and len(raw) <= 16384 and raw.endswith(b"\n"), "S2_INIT_LIMIT")
+        init = json.loads(raw, object_pairs_hook=unique)
+        exact(
+            init,
+            (
+                "format",
+                "mode",
+                "lab_id",
+                "constructor_id",
+                "request_id",
+                "generation",
+                "container_id",
+                "parent_pid",
+                "parent_created",
+                "build_commit",
+                "exe_sha256",
+                "registration_sha256",
+            ),
+        )
+        require(
+            init["format"] == LAB_FORMAT
+            and init["mode"] in ("Construct", "Reopen")
+            and type(init["generation"]) is int
+            and 1 <= init["generation"] <= 16,
+            "S2_INIT_INVALID",
+        )
+        for key in ("lab_id", "constructor_id", "request_id"):
+            uid(init[key])
+        original, generation = init["request_id"], init["generation"]
+        require(
+            init["build_commit"] == runtime["build_commit"]
+            and init["exe_sha256"] == runtime["executable"]["sha256"],
+            "S2_BUILD_MISMATCH",
+        )
+        container = Path(os.environ["RIGARUS_S2_LAB_ROOT"]).absolute()
+        require(
+            container.name == "rigarus-s2-" + init["lab_id"]
+            and physical(container, directory=True) == init["container_id"],
+            "S2_CONTAINER_IDENTITY",
+        )
+        root = container / "profile"
+        with ExitStack() as stack:
+            stack.enter_context(directories(container))
+            parent = Parent(init["parent_pid"], init["parent_created"])
+            stack.callback(parent.close)
+            fresh = init["mode"] == "Construct"
+            if fresh:
+                require(
+                    generation == 1
+                    and init["registration_sha256"] is None
+                    and not list(container.iterdir()),
+                    "S2_NOT_FRESH",
+                )
+                profile = create_synthetic_profile(root)
+                keeper, wal = seed_lab(root / "data/rigarus.db")
+                registration = dict(
+                    format=LAB_FORMAT,
+                    lab_id=init["lab_id"],
+                    constructor_id=init["constructor_id"],
+                    request_id=original,
+                    profile_id=profile,
+                    container_id=init["container_id"],
+                    root_id=physical(root, directory=True),
+                    db_id=physical(root / "data/rigarus.db"),
+                    build_commit=runtime["build_commit"],
+                    runtime=runtime,
+                    wal=wal,
+                )
+                sealed_json(root / "lab-registration.json", registration)
+                (root / "maintenance-lab").mkdir()
+            else:
+                registration = read_json(root / "lab-registration.json")
+                require(
+                    image_identity(root / "lab-registration.json")["sha256"]
+                    == init["registration_sha256"],
+                    "S2_REGISTRATION_MISMATCH",
+                )
+                require(
+                    all(
+                        registration[key] == init[key]
+                        for key in (
+                            "lab_id",
+                            "constructor_id",
+                            "request_id",
+                            "container_id",
+                            "build_commit",
+                        )
+                    ),
+                    "S2_REGISTRATION_IDENTITY",
+                )
+                require(
+                    generation == len(list((root / "maintenance-lab").iterdir())) + 1,
+                    "S2_GENERATION_MISMATCH",
+                )
+            require(
+                registration["root_id"] == physical(root, directory=True)
+                and registration["db_id"] == physical(root / "data/rigarus.db"),
+                "S2_PHYSICAL_MISMATCH",
+            )
+            lab_inventory(root)
+            os.environ.update(
+                RIGARUS_C0_TEST="1",
+                RIGARUS_C1_TEST="1",
+                RIGARUS_SMOKE_DATA_ROOT=str(root),
+            )
+            session = Session(root)
+
+            def release():
+                if keeper is not None:
+                    keeper.close()
+                session.__exit__()
+
+            stack.callback(release)
+            session_id = session.session
+            require(
+                session.scope.profile == registration["profile_id"],
+                "S2_PROFILE_MISMATCH",
+            )
+            folder = root / "maintenance-lab" / session_id
+            folder.mkdir()
+            started = dict(
+                format=LAB_FORMAT,
+                session_id=session_id,
+                request_id=original,
+                profile_id=session.scope.profile,
+                generation=generation,
+                worker_pid=os.getpid(),
+                parent_pid=os.getppid(),
+                build_commit=runtime["build_commit"],
+                state="Created",
+                registration_sha256=image_identity(root / "lab-registration.json")[
+                    "sha256"
+                ],
+            )
+            sealed_json(folder / "started.json", started)
+            registration_hash = image_identity(root / "lab-registration.json")["sha256"]
+            emit(
+                "Ready",
+                registration=registration,
+                runtime=runtime,
+                generation=generation,
+                started_sha256=image_identity(folder / "started.json")["sha256"],
+            )
+            Thread(target=read_pipe, daemon=True).start()
+            initial_deadline = monotonic() + 30
+
+            def check():
+                parent.check()
+                require(
+                    image_identity(root / "lab-registration.json")["sha256"]
+                    == registration_hash,
+                    "S2_REGISTRATION_CHANGED",
+                )
+                require(
+                    physical(root, directory=True) == registration["root_id"],
+                    "S2_ROOT_CHANGED",
+                )
+                require(
+                    not cancelled.is_set() and not reader_error,
+                    "S2_CANCELLED_OR_PIPE_LOST",
+                )
+                if session.stack is not None:
+                    if fresh:
+                        session._assert_lab_held()
+                    else:
+                        require(monotonic() < session.deadline, "S2_DEADLINE")
+                else:
+                    require(monotonic() < initial_deadline, "S2_DEADLINE")
+                lab_inventory(root)
+
+            def checkpoint(phase):
+                check()
+                emit(
+                    "Checkpoint",
+                    phase=phase,
+                    lab_evidence_held=True,
+                    readers=session._readers,
+                    lease_id=session.lease_id,
+                    physical_db=registration["db_id"],
+                )
+                if os.environ.get("RIGARUS_S2_PAUSE") == phase:
+                    resume.clear()
+                    while not resume.wait(0.05):
+                        check()
+                check()
+
+            while True:
+                check()
+                try:
+                    command = messages.get(timeout=0.05)
+                except Empty:
+                    continue
+                operation = command["op"]
+                if operation in ("Close", "Cancel"):
+                    state = "Closing"
+                    if session.stack is not None:
+                        require(
+                            logical_digest(
+                                session.connection, deadline=session.deadline
+                            )
+                            == registration["wal"]["baseline_digest"],
+                            "S2_FINAL_SOURCE_CHANGED",
+                        )
+                        if keeper is not None:
+                            keeper.close()
+                        session.__exit__()
+                    emit("Closed", lab_evidence_held=False)
+                    return 0
+                if not fresh:
+                    # A reopen may only inspect the existing database read-only.
+                    # It cannot seal a fresh capability or initiate any capture.
+                    require(operation in ("Inspect", "Verify"), "S2_REOPEN_READ_ONLY")
+                    if session.stack is None:
+                        session._inspect_lab_enter()
+                    schema, identity = validate(session.connection)
+                    current = logical_digest(
+                        session.connection, deadline=session.deadline
+                    )
+                    require(
+                        identity == registration["profile_id"]
+                        and current == registration["wal"]["baseline_digest"],
+                        "S2_REOPEN_SOURCE_CHANGED",
+                    )
+                    emit(
+                        "Reopened",
+                        lab_evidence_held=False,
+                        logical_sha256=current,
+                        schema_sha256=schema.sha256,
+                        historical_only=True,
+                    )
+                    continue
+                if session.stack is None:
+                    require(operation == "Inspect", "S2_INSPECT_FIRST")
+                    session.__enter__()
+                    session._seal_lab()
+                    state = "Reserved"
+                    if os.environ.get("RIGARUS_S2_FAULT") == "LoseLease":
+                        session._lease.__exit__()
+                    elif os.environ.get("RIGARUS_S2_FAULT") == "LoseReservation":
+                        session.connection.close()
+                    check()
+                    require(
+                        session.digest == registration["wal"]["baseline_digest"],
+                        "S2_BASELINE_MISMATCH",
+                    )
+                    state = "SourceVerified"
+                if operation == "Inspect":
+                    check()
+                    emit(
+                        "Inspected",
+                        lab_evidence_held=True,
+                        logical_sha256=session.digest,
+                        lease_id=session.lease_id,
+                        dependencies=dependencies(session.connection),
+                        readers=session._readers,
+                        reader_opens=session._reader_opens,
+                        reader_closes=session._reader_closes,
+                        foreign_keys=1,
+                        reservation=True,
+                    )
+                elif operation == "CaptureSafetyPoint":
+                    require(state == "SourceVerified", "S2_CAPTURE_ALREADY_ATTEMPTED")
+                    state = "Capturing"
+                    proof = session.scope._capture_held(
+                        original,
+                        session,
+                        cancel=cancelled.is_set,
+                        _hook=checkpoint,
+                        _fault=os.environ.get("RIGARUS_S2_FAULT"),
+                    )
+                    state = "SafetyPointVerifiedHeld"
+                    emit(
+                        "Captured",
+                        lab_evidence_held=True,
+                        proof=proof,
+                        reader_opens=session._reader_opens,
+                        reader_closes=session._reader_closes,
+                    )
+                elif operation == "Verify":
+                    proof = session.scope._verify(original, session.deadline, check)
+                    check()
+                    emit("Verified", lab_evidence_held=True, proof=proof)
+    except (
+        ValueError,
+        OSError,
+        sqlite3.Error,
+        KeyError,
+        TypeError,
+        RecursionError,
+        Empty,
+    ) as error:
+        state = (
+            "Abandoned"
+            if str(error) in ("S2_PARENT_EXITED", "S2_CANCELLED_OR_PIPE_LOST")
+            else "Blocked"
+        )
+        code = (
+            str(error)
+            if re.fullmatch("[A-Z][A-Z0-9_]{1,80}", str(error))
+            else "S2_SOURCE_OR_CONTROL_UNPROVEN"
+        )
+        emit(
+            "Refused",
+            lab_evidence_held=False,
+            reason=code,
+            error_type=type(error).__name__,
+            sqlite_errorcode=getattr(error, "sqlite_errorcode", None),
+        )
+        return 2
+    finally:
+        if session is not None:
+            session.__exit__()

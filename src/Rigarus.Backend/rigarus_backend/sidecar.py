@@ -242,6 +242,13 @@ def _ordinary_main() -> int:
 
 
 def main() -> int:
+    if "--offline-lab-worker" in sys.argv[1:]:
+        parser = argparse.ArgumentParser()
+        parser.add_argument("--offline-lab-worker", action="store_true")
+        parser.parse_args()
+        from rigarus_backend.offline_lab import worker_cli
+
+        return worker_cli()
     if "--offline-lab-runtime" in sys.argv[1:]:
         parser = argparse.ArgumentParser()
         parser.add_argument("--offline-lab-runtime", action="store_true")

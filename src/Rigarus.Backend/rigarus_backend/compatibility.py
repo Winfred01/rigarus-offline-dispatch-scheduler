@@ -71,7 +71,7 @@ class Scope:
             )
             self.profile = uid(marker["profile_id"])
 
-    def _connection(self, lease, *, reserve=False):
+    def _connection(self, lease, *, reserve=False, _deadline=None):
         # Private callers hold this profile's OS lease and pinned directories.
         require(
             lease.root == self.root and lease.handle is not None,
@@ -82,7 +82,7 @@ class Scope:
             uri=True,
             timeout=1,
         )
-        deadline = monotonic() + 30
+        deadline = monotonic() + 30 if _deadline is None else _deadline
         c.set_progress_handler(lambda: int(monotonic() > deadline), 1000)
         try:
             c.execute("PRAGMA foreign_keys=ON")
@@ -185,6 +185,10 @@ class Scope:
             )
 
     def verify(self, request):
+        return self._verify(request, monotonic() + 30, lambda: None)
+
+    def _verify(self, request, deadline, check):
+        check()
         uid(request)
         folder = self.root / "compatibility/safety"
         with directories(folder):
@@ -225,17 +229,151 @@ class Scope:
                 with closing(
                     sqlite3.connect(path.as_uri() + "?mode=ro&immutable=1", uri=True)
                 ) as c:
-                    deadline = monotonic() + 30
                     c.set_progress_handler(lambda: int(monotonic() > deadline), 1000)
                     schema, identity = validate(c)
                     require(
                         identity == self.profile
                         and schema.sha256 == proof["schema_sha256"]
-                        and logical_digest(c, deadline=deadline)
+                        and logical_digest(c, deadline=deadline, check=check)
                         == proof["logical_sha256"],
                         "C0_SAFETY_CONTENT_MISMATCH",
                     )
+            check()
             return proof
+
+    def _capture_held(
+        self,
+        request,
+        session,
+        *,
+        cancel=lambda: False,
+        _hook=lambda phase: None,
+        _fault=None,
+    ):
+        """S2 only. Does not acquire/reacquire a Lease or release its caller."""
+        from .maintenance_attestation import Session
+
+        uid(request)
+        require(
+            type(session) is Session
+            and session.scope.root == self.root
+            and session.scope.profile == self.profile,
+            "S2_LIVE_SESSION_REQUIRED",
+        )
+        require(
+            _fault in (None, "BackupWrite", "Sync", "Readback", "Verify"),
+            "S2_FAULT_UNSUPPORTED",
+        )
+
+        def check():
+            session._assert_lab_held()
+            require(not cancel(), "S2_CANCELLED")
+
+        check()
+        self.external_state()
+        require(self.state()[0] == "OriginalSchema", "S2_PRIOR_ATTEMPT")
+        original = logical_digest(
+            session.connection, deadline=session.deadline, check=check
+        )
+        require(original == session.digest, "S2_SOURCE_CHANGED")
+        folder = self.root / "compatibility"
+        folder.mkdir()
+        attempt = dict(
+            format=FORMAT,
+            request_id=request,
+            profile_id=self.profile,
+            source_digest=original,
+        )
+        new_json(folder / "attempt.json", attempt)
+        require(read_json(folder / "attempt.json") == attempt, "S2_READBACK")
+        safety = folder / "safety"
+        safety.mkdir()
+        path = safety / (request + ".sqlite")
+        # All this attempt's files, including incomplete ones, remain evidence.
+        _hook("reserved")
+        check()
+        require(
+            shutil.disk_usage(safety).free
+            > 3
+            * session.connection.execute("PRAGMA page_count").fetchone()[0]
+            * session.connection.execute("PRAGMA page_size").fetchone()[0]
+            + 8 * 1024 * 1024,
+            "C0_SPACE",
+        )
+        with path.open("xb"):
+            pass
+        session._readers += 1
+        session._reader_opens += 1
+        try:
+            with (
+                closing(
+                    self._connection(session._lease, _deadline=session.deadline)
+                ) as source,
+                closing(
+                    sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)
+                    if _fault == "BackupWrite"
+                    else sqlite3.connect(path)
+                ) as target,
+            ):
+                require(
+                    verified_copy(
+                        source, target, deadline=session.deadline, check=check
+                    )
+                    == original,
+                    "S2_SOURCE_CHANGED",
+                )
+        finally:
+            session._readers -= 1
+            session._reader_closes += 1
+        check()
+        if _fault == "Verify":
+            # Only this attempt's still-unsealed output, never source/old proof.
+            with path.open("r+b") as stream:
+                stream.write(b"S2 damaged test!")
+        with path.open("rb+") as stream:
+            if _fault == "Sync":
+                raise OSError("S2_INJECTED_SYNC_FAILURE")
+            os.fsync(stream.fileno())
+            size = path.stat().st_size
+            sha = hashlib.file_digest(stream, "sha256").hexdigest()
+        _hook("flushed")
+        check()
+        schema, profile = validate(session.connection)
+        require(profile == self.profile, "S2_PROFILE_MISMATCH")
+        proof = dict(
+            format=FORMAT,
+            request_id=request,
+            profile_id=self.profile,
+            schema_version=21,
+            schema_sha256=schema.sha256,
+            logical_sha256=original,
+            size=size,
+            sha256=sha,
+        )
+        new_json(safety / (request + ".json"), proof)
+        require(
+            _fault != "Readback" and read_json(safety / (request + ".json")) == proof,
+            "S2_READBACK",
+        )
+        self._verify(request, session.deadline, check)
+        _hook("verified")
+        check()
+        require(
+            logical_digest(session.connection, deadline=session.deadline, check=check)
+            == original
+            and session._readers == 0,
+            "S2_FINAL_SOURCE_CHANGED",
+        )
+        result = dict(
+            format=FORMAT,
+            request_id=request,
+            profile_id=self.profile,
+            phase="SafetyPointVerified",
+        )
+        new_json(folder / "result.json", result)
+        require(read_json(folder / "result.json") == result, "S2_READBACK")
+        check()
+        return proof
 
     def capture(self, request, *, cancel=lambda: False, hook=lambda phase: None):
         uid(request)
