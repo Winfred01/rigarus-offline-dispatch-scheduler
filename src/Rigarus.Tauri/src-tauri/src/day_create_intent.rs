@@ -358,6 +358,7 @@ struct Entry {
     digest: String,
     state: &'static str,
     server: Option<String>,
+    evidence_conflict: bool,
     deadline: Option<Instant>,
     claimed: bool,
 }
@@ -527,6 +528,7 @@ impl Coordinator {
                 digest,
                 state: "Unknown",
                 server: None,
+                evidence_conflict: false,
                 deadline: None,
                 claimed: attempted,
             };
@@ -571,7 +573,7 @@ impl Coordinator {
     }
     pub fn status(&self) -> Result<Value, String> {
         let s = self.state.lock().map_err(|_| ERROR)?;
-        let requests:Vec<_>=s.entries.iter().map(|(id,e)|json!({"request_id":id,"request":e.intent.request,"request_state":e.state,"server_outcome":e.server,"dispatch_claimed":e.claimed,"origin_session":e.intent.native_session})).collect();
+        let requests:Vec<_>=s.entries.iter().map(|(id,e)|json!({"request_id":id,"request":e.intent.request,"request_state":e.state,"server_outcome":e.server,"evidence_conflict":e.evidence_conflict,"dispatch_claimed":e.claimed,"origin_session":e.intent.native_session})).collect();
         Ok(
             json!({"enabled":true,"profile_id":self.profile,"native_instance":self.instance,"native_session":self.session,"generation":s.generation,"phase":s.phase,"requests":requests,"dispatch_claims":s.posts,"observed_submit_posts":s.observed_submit_posts,
             "scope":"FullDayCreateOnly","store_state":"Unsupported","migration_allowed":false,"preparation_allowed":false,"verified_quiescent":false}),
@@ -648,6 +650,7 @@ impl Coordinator {
                     digest,
                     state: "Registering",
                     server: None,
+                    evidence_conflict: false,
                     deadline: Some(Instant::now() + Duration::from_secs(150)),
                     claimed: false,
                 },
@@ -751,11 +754,23 @@ impl Coordinator {
         } else {
             e.state = if blocked { "Blocked" } else { "Unknown" };
         }
-        if server.is_some() {
+        // First authority can survive a failed native write. Later unavailable
+        // or contradictory evidence must never erase or replace that outcome.
+        if e.server.is_none() {
             e.server = server;
         }
         s.phase = "Blocked";
         Ok(())
+    }
+    fn conflict(&self, id: &str) -> Result<Value, String> {
+        {
+            let mut s = self.state.lock().map_err(|_| ERROR)?;
+            let e = s.entries.get_mut(id).ok_or(ERROR)?;
+            e.state = "Blocked";
+            e.evidence_conflict = true;
+            s.phase = "Blocked";
+        }
+        self.status()
     }
     pub fn reconcile(&self, id: &str, proof: Result<Value, String>) -> Result<Value, String> {
         let entry = {
@@ -782,6 +797,13 @@ impl Coordinator {
             self.unknown(id, outcome == "Blocked", None)?;
             return self.status();
         }
+        if entry
+            .server
+            .as_deref()
+            .is_some_and(|known| known != outcome)
+        {
+            return self.conflict(id);
+        }
         let folder = self.folder.join(id);
         let _dir = pin(&folder, true)?;
         if read(&folder.join("intent.json"), INTENT_LIMIT)
@@ -798,8 +820,13 @@ impl Coordinator {
         };
         let path = folder.join("terminal.json");
         let saved = if path.exists() {
-            read(&path, PROOF_LIMIT)
-                .and_then(|v| check(v == serde_json::to_value(&t).map_err(|_| ERROR)?))
+            match read(&path, PROOF_LIMIT) {
+                Ok(v) if v != serde_json::to_value(&t).map_err(|_| ERROR)? => {
+                    self.unknown(id, true, Some(outcome))?;
+                    return self.conflict(id);
+                }
+                existing => existing.map(|_| ()),
+            }
         } else {
             write_new(&path, &t, PROOF_LIMIT)
         };
@@ -812,6 +839,7 @@ impl Coordinator {
             let e = s.entries.get_mut(id).ok_or(ERROR)?;
             e.state = "TerminalConfirmed";
             e.server = Some(outcome);
+            e.evidence_conflict = false;
             s.active = None;
             if s.entries.values().all(|e| e.state == "TerminalConfirmed") {
                 s.phase = if s.freeze_requested {
