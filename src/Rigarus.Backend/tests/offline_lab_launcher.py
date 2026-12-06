@@ -403,6 +403,7 @@ def qualification():
             lab.send("Cancel")
             lab.next("Refused")
             exit_record = lab.observe_exit()
+            assert exit_record["exit_code"] == 2
         audit = lab.audit()
         proof = lab.root / "profile/compatibility/safety" / (lab.request + ".json")
         retained = sha(proof)
@@ -471,7 +472,10 @@ def qualification():
     for kind in ("LoseLease", "LoseReservation"):
         run("resource-" + kind, lambda kind=kind: resource_loss(kind))
     run("natural-session-deadline", deadline)
-    sealed_json(EVIDENCE / ("qualification-" + str(uuid4()) + ".json"), results)
+    sealed_json(
+        EVIDENCE / ("qualification-" + str(uuid4()) + ".json"),
+        json.loads(json.dumps(results)),
+    )
     return 0 if all(r["status"] == "PASS" for r in results) else 2
 
 

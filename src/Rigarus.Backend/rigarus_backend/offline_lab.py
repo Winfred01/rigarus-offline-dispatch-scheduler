@@ -340,6 +340,55 @@ def seed_lab(db):
         raise
 
 
+class LabPipe:
+    """Bounded Windows pipe reads without a buffered-stdin shutdown lock."""
+
+    def __init__(self, stop):
+        import msvcrt
+        from ctypes import wintypes as w
+
+        self.stop = stop
+        self.fd = sys.stdin.fileno()
+        self.handle = msvcrt.get_osfhandle(self.fd)
+        self.k = ctypes.WinDLL("kernel32", use_last_error=True)
+        self.k.PeekNamedPipe.argtypes = [
+            w.HANDLE,
+            ctypes.c_void_p,
+            w.DWORD,
+            ctypes.c_void_p,
+            ctypes.POINTER(w.DWORD),
+            ctypes.c_void_p,
+        ]
+        self.buffer = bytearray()
+
+    def line(self, deadline=None):
+        from ctypes import wintypes as w
+        from time import monotonic
+
+        while not self.stop.is_set():
+            if b"\n" in self.buffer:
+                line, _, rest = self.buffer.partition(b"\n")
+                self.buffer = bytearray(rest)
+                require(len(line) < 16384, "S2_PIPE_LIMIT")
+                return bytes(line) + b"\n"
+            require(len(self.buffer) <= 16384, "S2_PIPE_LIMIT")
+            require(deadline is None or monotonic() < deadline, "S2_INIT_TIMEOUT")
+            available = w.DWORD()
+            require(
+                self.k.PeekNamedPipe(
+                    self.handle, None, 0, None, ctypes.byref(available), None
+                ),
+                "S2_PIPE_LOST",
+            )
+            if available.value:
+                chunk = os.read(self.fd, min(4096, available.value))
+                require(bool(chunk), "S2_PIPE_LOST")
+                self.buffer.extend(chunk)
+            else:
+                self.stop.wait(0.02)
+        raise ValueError("S2_PIPE_STOPPED")
+
+
 def worker_cli():
     """Finite private pipe protocol; every refusal exits without HTTP fallback."""
     from contextlib import ExitStack
@@ -353,6 +402,9 @@ def worker_cli():
     from .schema_registry import validate, dependencies
 
     messages, cancelled, resume = Queue(maxsize=8), Event(), Event()
+    stopping = Event()
+    pipe = None
+    input_thread = None
     session = None
     state = "Created"
     reader_error = []
@@ -382,7 +434,7 @@ def worker_cli():
     def read_pipe():
         try:
             for _ in range(64):
-                raw = sys.stdin.buffer.readline(16385)
+                raw = pipe.line()
                 require(
                     raw and len(raw) <= 16384 and raw.endswith(b"\n"), "S2_PIPE_LOST"
                 )
@@ -421,13 +473,8 @@ def worker_cli():
             and runtime["sqlite_module"]["sha256"] == LAB_DLL,
             "S2_EXACT_LAB_RUNTIME_REQUIRED",
         )
-        # An unresponsive launcher cannot leave a pre-session worker waiting
-        # indefinitely for its first pipe message.
-        bootstrap = Queue(maxsize=1)
-        Thread(
-            target=lambda: bootstrap.put(sys.stdin.buffer.readline(16385)), daemon=True
-        ).start()
-        raw = bootstrap.get(timeout=5)
+        pipe = LabPipe(stopping)
+        raw = pipe.line(monotonic() + 5)
         require(raw and len(raw) <= 16384 and raw.endswith(b"\n"), "S2_INIT_LIMIT")
         init = json.loads(raw, object_pairs_hook=unique)
         exact(
@@ -571,7 +618,8 @@ def worker_cli():
                 generation=generation,
                 started_sha256=image_identity(folder / "started.json")["sha256"],
             )
-            Thread(target=read_pipe, daemon=True).start()
+            input_thread = Thread(target=read_pipe, daemon=True)
+            input_thread.start()
             initial_deadline = monotonic() + 30
 
             def check():
@@ -775,5 +823,8 @@ def worker_cli():
         )
         return 2
     finally:
+        stopping.set()
+        if input_thread is not None:
+            input_thread.join(1)
         if session is not None:
             session.__exit__()

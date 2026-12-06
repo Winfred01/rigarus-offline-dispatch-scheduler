@@ -5,6 +5,7 @@ import os
 import sqlite3
 import tempfile
 import threading
+from types import SimpleNamespace
 import unittest
 from contextlib import closing
 from pathlib import Path
@@ -14,7 +15,7 @@ from uuid import uuid4
 from rigarus_backend.compatibility import Scope, create_synthetic_profile
 from rigarus_backend.day_backup import logical_digest
 from rigarus_backend.maintenance_attestation import Session
-from rigarus_backend.offline_lab import lab_inventory, seed_lab
+from rigarus_backend.offline_lab import LabPipe, lab_inventory, seed_lab
 from rigarus_backend.schema_registry import dependencies
 
 
@@ -221,6 +222,36 @@ class HeldTests(unittest.TestCase):
             self.assertEqual(session.digest, self.before)
         finally:
             session.__exit__()
+
+
+class PipeTests(unittest.TestCase):
+    def pipe(self):
+        reader, writer = os.pipe()
+        self.addCleanup(os.close, reader)
+        self.addCleanup(os.close, writer)
+        with patch("sys.stdin", SimpleNamespace(fileno=lambda: reader)):
+            pipe = LabPipe(threading.Event())
+        return pipe, writer
+
+    def test_pipe_preserves_separate_messages_without_buffered_stdin(self):
+        pipe, writer = self.pipe()
+        os.write(writer, b"first\nsecond\n")
+        self.assertEqual(pipe.line(), b"first\n")
+        self.assertEqual(pipe.line(), b"second\n")
+
+    def test_pipe_cancel_has_bounded_exit(self):
+        pipe, _ = self.pipe()
+        pipe.stop.set()
+        with self.assertRaisesRegex(ValueError, "S2_PIPE_STOPPED"):
+            pipe.line()
+
+    def test_pipe_limit_and_initial_deadline_rejected(self):
+        pipe, _ = self.pipe()
+        with self.assertRaisesRegex(sqlite3.Error, "S2_INIT_TIMEOUT"):
+            pipe.line(0)
+        pipe.buffer = bytearray(b"x" * 16385)
+        with self.assertRaisesRegex(sqlite3.Error, "S2_PIPE_LIMIT"):
+            pipe.line()
 
 
 if __name__ == "__main__":
