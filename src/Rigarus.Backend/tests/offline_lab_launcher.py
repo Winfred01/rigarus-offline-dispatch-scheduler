@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 import queue
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -275,6 +276,12 @@ def control():
     from rigarus_backend import storage
 
     kind = os.environ["RIGARUS_S2_CONTROL"]
+    identity = dict(
+        process_id=os.getpid(),
+        process_created=created(os.getpid()),
+        executable_sha256=sha(Path(sys.executable)),
+        control_source_sha256=sha(Path(__file__)),
+    )
     db = Path(os.environ["RIGARUS_SMOKE_DATA_ROOT"]) / "data/rigarus.db"
     assert (
         db.parent.parent.name == "profile"
@@ -292,7 +299,11 @@ def control():
         elif kind == "Reader":
             with closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True)) as c:
                 c.execute("PRAGMA query_only=ON")
-                print(json.dumps(dict(kind=kind, logical_sha256=logical_digest(c))))
+                print(
+                    json.dumps(
+                        dict(kind=kind, logical_sha256=logical_digest(c), **identity)
+                    )
+                )
                 return
         else:
             raise AssertionError("fixed control only")
@@ -306,16 +317,19 @@ def control():
                     error_type=type(error).__name__,
                     code=getattr(error, "sqlite_errorcode", None),
                     reason=str(error),
+                    **identity,
                 )
             )
         )
 
 
-def qualification():
+def qualification(*, only_normal=False):
     """One bounded native matrix, each scenario owns a new synthetic fixture."""
     results = []
 
     def run(name, function):
+        if only_normal and name != "normal-held-writers-wal-backup-two-reopens":
+            return
         first = len(OWNED)
         try:
             value = function()
@@ -428,6 +442,13 @@ def qualification():
             refused = lab.start()
             assert refused["kind"] == "Refused"
             assert (lab.root / "prior-file").read_bytes() == b"SYN existing data"
+        elif kind == "Copied":
+            source = OWNED[0].root / "profile"
+            before = sha(source / "data/rigarus.db")
+            shutil.copytree(source, lab.root / "profile")
+            refused = lab.start()
+            assert refused["kind"] == "Refused"
+            assert sha(lab.root / "profile/data/rigarus.db") == before
         elif kind == "ProfileBuild":
             refused = lab.start(changes={"build_commit": "0" * 40})
             assert refused["kind"] == "Refused" and not (lab.root / "profile").exists()
@@ -441,6 +462,28 @@ def qualification():
         record = lab.observe_exit()
         assert record["exit_code"] == 2
         return dict(lab_id=lab.lab, refusal=refused, exit=record)
+
+    def replaced_file():
+        lab = OwnedLab()
+        lab.start()
+        lab.send("Inspect")
+        lab.next("Inspected")
+        lab.close()
+        db = lab.root / "profile/data/rigarus.db"
+        original = lab.root / "retained-original.sqlite"
+        digest = sha(db)
+        # Only this already-closed synthetic source. Retain the original file;
+        # byte-identical copying must not impersonate its physical identity.
+        db.rename(original)
+        shutil.copyfile(original, db)
+        assert sha(original) == sha(db) == digest
+        refused = lab.start("Reopen")
+        assert (
+            refused["kind"] == "Refused" and refused["reason"] == "S2_PHYSICAL_MISMATCH"
+        )
+        assert lab.observe_exit()["exit_code"] == 2
+        assert sha(original) == sha(db) == digest
+        return dict(lab_id=lab.lab, refusal=refused, retained_sha256=digest)
 
     def resource_loss(kind):
         lab = OwnedLab(fault=kind)
@@ -467,11 +510,12 @@ def qualification():
         run("fault-" + fault, lambda fault=fault: fault_case(fault))
     run("cancel-held", lambda: interrupted(False))
     run("worker-terminate-held", lambda: interrupted(True))
-    for kind in ("Existing", "ProfileBuild", "UnknownPending"):
+    for kind in ("Existing", "Copied", "ProfileBuild", "UnknownPending"):
         run("negative-" + kind, lambda kind=kind: negative(kind))
     for kind in ("LoseLease", "LoseReservation"):
         run("resource-" + kind, lambda kind=kind: resource_loss(kind))
     run("natural-session-deadline", deadline)
+    run("replaced-physical-source-refused", replaced_file)
     sealed_json(
         EVIDENCE / ("qualification-" + str(uuid4()) + ".json"),
         json.loads(json.dumps(results)),

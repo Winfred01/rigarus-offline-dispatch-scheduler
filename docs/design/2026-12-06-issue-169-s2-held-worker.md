@@ -121,3 +121,26 @@ A04 FAIL, B19/B22 BLOCKED; full C2-B/used-profile maintenance/S3/PR A/175 remain
 unqualified;153 R13/R14/R19 NOT RUN; offline install/upgrade/reboot BLOCKED.
 No customer/130D10/unknown cleanup/replay, host/security/automation change,
 automatic merge/Issue close or Release.
+
+## Implementation reconciliation (after the pre-code commit)
+
+The plan above remains historical design-first evidence. Implemented runtime
+e01e8b0 and actual case results are in the
+[S2 acceptance report](../acceptance/2026-12-06-issue-169-s2-held-worker.md).
+No approval or schema boundary was expanded. In particular:
+
+- A source reservation's authorizer denies mutation and transaction boundaries;
+  table_info/foreign_key_list/index_list are explicit read-only exceptions.
+- The planned target query-only fault did not reliably fail Online Backup in the
+  initial source probe. The actual test instead opens the new target **mode=ro**
+  and observes SQLite refusing backup. No source behavior/contract changed.
+- Only fresh constructor-owned execution may seal Held. Private reopens use a
+  real new inspection-only C1 Session; interrupted preparation remains blocked
+  for ordinary C1/admission. Audit-only code cannot promote or capture.
+- Input uses bounded Windows pipe polling and a stopped/joined reader; this
+  corrects the demonstrated buffered-stdin shutdown failure. Output pipe loss
+  revokes/refuses without a deferred failing stdout flush. Paired launcher
+  draining is required; live-consumer backpressure remains a review limitation.
+- Final exact lab package,17 native scenarios and100 applicable source tests
+  were executed; final HEAD CI is separately tracked in Draft PR196. Historical
+  failures/packages are retained, not overwritten or counted as final PASS.

@@ -223,6 +223,18 @@ class HeldTests(unittest.TestCase):
         finally:
             session.__exit__()
 
+    def test_disk_budget_refuses_before_output_without_source_change(self):
+        with Session(self.root) as session:
+            session._seal_lab()
+            with patch(
+                "rigarus_backend.compatibility.shutil.disk_usage",
+                return_value=SimpleNamespace(free=0),
+            ):
+                with self.assertRaisesRegex(sqlite3.Error, "C0_SPACE"):
+                    self.scope._capture_held(self.request, session)
+        self.assertTrue((self.root / "compatibility/attempt.json").exists())
+        self.assertEqual(list((self.root / "compatibility/safety").iterdir()), [])
+
 
 class PipeTests(unittest.TestCase):
     def test_disabled_worker_never_reads_a_profile_or_starts_http(self):
