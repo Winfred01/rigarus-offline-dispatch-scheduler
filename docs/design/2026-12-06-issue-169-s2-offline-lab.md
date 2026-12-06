@@ -71,6 +71,39 @@ workflows, build configuration or host changes. Any need for those stops scope.
 
 ## Evidence and stop rules
 
+### Pre-implementation stop: measured unpatched Runtime
+
+CI312's exact artifact was downloaded with independently matching archive SHA,
+not installed. Its NSIS build and embedded sidecar build both identify the CI
+merge tree5ab81c2c947054e49283ba15dcf75fcebf5c60af, not main. The extracted
+sqlite3.dll reports3.50.4.0, SHA256
+EF18D4493FAF4C0D0674FE472DC8EEC246F4DD22043D851997A3E3E5C868E9B5.
+Local Python also actually loads3.50.4. These observations are not a new S2
+packaged/native qualification and do not demonstrate database corruption.
+
+The [official WAL-reset guidance](https://www.sqlite.org/wal.html#walreset)
+lists3.51.3+ and backports3.44.6/3.50.7 as repaired. A no-DML held interval is
+different from the documented overlapping write/checkpoint trigger, but it is
+not permission to accept an unpatched runtime for the entire constructor,
+contention/crash/reopen matrix. No such exception is approved here.
+
+**Stop the affected implementation before adding held capture or worker control
+commands.** Deliver a fixed, opt-in, read-only runtime preflight using the
+existing sidecar packager, dedicated policy/entrypoint tests and a matched
+package measurement. It opens only an in-memory SQLite database, enumerates
+the already-loaded module, hashes exact executable/extension/DLL/build identity,
+and reports the unmet runtime gate. No Profile/root/SQL/path input is accepted.
+This is the first preflight component, not a completed FreshOfflineLab or a
+qualified held session. compatibility.py and maintenance_attestation.py remain
+unchanged. Any future patched-runtime/toolchain change requires separate owner
+approval; no dependency/workflow/runtime/host modification is made now.
+
+The preflight may recognize an officially patched version but can never emit
+LabEvidenceHeld, Verified Quiescent or migration/preparation permission. A
+source-only measurement is distinguished from a frozen packaged sidecar.
+All unexecuted M01–M17 remain NOT RUN; M18 is BLOCKED until its runtime safety
+condition can be met, with the actual identity evidence recorded separately.
+
 Thirty-second live session budget remains absolute, no per-command reset.
 SafetyPoint success is not fresh authority after close; ClosedObserved is past
 exit evidence only. Unknown original records and uncertain backup material stay.
