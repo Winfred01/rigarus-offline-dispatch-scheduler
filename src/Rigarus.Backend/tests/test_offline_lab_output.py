@@ -1,6 +1,5 @@
 """Own-thread native pipe IO tests, no database or host configuration changes."""
 
-import json
 import os
 import queue
 import threading
@@ -115,11 +114,6 @@ class OutputTests(unittest.TestCase):
 
         lab = object.__new__(OwnedLab)
         lab.lines = queue.Queue()
-        lab.lines.put(
-            json.loads(
-                '{"kind":"Inspected","lab_evidence_held":true,"evidence_deadline":0}'
-            )
-        )
 
         class Alive:
             @staticmethod
@@ -127,6 +121,18 @@ class OutputTests(unittest.TestCase):
                 return None
 
         lab.process = Alive()
+        for invalid in (0, None, False, "future", float("inf"), float("nan")):
+            lab.lines.put(
+                dict(
+                    kind="Inspected", lab_evidence_held=True, evidence_deadline=invalid
+                )
+            )
+            with (
+                self.subTest(invalid=invalid),
+                self.assertRaisesRegex(AssertionError, "S2_STALE_HELD_RESPONSE"),
+            ):
+                lab.next("Inspected")
+        lab.lines.put(dict(kind="Inspected", lab_evidence_held=True))
         with self.assertRaisesRegex(AssertionError, "S2_STALE_HELD_RESPONSE"):
             lab.next("Inspected")
 

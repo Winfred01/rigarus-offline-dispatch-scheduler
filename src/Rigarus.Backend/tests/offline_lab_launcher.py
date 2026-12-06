@@ -7,6 +7,7 @@ checkout's fixed lab bundle and a new UUID directory under its ignored .local.
 import ctypes
 import hashlib
 import json
+import math
 import os
 import queue
 import shutil
@@ -150,10 +151,13 @@ class OwnedLab:
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             value = self.lines.get(timeout=max(0.01, deadline - time.monotonic()))
-            if value.get("lab_evidence_held") and "evidence_deadline" in value:
+            if value.get("lab_evidence_held"):
+                bound = value.get("evidence_deadline")
                 assert (
-                    self.process.poll() is None
-                    and time.monotonic() < value["evidence_deadline"]
+                    type(bound) in (int, float)
+                    and math.isfinite(bound)
+                    and self.process.poll() is None
+                    and time.monotonic() < bound
                 ), "S2_STALE_HELD_RESPONSE"
             if value["kind"] in kinds:
                 return value
