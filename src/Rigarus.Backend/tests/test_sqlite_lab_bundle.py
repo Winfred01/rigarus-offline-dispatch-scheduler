@@ -8,6 +8,7 @@ import sqlite3
 import stat
 import struct
 import subprocess
+import sys
 import tempfile
 import unittest
 import zipfile
@@ -290,3 +291,24 @@ class SqliteLabBundleTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "R0_SQLITE_ALREADY_LOADED"):
             lab.check_source_runtime({})
         self.assertEqual(sqlite3.sqlite_version, original)
+
+    def test_owned_child_imports_exact_checkout_from_outside_repository(self):
+        script = (
+            "import pathlib,sys; import rigarus_backend.storage as module; "
+            "raise SystemExit(0 if pathlib.Path(module.__file__).samefile(sys.argv[1]) else 2)"
+        )
+        with patch.dict(os.environ, PYTHONPATH="untrusted-import-root"):
+            lab.bind_source_children()
+            child = subprocess.run(
+                [
+                    sys.executable,
+                    "-c",
+                    script,
+                    str(lab.BACKEND / "rigarus_backend/storage.py"),
+                ],
+                cwd=self.root,
+                capture_output=True,
+                timeout=3,
+                creationflags=subprocess.CREATE_NO_WINDOW,
+            )
+        self.assertEqual(child.returncode, 0, child.stderr)

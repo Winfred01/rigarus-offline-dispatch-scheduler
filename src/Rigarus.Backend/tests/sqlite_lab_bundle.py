@@ -399,6 +399,7 @@ def check_source_runtime(record):
     library = ctypes.CDLL(str(LAB / "Rigarus.Sidecar" / DLL))
     # Keep the native reference until the driver exits; never touch host DLLs.
     require(library._handle, "R0_RUNTIME_LOAD_FAILED")
+    bind_source_children()
     from rigarus_backend.offline_lab import runtime_report
     import unittest
 
@@ -421,6 +422,11 @@ def check_source_runtime(record):
     ):
         suite.addTests(unittest.defaultTestLoader.loadTestsFromName(name))
     return unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful()
+
+
+def bind_source_children():
+    # This test driver only: no host setting and no unrelated import roots.
+    os.environ["PYTHONPATH"] = str(BACKEND)
 
 
 def main():

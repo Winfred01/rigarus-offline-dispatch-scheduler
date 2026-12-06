@@ -111,6 +111,18 @@ security disable, timeout increase, retry/replay or copying an existing DB.
 
 ## Acceptance boundary
 
+### First execution finding, before the bounded driver correction
+
+Product31f5c90 built a valid pinned lab archive and loaded actual3.54.1.
+Its first fixed source run completed84 cases:83 PASS,1 FAIL at C0's owned
+child-ready assertion. A separate fixed import-only child from the same root
+confirmed exit1/ModuleNotFoundError: the new driver inserted BACKEND only into
+its own sys.path, not its children's environment. Preserve both original logs.
+Correct only the test-driver PYTHONPATH to the exact checkout backend, and add
+a real child-import/source-file assertion from outside the repository. Do not
+change C0, its ten-second budget, readiness/data assertions or SQLite behavior.
+Rebuild under the corrected commit; preserve both original artifact trees.
+
 Only a **candidate patched lab Runtime** can be recommended for review.
 This is not an official SQLite certification, all-engine security audit, original
 WAL-race reproduction, S2 complete M18/held-session qualification, or production
