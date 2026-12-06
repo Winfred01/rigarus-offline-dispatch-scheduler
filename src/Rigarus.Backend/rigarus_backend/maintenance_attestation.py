@@ -150,7 +150,11 @@ class Session:
 
         def authorize(action, first, second, *_):
             if action in allowed or (
-                action == sqlite3.SQLITE_PRAGMA and second is None
+                action == sqlite3.SQLITE_PRAGMA
+                and (
+                    second is None
+                    or first in ("table_info", "foreign_key_list", "index_list")
+                )
             ):
                 return sqlite3.SQLITE_OK
             self._lab_revoked = True

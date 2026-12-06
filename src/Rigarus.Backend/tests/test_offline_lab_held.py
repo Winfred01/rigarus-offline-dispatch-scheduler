@@ -15,6 +15,7 @@ from rigarus_backend.compatibility import Scope, create_synthetic_profile
 from rigarus_backend.day_backup import logical_digest
 from rigarus_backend.maintenance_attestation import Session
 from rigarus_backend.offline_lab import lab_inventory, seed_lab
+from rigarus_backend.schema_registry import dependencies
 
 
 class HeldTests(unittest.TestCase):
@@ -48,6 +49,9 @@ class HeldTests(unittest.TestCase):
     def test_live_capture_keeps_same_lease_and_reservation(self):
         with Session(self.root) as session:
             session._seal_lab()
+            self.assertEqual(
+                len(dependencies(session.connection)["external_triggers"]), 2
+            )
             pair = session._lease.handle, session.connection
             phases = []
 
@@ -207,6 +211,16 @@ class HeldTests(unittest.TestCase):
                     ).exists()
                 )
                 self.assertFalse((root / "compatibility/result.json").exists())
+
+    def test_read_only_reopen_cannot_be_promoted_to_held(self):
+        session = Session(self.root)
+        try:
+            session._inspect_lab_enter()
+            with self.assertRaisesRegex(sqlite3.Error, "S2_REOPEN_READ_ONLY"):
+                session._seal_lab()
+            self.assertEqual(session.digest, self.before)
+        finally:
+            session.__exit__()
 
 
 if __name__ == "__main__":

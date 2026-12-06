@@ -27,6 +27,7 @@ ROOT = Path(__file__).resolve().parents[3]
 IMAGE = ROOT / "artifacts/sqlite-lab-runtime/Rigarus.Sidecar/Rigarus.Sidecar.exe"
 EVIDENCE = ROOT / ".local/evidence/s2-native"
 CREATE_NO_WINDOW = subprocess.CREATE_NO_WINDOW
+OWNED = []
 
 
 def sha(path):
@@ -65,9 +66,12 @@ class OwnedLab:
         self.events = []
         self.generation = 0
         self.fault, self.pause = fault, pause
+        OWNED.append(self)
 
     def start(self, mode="Construct", *, changes=None):
         self.generation += 1
+        self.session = None
+        self.observed = False
         commit = subprocess.check_output(
             ["git", "rev-parse", "HEAD"],
             cwd=ROOT,
@@ -94,17 +98,22 @@ class OwnedLab:
         self.lines = queue.Queue()
 
         def drain():
-            for raw in self.process.stdout:
-                value = json.loads(raw)
-                self.events.append(
-                    dict(
+            trace = EVIDENCE / (
+                self.lab + "-generation-" + str(self.generation) + ".jsonl"
+            )
+            with trace.open("xb") as stream:
+                for raw in self.process.stdout:
+                    value = json.loads(raw)
+                    event = dict(
                         at=time.monotonic(),
                         pid=self.process.pid,
                         generation=self.generation,
                         event=value,
                     )
-                )
-                self.lines.put(value)
+                    self.events.append(event)
+                    stream.write((json.dumps(event) + "\n").encode())
+                    stream.flush()
+                    self.lines.put(value)
 
         self.reader = threading.Thread(target=drain, daemon=True)
         self.reader.start()
@@ -140,6 +149,8 @@ class OwnedLab:
             value = self.lines.get(timeout=max(0.01, deadline - time.monotonic()))
             if value["kind"] in kinds:
                 return value
+            if value["kind"] == "Refused":
+                raise AssertionError(value)
         raise AssertionError("S2_WORKER_RESPONSE_MISSING")
 
     def send(self, op):
@@ -196,6 +207,7 @@ class OwnedLab:
         sealed_json(destination, dict(exit=record, events=self.events, stderr=error))
         for stream in (self.process.stdin, self.process.stdout, self.process.stderr):
             stream.close()
+        self.observed = True
         return record
 
     def close(self):
@@ -304,11 +316,18 @@ def qualification():
     results = []
 
     def run(name, function):
+        first = len(OWNED)
         try:
             value = function()
             results.append(dict(name=name, status="PASS", result=value))
         except Exception as error:
             results.append(dict(name=name, status="FAIL", error=repr(error)))
+        finally:
+            for lab in OWNED[first:]:
+                if hasattr(lab, "process") and not lab.observed:
+                    if lab.process.poll() is None:
+                        lab.process.kill()  # This invocation's exact owned handle.
+                    lab.observe_exit(killed=True)
         print(json.dumps(results[-1]), flush=True)
 
     def normal():
@@ -401,11 +420,57 @@ def qualification():
             audit=audit,
         )
 
+    def negative(kind):
+        lab = OwnedLab()
+        if kind == "Existing":
+            (lab.root / "prior-file").write_bytes(b"SYN existing data")
+            refused = lab.start()
+            assert refused["kind"] == "Refused"
+            assert (lab.root / "prior-file").read_bytes() == b"SYN existing data"
+        elif kind == "ProfileBuild":
+            refused = lab.start(changes={"build_commit": "0" * 40})
+            assert refused["kind"] == "Refused" and not (lab.root / "profile").exists()
+        else:
+            lab.start()
+            path = lab.root / "profile/unknown-pending.json"
+            path.write_bytes(b"SYN original pending must survive")
+            lab.send("Inspect")
+            refused = lab.next("Refused")
+            assert path.read_bytes() == b"SYN original pending must survive"
+        record = lab.observe_exit()
+        assert record["exit_code"] == 2
+        return dict(lab_id=lab.lab, refusal=refused, exit=record)
+
+    def resource_loss(kind):
+        lab = OwnedLab(fault=kind)
+        lab.start()
+        lab.send("Inspect")
+        refused = lab.next("Refused")
+        assert lab.observe_exit()["exit_code"] == 2
+        return dict(lab_id=lab.lab, refusal=refused, audit=lab.audit())
+
+    def deadline():
+        lab = OwnedLab()
+        lab.start()
+        lab.send("Inspect")
+        lab.next("Inspected")
+        # Observe the unchanged natural 30-second Session budget, not a patched
+        # clock or extended deadline. No command is dispatched after expiry.
+        refused = lab.next("Refused", timeout=32)
+        assert refused["reason"] == "S2_DEADLINE"
+        assert lab.observe_exit()["exit_code"] == 2
+        return dict(lab_id=lab.lab, refusal=refused, audit=lab.audit())
+
     run("normal-held-writers-wal-backup-two-reopens", normal)
     for fault in ("BackupWrite", "Sync", "Readback", "Verify"):
         run("fault-" + fault, lambda fault=fault: fault_case(fault))
     run("cancel-held", lambda: interrupted(False))
     run("worker-terminate-held", lambda: interrupted(True))
+    for kind in ("Existing", "ProfileBuild", "UnknownPending"):
+        run("negative-" + kind, lambda kind=kind: negative(kind))
+    for kind in ("LoseLease", "LoseReservation"):
+        run("resource-" + kind, lambda kind=kind: resource_loss(kind))
+    run("natural-session-deadline", deadline)
     sealed_json(EVIDENCE / ("qualification-" + str(uuid4()) + ".json"), results)
     return 0 if all(r["status"] == "PASS" for r in results) else 2
 

@@ -651,12 +651,49 @@ def worker_cli():
                         and current == registration["wal"]["baseline_digest"],
                         "S2_REOPEN_SOURCE_CHANGED",
                     )
+                    historical = None
+                    if operation == "Verify":
+                        historical = session.scope._verify(
+                            original, session.deadline, check
+                        )
+                    # Missing or non-clean observations remain blocking. These
+                    # are historical facts, never a transferable held authority.
+                    prior = []
+                    for previous in (root / "maintenance-lab").iterdir():
+                        if previous.name == session_id:
+                            continue
+                        start = read_json(previous / "started.json")
+                        require(
+                            start["session_id"] == previous.name
+                            and start["request_id"] == original
+                            and start["profile_id"] == registration["profile_id"],
+                            "S2_PRIOR_SESSION_MISMATCH",
+                        )
+                        observed = previous / "observed-exit.json"
+                        if not observed.exists():
+                            prior.append("Abandoned")
+                        else:
+                            value = read_json(observed)
+                            require(
+                                value["session_id"] == previous.name
+                                and value["request_id"] == original
+                                and value["started_sha256"]
+                                == image_identity(previous / "started.json")["sha256"]
+                                and value["state"] in ("ClosedObserved", "Abandoned"),
+                                "S2_PRIOR_OBSERVATION_MISMATCH",
+                            )
+                            prior.append(value["state"])
                     emit(
                         "Reopened",
                         lab_evidence_held=False,
                         logical_sha256=current,
                         schema_sha256=schema.sha256,
                         historical_only=True,
+                        historical_proof=historical,
+                        prior_outcome=prior,
+                        maintenance_state="Blocked"
+                        if "Abandoned" in prior
+                        else "AuditOnly",
                     )
                     continue
                 if session.stack is None:
