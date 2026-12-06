@@ -48,7 +48,7 @@ class HeldTests(unittest.TestCase):
         self.assertEqual(self.digest(), self.before)
 
     def test_live_capture_keeps_same_lease_and_reservation(self):
-        with Session(self.root) as session:
+        with Session._fresh_lab(self.root) as session:
             session._seal_lab()
             self.assertEqual(
                 len(dependencies(session.connection)["external_triggers"]), 2
@@ -85,14 +85,14 @@ class HeldTests(unittest.TestCase):
         for value in ({"session": "forged"}, Session(self.root)):
             with self.assertRaises(sqlite3.Error):
                 self.scope._capture_held(self.request, value)
-        with Session(self.root) as session:
+        with Session._fresh_lab(self.root) as session:
             session._seal_lab()
         with self.assertRaises(sqlite3.Error):
             self.scope._capture_held(self.request, session)
         self.assertFalse((self.root / "compatibility").exists())
 
     def test_thread_mismatch_rejected_before_sql(self):
-        with Session(self.root) as session:
+        with Session._fresh_lab(self.root) as session:
             session._seal_lab()
             errors = []
 
@@ -115,7 +115,7 @@ class HeldTests(unittest.TestCase):
             "UPDATE DemoProjects SET Note='forbidden'",
             "CREATE TABLE forbidden(x)",
         ):
-            with self.subTest(sql=sql), Session(self.root) as session:
+            with self.subTest(sql=sql), Session._fresh_lab(self.root) as session:
                 session._seal_lab()
                 with self.assertRaises(sqlite3.Error):
                     session.connection.execute(sql)
@@ -123,20 +123,20 @@ class HeldTests(unittest.TestCase):
                     session._assert_lab_held()
 
     def test_expiration_and_cancel_do_not_publish_success(self):
-        with Session(self.root) as session:
+        with Session._fresh_lab(self.root) as session:
             session._seal_lab()
             session.deadline = 0
             with self.assertRaisesRegex(sqlite3.Error, "S2_DEADLINE"):
                 self.scope._capture_held(self.request, session)
         self.assertFalse((self.root / "compatibility").exists())
-        with Session(self.root) as session:
+        with Session._fresh_lab(self.root) as session:
             session._seal_lab()
             with self.assertRaisesRegex(sqlite3.Error, "S2_CANCELLED"):
                 self.scope._capture_held(self.request, session, cancel=lambda: True)
 
     def test_cancellation_mid_capture_retains_original_attempt(self):
         cancelled = []
-        with Session(self.root) as session:
+        with Session._fresh_lab(self.root) as session:
             session._seal_lab()
             with self.assertRaisesRegex(sqlite3.Error, "S2_CANCELLED"):
                 self.scope._capture_held(
@@ -160,7 +160,7 @@ class HeldTests(unittest.TestCase):
         keeper, witness = seed_lab(self.scope.db)
         try:
             self.before = witness["baseline_digest"]
-            with Session(self.root) as session:
+            with Session._fresh_lab(self.root) as session:
                 session._seal_lab()
                 proof = self.scope._capture_held(self.request, session)
                 self.assertEqual(proof["logical_sha256"], self.before)
@@ -188,10 +188,10 @@ class HeldTests(unittest.TestCase):
             keeper.close()
 
     def test_second_capture_cannot_adopt_prior_safety_point(self):
-        with Session(self.root) as session:
+        with Session._fresh_lab(self.root) as session:
             session._seal_lab()
             self.scope._capture_held(self.request, session)
-        with Session(self.root) as second:
+        with Session._fresh_lab(self.root) as second:
             second._seal_lab()
             with self.assertRaisesRegex(sqlite3.Error, "S2_PRIOR_ATTEMPT"):
                 self.scope._capture_held(self.request, second)
@@ -202,7 +202,7 @@ class HeldTests(unittest.TestCase):
             root = self.root.parent / fault
             create_synthetic_profile(root)
             with patch.dict(os.environ, RIGARUS_SMOKE_DATA_ROOT=str(root)):
-                with Session(root) as session:
+                with Session._fresh_lab(root) as session:
                     session._seal_lab()
                     with self.assertRaises((OSError, sqlite3.Error)):
                         session.scope._capture_held(self.request, session, _fault=fault)
@@ -224,7 +224,7 @@ class HeldTests(unittest.TestCase):
             session.__exit__()
 
     def test_disk_budget_refuses_before_output_without_source_change(self):
-        with Session(self.root) as session:
+        with Session._fresh_lab(self.root) as session:
             session._seal_lab()
             with patch(
                 "rigarus_backend.compatibility.shutil.disk_usage",
@@ -234,6 +234,27 @@ class HeldTests(unittest.TestCase):
                     self.scope._capture_held(self.request, session)
         self.assertTrue((self.root / "compatibility/attempt.json").exists())
         self.assertEqual(list((self.root / "compatibility/safety").iterdir()), [])
+
+    def test_new_output_and_ancestors_cannot_be_replaced_during_held_verify(self):
+        with Session._fresh_lab(self.root) as session:
+            session._seal_lab()
+
+            def phase(name):
+                if name == "flushed":
+                    path = (
+                        self.root / "compatibility/safety" / (self.request + ".sqlite")
+                    )
+                    with self.assertRaises(OSError):
+                        path.rename(path.with_suffix(".unexpected"))
+                    with self.assertRaises(OSError):
+                        path.parent.rename(path.parent.with_name("unexpected"))
+                    with self.assertRaises(OSError):
+                        self.scope.db.rename(self.scope.db.with_suffix(".unexpected"))
+                    with self.assertRaises(OSError):
+                        self.scope.db.parent.rename(self.root / "unexpected-data")
+
+            proof = self.scope._capture_held(self.request, session, _hook=phase)
+            self.assertEqual(proof["logical_sha256"], self.before)
 
 
 class PipeTests(unittest.TestCase):

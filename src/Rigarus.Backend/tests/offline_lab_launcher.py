@@ -505,6 +505,48 @@ def qualification(*, only_normal=False):
         assert lab.observe_exit()["exit_code"] == 2
         return dict(lab_id=lab.lab, refusal=refused, audit=lab.audit())
 
+    def path_guard():
+        lab = OwnedLab(pause="flushed")
+        lab.start()
+        lab.send("Inspect")
+        lab.next("Inspected")
+        lab.send("CaptureSafetyPoint")
+        while lab.next("Checkpoint")["phase"] != "flushed":
+            pass
+        root = lab.root / "profile"
+        backup = root / "compatibility/safety" / (lab.request + ".sqlite")
+        guarded = [root / "data/rigarus.db", root / "data", backup, backup.parent, root]
+        refused = []
+        for path in guarded:
+            try:
+                path.rename(path.with_name(path.name + ".unexpected"))
+            except OSError as error:
+                refused.append(
+                    dict(role=path.name, winerror=getattr(error, "winerror", None))
+                )
+            else:
+                raise AssertionError("S2_HELD_PATH_RENAME_WAS_ALLOWED")
+        lab.send("Inspect")  # Finite checkpoint acknowledgment, no SQL callback.
+        captured = lab.next("Captured")
+        lab.close()
+        audit = lab.audit()
+        # Positive control after release proves denial was a held-handle fact,
+        # not a changed ACL. Same owned files are renamed back, never replaced.
+        for path in (root / "data/rigarus.db", backup):
+            before = sha(path)
+            moved = path.with_name(path.name + ".released-control")
+            path.rename(moved)
+            moved.rename(path)
+            assert sha(path) == before
+        assert lab.audit() == audit
+        return dict(
+            lab_id=lab.lab,
+            captured=captured,
+            refused=refused,
+            released_rename_controls=True,
+            audit=audit,
+        )
+
     run("normal-held-writers-wal-backup-two-reopens", normal)
     for fault in ("BackupWrite", "Sync", "Readback", "Verify"):
         run("fault-" + fault, lambda fault=fault: fault_case(fault))
@@ -516,6 +558,7 @@ def qualification(*, only_normal=False):
         run("resource-" + kind, lambda kind=kind: resource_loss(kind))
     run("natural-session-deadline", deadline)
     run("replaced-physical-source-refused", replaced_file)
+    run("source-output-directory-live-handles", path_guard)
     sealed_json(
         EVIDENCE / ("qualification-" + str(uuid4()) + ".json"),
         json.loads(json.dumps(results)),

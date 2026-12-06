@@ -7,11 +7,12 @@ import re
 import shutil
 import sqlite3
 from itertools import islice
-from contextlib import closing
+from contextlib import closing, contextmanager, ExitStack
 from pathlib import Path
 from time import monotonic
 
 from .backup_paths import pin
+from .backup_paths import ordinary
 from .day_backup import logical_digest, verified_copy
 from .db_recovery_io import new_json
 from .db_recovery_scope import Lease, directories, exact, read_json, uid
@@ -19,6 +20,73 @@ from .schema_registry import dependencies, validate
 
 MARKER = "c0-synthetic-profile.json"
 FORMAT = "rigarus-c0-synthetic-v1"
+
+
+@contextmanager
+def _held_output(path):
+    """S2-only new file: pin its whole directory chain and original FileId.
+
+    Retain the no-delete metadata handle after closing the creator, so SQLite
+    may open it for writing and the independent verifier may open it read-only.
+    There is no unpinned pathname handoff or overwrite of a prior file.
+    """
+    with _s2_pin_tree(path.parent), path.open("xb") as creator:
+        original = os.fstat(creator.fileno())
+        with _s2_pin_tree(path):
+            current = path.stat()
+            require(
+                original.st_nlink == current.st_nlink == 1
+                and (original.st_dev, original.st_ino)
+                == (current.st_dev, current.st_ino),
+                "S2_OUTPUT_IDENTITY",
+            )
+            creator.close()
+            yield
+
+
+@contextmanager
+def _s2_pin_tree(path):
+    """Private S2 no-delete handles with actual read access, not attrs-only.
+
+    Windows metadata-only handles do not establish the required rename denial.
+    This is deliberately separate from unchanged public C0/path APIs.
+    """
+    import ctypes
+    from types import SimpleNamespace
+    from .db_recovery_io import Image, api
+
+    require(
+        os.name == "nt" and os.environ.get("RIGARUS_S2_TEST") == "1",
+        "S2_WINDOWS_SCOPE_REQUIRED",
+    )
+    path = Path(path).absolute()
+    require(".." not in path.parts and not str(path).startswith("\\\\"), "PATH_UNSAFE")
+    k = api()
+    with ExitStack() as stack:
+        for part in reversed([path, *path.parents]):
+            directory = part != path or part.is_dir()
+            before = ordinary(part, directory)
+            handle = k.CreateFileW(
+                str(part),
+                0x80000000,
+                3,
+                None,
+                3,
+                0x200000 | (0x2000000 if directory else 0),
+                None,
+            )
+            require(
+                handle is not None and handle != ctypes.c_void_p(-1).value,
+                "S2_PATH_HANDLE_UNAVAILABLE",
+            )
+            stack.callback(k.CloseHandle, handle)
+            Image.file_id(SimpleNamespace(k=k, handle=handle))
+            after = ordinary(part, directory)
+            require(
+                (before.st_dev, before.st_ino) == (after.st_dev, after.st_ino),
+                "S2_PATH_IDENTITY",
+            )
+        yield
 
 
 class CompatibilityError(sqlite3.DatabaseError):
@@ -300,80 +368,82 @@ class Scope:
             + 8 * 1024 * 1024,
             "C0_SPACE",
         )
-        with path.open("xb"):
-            pass
-        session._readers += 1
-        session._reader_opens += 1
-        try:
-            with (
-                closing(
-                    self._connection(session._lease, _deadline=session.deadline)
-                ) as source,
-                closing(
-                    sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)
-                    if _fault == "BackupWrite"
-                    else sqlite3.connect(path)
-                ) as target,
-            ):
-                require(
-                    verified_copy(
-                        source, target, deadline=session.deadline, check=check
+        with _held_output(path):
+            session._readers += 1
+            session._reader_opens += 1
+            try:
+                with (
+                    closing(
+                        self._connection(session._lease, _deadline=session.deadline)
+                    ) as source,
+                    closing(
+                        sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)
+                        if _fault == "BackupWrite"
+                        else sqlite3.connect(path)
+                    ) as target,
+                ):
+                    require(
+                        verified_copy(
+                            source, target, deadline=session.deadline, check=check
+                        )
+                        == original,
+                        "S2_SOURCE_CHANGED",
                     )
-                    == original,
-                    "S2_SOURCE_CHANGED",
+            finally:
+                session._readers -= 1
+                session._reader_closes += 1
+            check()
+            if _fault == "Verify":
+                # Only this attempt's still-unsealed output, never source/old proof.
+                with path.open("r+b") as stream:
+                    stream.write(b"S2 damaged test!")
+            with path.open("rb+") as stream:
+                if _fault == "Sync":
+                    raise OSError("S2_INJECTED_SYNC_FAILURE")
+                os.fsync(stream.fileno())
+                size = path.stat().st_size
+                sha = hashlib.file_digest(stream, "sha256").hexdigest()
+            _hook("flushed")
+            check()
+            schema, profile = validate(session.connection)
+            require(profile == self.profile, "S2_PROFILE_MISMATCH")
+            proof = dict(
+                format=FORMAT,
+                request_id=request,
+                profile_id=self.profile,
+                schema_version=21,
+                schema_sha256=schema.sha256,
+                logical_sha256=original,
+                size=size,
+                sha256=sha,
+            )
+            new_json(safety / (request + ".json"), proof)
+            require(
+                _fault != "Readback"
+                and read_json(safety / (request + ".json")) == proof,
+                "S2_READBACK",
+            )
+            self._verify(request, session.deadline, check)
+            _hook("verified")
+            check()
+            require(
+                logical_digest(
+                    session.connection, deadline=session.deadline, check=check
                 )
-        finally:
-            session._readers -= 1
-            session._reader_closes += 1
-        check()
-        if _fault == "Verify":
-            # Only this attempt's still-unsealed output, never source/old proof.
-            with path.open("r+b") as stream:
-                stream.write(b"S2 damaged test!")
-        with path.open("rb+") as stream:
-            if _fault == "Sync":
-                raise OSError("S2_INJECTED_SYNC_FAILURE")
-            os.fsync(stream.fileno())
-            size = path.stat().st_size
-            sha = hashlib.file_digest(stream, "sha256").hexdigest()
-        _hook("flushed")
-        check()
-        schema, profile = validate(session.connection)
-        require(profile == self.profile, "S2_PROFILE_MISMATCH")
-        proof = dict(
-            format=FORMAT,
-            request_id=request,
-            profile_id=self.profile,
-            schema_version=21,
-            schema_sha256=schema.sha256,
-            logical_sha256=original,
-            size=size,
-            sha256=sha,
-        )
-        new_json(safety / (request + ".json"), proof)
-        require(
-            _fault != "Readback" and read_json(safety / (request + ".json")) == proof,
-            "S2_READBACK",
-        )
-        self._verify(request, session.deadline, check)
-        _hook("verified")
-        check()
-        require(
-            logical_digest(session.connection, deadline=session.deadline, check=check)
-            == original
-            and session._readers == 0,
-            "S2_FINAL_SOURCE_CHANGED",
-        )
-        result = dict(
-            format=FORMAT,
-            request_id=request,
-            profile_id=self.profile,
-            phase="SafetyPointVerified",
-        )
-        new_json(folder / "result.json", result)
-        require(read_json(folder / "result.json") == result, "S2_READBACK")
-        check()
-        return proof
+                == original
+                and session._readers == 0,
+                "S2_FINAL_SOURCE_CHANGED",
+            )
+            result = dict(
+                format=FORMAT,
+                request_id=request,
+                profile_id=self.profile,
+                phase="SafetyPointVerified",
+            )
+            new_json(folder / "result.json", result)
+            require(read_json(folder / "result.json") == result, "S2_READBACK")
+            check()
+            return proof
 
     def capture(self, request, *, cancel=lambda: False, hook=lambda phase: None):
         uid(request)

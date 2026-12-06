@@ -593,7 +593,7 @@ def worker_cli():
                 RIGARUS_C1_TEST="1",
                 RIGARUS_SMOKE_DATA_ROOT=str(root),
             )
-            session = Session(root)
+            session = Session._fresh_lab(root) if fresh else Session(root)
 
             def release():
                 if keeper is not None:
@@ -645,6 +645,10 @@ def worker_cli():
                 require(
                     physical(root, directory=True) == registration["root_id"],
                     "S2_ROOT_CHANGED",
+                )
+                require(
+                    physical(session.scope.db) == registration["db_id"],
+                    "S2_DATABASE_IDENTITY",
                 )
                 require(
                     not cancelled.is_set() and not reader_error,

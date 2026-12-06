@@ -15,7 +15,7 @@ from types import SimpleNamespace
 from pydantic import BaseModel, ConfigDict, Field
 
 from .backup_paths import pin
-from .compatibility import Scope, require
+from .compatibility import Scope, require, _s2_pin_tree
 from .day_backup import logical_digest
 from .db_recovery_scope import Lease, directories, unique
 from .db_recovery_io import Image, api
@@ -95,6 +95,8 @@ class Session:
             lease = stack.enter_context(Lease(self.scope.root, maintenance=True))
             self._lease = lease
             stack.enter_context(pin(self.scope.db))
+            if getattr(self, "_s2_pins", False):
+                stack.enter_context(_s2_pin_tree(self.scope.db))
             self.connection = stack.enter_context(
                 closing(self.scope._connection(lease, reserve=True))
             )
@@ -124,6 +126,7 @@ class Session:
     def _seal_lab(self):
         """Private S2 capability: live object, never a JSON session/report."""
         require(os.environ.get("RIGARUS_S2_TEST") == "1", "S2_SCOPE_CLOSED")
+        require(getattr(self, "_s2_pins", False), "S2_PINNED_SESSION_REQUIRED")
         require(not getattr(self, "_lab_inspection", False), "S2_REOPEN_READ_ONLY")
         require(self.stack is not None and self._lab is None, "S2_SESSION_NOT_LIVE")
         stat = self.scope.db.stat()
@@ -194,9 +197,17 @@ class Session:
         """S2 audit only, including interrupted attempts; never a held permit."""
         require(os.environ.get("RIGARUS_S2_TEST") == "1", "S2_SCOPE_CLOSED")
         self._lab_inspection = True
+        self._s2_pins = True
         self.__enter__()
         self.connection.execute("PRAGMA query_only=ON")
         return self
+
+    @classmethod
+    def _fresh_lab(cls, root):
+        require(os.environ.get("RIGARUS_S2_TEST") == "1", "S2_SCOPE_CLOSED")
+        session = cls(root)
+        session._s2_pins = True
+        return session
 
     def inspect(self, raw):
         require(self.stack is not None, "C1_SESSION_CLOSED")
