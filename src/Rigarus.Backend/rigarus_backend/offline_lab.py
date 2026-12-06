@@ -414,7 +414,7 @@ def worker_cli():
     keeper = None
 
     def emit(kind, **values):
-        print(
+        raw = (
             json.dumps(
                 dict(
                     kind=kind,
@@ -427,9 +427,22 @@ def worker_cli():
                     **values,
                 ),
                 separators=(",", ":"),
-            ),
-            flush=True,
-        )
+            )
+            + "\n"
+        ).encode()
+        require(len(raw) <= 65536, "S2_OUTPUT_LIMIT")
+        try:
+            # Raw descriptor IO: a killed launcher closes its pipe. Do not
+            # leave a failing Python stdout buffer to flush at shutdown.
+            offset = 0
+            while offset < len(raw):
+                written = os.write(sys.stdout.fileno(), raw[offset:])
+                require(written > 0, "S2_OUTPUT_LOST")
+                offset += written
+        except OSError:
+            cancelled.set()
+            if kind != "Refused":
+                require(False, "S2_OUTPUT_LOST")
 
     def read_pipe():
         try:

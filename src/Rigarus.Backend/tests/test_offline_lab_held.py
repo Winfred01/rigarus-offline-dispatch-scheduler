@@ -15,7 +15,7 @@ from uuid import uuid4
 from rigarus_backend.compatibility import Scope, create_synthetic_profile
 from rigarus_backend.day_backup import logical_digest
 from rigarus_backend.maintenance_attestation import Session
-from rigarus_backend.offline_lab import LabPipe, lab_inventory, seed_lab
+from rigarus_backend.offline_lab import LabPipe, lab_inventory, seed_lab, worker_cli
 from rigarus_backend.schema_registry import dependencies
 
 
@@ -225,6 +225,27 @@ class HeldTests(unittest.TestCase):
 
 
 class PipeTests(unittest.TestCase):
+    def test_disabled_worker_never_reads_a_profile_or_starts_http(self):
+        output = bytearray()
+
+        def write(_, data):
+            output.extend(data)
+            return len(data)
+
+        with (
+            patch.dict(os.environ, {"RIGARUS_S2_TEST": "0"}),
+            patch("os.write", side_effect=write),
+            patch(
+                "rigarus_backend.compatibility.create_synthetic_profile",
+                side_effect=AssertionError("must not construct"),
+            ),
+        ):
+            self.assertEqual(worker_cli(), 2)
+        value = json.loads(output)
+        self.assertEqual(value["state"], "Blocked")
+        self.assertFalse(value["lab_evidence_held"])
+        self.assertFalse(value["migration_allowed"])
+
     def pipe(self):
         reader, writer = os.pipe()
         self.addCleanup(os.close, reader)
