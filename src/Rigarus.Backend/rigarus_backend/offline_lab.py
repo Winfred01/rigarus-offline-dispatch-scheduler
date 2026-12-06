@@ -389,6 +389,146 @@ class LabPipe:
         raise ValueError("S2_PIPE_STOPPED")
 
 
+class LabOutput:
+    """One private output thread; SQLite never waits inside a blocking WriteFile.
+
+    The caller retains its existing deadline. Cancellation targets only the
+    retained handle of this object's own thread. Neither a queued nor a partly
+    written response is a live maintenance capability.
+    """
+
+    def __init__(self, fd=None):
+        import msvcrt
+        import threading
+        from queue import Queue
+        from ctypes import wintypes as w
+
+        self.owner = (os.getpid(), threading.get_ident())
+        self.pipe = msvcrt.get_osfhandle(sys.stdout.fileno() if fd is None else fd)
+        self.queue = Queue(maxsize=1)
+        self.stop = threading.Event()
+        self.active = threading.Event()
+        self.poisoned = False
+        self.closed = False
+        self.last_error = None
+        self.cancel_result = None
+        self.handle = None
+        self.k = ctypes.WinDLL("kernel32", use_last_error=True)
+        self.k.OpenThread.argtypes = [w.DWORD, w.BOOL, w.DWORD]
+        self.k.OpenThread.restype = w.HANDLE
+        self.k.GetThreadId.argtypes = [w.HANDLE]
+        self.k.GetThreadId.restype = w.DWORD
+        self.k.GetProcessIdOfThread.argtypes = [w.HANDLE]
+        self.k.GetProcessIdOfThread.restype = w.DWORD
+        self.k.CancelSynchronousIo.argtypes = [w.HANDLE]
+        self.k.CloseHandle.argtypes = [w.HANDLE]
+        self.k.WriteFile.argtypes = [
+            w.HANDLE,
+            ctypes.c_void_p,
+            w.DWORD,
+            ctypes.POINTER(w.DWORD),
+            ctypes.c_void_p,
+        ]
+        self.thread = threading.Thread(
+            target=self._run, daemon=True, name="S2-fixed-output"
+        )
+        self.thread.start()
+        try:
+            self.handle = self.k.OpenThread(0x801, False, self.thread.native_id)
+            require(
+                self.handle
+                and self.k.GetThreadId(self.handle) == self.thread.native_id
+                and self.k.GetProcessIdOfThread(self.handle) == os.getpid(),
+                "S2_OUTPUT_THREAD_IDENTITY",
+            )
+        except BaseException:
+            self.close()
+            raise
+
+    def _write(self, raw):
+        from ctypes import wintypes as w
+
+        buffer = ctypes.create_string_buffer(raw)
+        offset = 0
+        while offset < len(raw):
+            written = w.DWORD()
+            if not self.k.WriteFile(
+                self.pipe,
+                ctypes.byref(buffer, offset),
+                len(raw) - offset,
+                ctypes.byref(written),
+                None,
+            ):
+                raise ctypes.WinError(ctypes.get_last_error())
+            require(written.value > 0, "S2_OUTPUT_LOST")
+            offset += written.value
+
+    def _run(self):
+        from queue import Empty
+
+        while not self.stop.is_set():
+            try:
+                ticket = self.queue.get(timeout=0.05)
+            except Empty:
+                continue
+            try:
+                require(not self.stop.is_set(), "S2_OUTPUT_CLOSED")
+                self.active.set()
+                self._write(ticket["raw"])
+            except (OSError, ValueError, sqlite3.Error) as error:
+                ticket["error"] = error
+                self.last_error = getattr(error, "winerror", None)
+            finally:
+                self.active.clear()
+                ticket["done"].set()
+
+    def _cancel(self):
+        if self.handle and self.thread.is_alive() and self.active.is_set():
+            ok = bool(self.k.CancelSynchronousIo(self.handle))
+            self.cancel_result = 0 if ok else ctypes.get_last_error()
+
+    def send(self, raw, deadline, check=lambda: None):
+        import threading
+        from time import monotonic
+        from queue import Full
+
+        require(self.owner == (os.getpid(), threading.get_ident()), "S2_OUTPUT_OWNER")
+        require(
+            not self.poisoned
+            and not self.closed
+            and type(raw) is bytes
+            and 0 < len(raw) <= 65536,
+            "S2_OUTPUT_UNAVAILABLE",
+        )
+        ticket = dict(raw=raw, done=threading.Event(), error=None)
+        try:
+            check()
+            require(monotonic() < deadline, "S2_OUTPUT_DEADLINE")
+            self.queue.put_nowait(ticket)
+            while not ticket["done"].wait(0.02):
+                check()
+                require(monotonic() < deadline, "S2_OUTPUT_DEADLINE")
+            check()
+            require(monotonic() < deadline, "S2_OUTPUT_DEADLINE")
+            require(ticket["error"] is None, "S2_OUTPUT_LOST")
+        except (ValueError, OSError, sqlite3.Error, Full):
+            self.poisoned = True
+            self._cancel()
+            raise
+
+    def close(self):
+        if self.closed:
+            return not self.thread.is_alive()
+        self.closed = True
+        self.stop.set()
+        self._cancel()
+        self.thread.join(1)
+        if self.handle:
+            self.k.CloseHandle(self.handle)
+            self.handle = None
+        return not self.thread.is_alive()
+
+
 def worker_cli():
     """Finite private pipe protocol; every refusal exits without HTTP fallback."""
     from contextlib import ExitStack
@@ -412,8 +552,19 @@ def worker_cli():
     original = None
     session_id = None
     keeper = None
+    output = None
+    parent = None
 
     def emit(kind, **values):
+        nonlocal output
+        if output is None:
+            output = LabOutput()
+        held = values.get("lab_evidence_held", False)
+        deadline = (
+            session.deadline
+            if session is not None and session.stack is not None
+            else None
+        )
         raw = (
             json.dumps(
                 dict(
@@ -424,6 +575,9 @@ def worker_cli():
                     migration_allowed=False,
                     preparation_allowed=False,
                     verified_quiescent=False,
+                    observed_monotonic=monotonic(),
+                    evidence_deadline=deadline if held else None,
+                    output_thread_id=output.thread.native_id,
                     **values,
                 ),
                 separators=(",", ":"),
@@ -431,18 +585,24 @@ def worker_cli():
             + "\n"
         ).encode()
         require(len(raw) <= 65536, "S2_OUTPUT_LIMIT")
-        try:
-            # Raw descriptor IO: a killed launcher closes its pipe. Do not
-            # leave a failing Python stdout buffer to flush at shutdown.
-            offset = 0
-            while offset < len(raw):
-                written = os.write(sys.stdout.fileno(), raw[offset:])
-                require(written > 0, "S2_OUTPUT_LOST")
-                offset += written
-        except OSError:
-            cancelled.set()
-            if kind != "Refused":
-                require(False, "S2_OUTPUT_LOST")
+
+        def live():
+            if parent is not None:
+                parent.check()
+            require(not cancelled.is_set(), "S2_CANCELLED_OR_PIPE_LOST")
+            if held:
+                session._assert_lab_held()
+
+        # Refusal/Close reports carry no authority and occur after release.
+        # Their <=1s flush stays inside the original8s exit budget. A poisoned
+        # channel is never retried; an absent final line means Unknown.
+        output.send(
+            raw,
+            deadline
+            if deadline is not None and kind != "Refused"
+            else monotonic() + (1 if kind in ("Refused", "Closed") else 5),
+            check=live if kind not in ("Refused", "Closed") else lambda: None,
+        )
 
     def read_pipe():
         try:
@@ -831,13 +991,16 @@ def worker_cli():
             if re.fullmatch("[A-Z][A-Z0-9_]{1,80}", str(error))
             else "S2_SOURCE_OR_CONTROL_UNPROVEN"
         )
-        emit(
-            "Refused",
-            lab_evidence_held=False,
-            reason=code,
-            error_type=type(error).__name__,
-            sqlite_errorcode=getattr(error, "sqlite_errorcode", None),
-        )
+        try:
+            emit(
+                "Refused",
+                lab_evidence_held=False,
+                reason=code,
+                error_type=type(error).__name__,
+                sqlite_errorcode=getattr(error, "sqlite_errorcode", None),
+            )
+        except (ValueError, OSError, sqlite3.Error):
+            pass  # Lost/poisoned channel: retain original records, exit2.
         return 2
     finally:
         stopping.set()
@@ -845,3 +1008,5 @@ def worker_cli():
             input_thread.join(1)
         if session is not None:
             session.__exit__()
+        if output is not None and not output.close():
+            return 2  # Never declare a clean exit with unobserved output cleanup.
