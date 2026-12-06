@@ -242,6 +242,13 @@ def _ordinary_main() -> int:
 
 
 def main() -> int:
+    if "--offline-lab-runtime" in sys.argv[1:]:
+        parser = argparse.ArgumentParser()
+        parser.add_argument("--offline-lab-runtime", action="store_true")
+        parser.parse_args()
+        from rigarus_backend.offline_lab import cli as runtime_preflight
+
+        return runtime_preflight()
     if "--maintenance-attestation" in sys.argv[1:]:
         parser = argparse.ArgumentParser()
         parser.add_argument("--maintenance-attestation", action="store_true")
