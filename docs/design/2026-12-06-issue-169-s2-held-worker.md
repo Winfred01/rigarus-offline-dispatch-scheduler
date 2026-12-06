@@ -125,7 +125,7 @@ automatic merge/Issue close or Release.
 ## Implementation reconciliation (after the pre-code commit)
 
 The plan above remains historical design-first evidence. Implemented runtime
-e01e8b0 and actual case results are in the
+1e616e7 and actual case results are in the
 [S2 acceptance report](../acceptance/2026-12-06-issue-169-s2-held-worker.md).
 No approval or schema boundary was expanded. In particular:
 
@@ -141,6 +141,11 @@ No approval or schema boundary was expanded. In particular:
   corrects the demonstrated buffered-stdin shutdown failure. Output pipe loss
   revokes/refuses without a deferred failing stdout flush. Paired launcher
   draining is required; live-consumer backpressure remains a review limitation.
-- Final exact lab package,17 native scenarios and100 applicable source tests
+- Real Windows rename testing found metadata-only pins insufficient; private S2
+  GENERIC_READ/no-delete source-chain handles are now acquired before SQLite,
+  and exclusive output identity is retained through independent Verify. Public
+  C0/path interfaces remain unchanged. Five held native rename denials plus
+  post-close positive controls exercise the actual new private protection.
+- Final exact lab package,18 native scenarios and101 applicable source tests
   were executed; final HEAD CI is separately tracked in Draft PR196. Historical
   failures/packages are retained, not overwritten or counted as final PASS.

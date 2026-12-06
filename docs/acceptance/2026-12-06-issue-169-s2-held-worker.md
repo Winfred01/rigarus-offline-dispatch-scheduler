@@ -14,12 +14,12 @@ installed-package, customer UAT, production Runtime or migration qualification.
   [Pre-code checklist/plan](../design/2026-12-06-issue-169-s2-held-worker.md)
   committed790c1ed before product39d3ef0.
 - Actual final product/build under test:
-  `e01e8b075560e0b6ae8a11980993a7c5d018fc1e`, application0.1.0.
+  `1e616e75832e7c7aa2dd9881d0ad4bc512a5e158`, application0.1.0.
   Subsequent dedicated test/evidence changes do not change the four runtime files.
   Launcher/control source hashes and complete read/revision ledger are local.
 - [Draft PR196](https://github.com/Winfred01/rigarus-offline-dispatch-scheduler/pull/196)
   retains final HEAD/CI ledger; it is not automatically merged.
-  [Product CI324](https://github.com/Winfred01/rigarus-offline-dispatch-scheduler/actions/runs/47620514862)
+  [Product CI326](https://github.com/Winfred01/rigarus-offline-dispatch-scheduler/actions/runs/47622879043)
   is a separate exact-product check; final HEAD results must be read from PR checks,
   never inherited from195/319, main320 or another candidate.
 - Native host Windows11 x64 `10.0.26200`, Python3.13.7/PyInstaller6.22.3;
@@ -27,7 +27,7 @@ installed-package, customer UAT, production Runtime or migration qualification.
 
 | Measured final package member | SHA-256 |
 | --- | --- |
-| Worker/Sidecar EXE | `d8ce0e3dddc1a30aefa823f360a704dbaecdcb99d6c0ac96fc4cdb041b88c292` |
+| Worker/Sidecar EXE | `e25575262de7867d1abc076e4cae7461a8cbfd88f95f8638e4bd5878d125484f` |
 | Actual loaded lab sqlite3.dll | `4b59d3cded9dc1608544160f3b4b10ac974c6ac0d6ffc23064e5f4c8dbd05aea` |
 | Actual loaded _sqlite3.pyd | `1f79bc24e1736dcbe487e711ae04b19fbd19498818be46010d862912d83df1c2` |
 | Default package DLL, retained3.50.4 | `e8f3655d8abce668ff7dc3811167f1a85e08704ba03c51515cacf02d0be21e7b` |
@@ -35,8 +35,8 @@ installed-package, customer UAT, production Runtime or migration qualification.
 
 The unchanged195 tool generated a fresh sibling lab copy, not an overwrite of
 the default package. Full86-member catalogs differ only at sqlite3.dll; catalog
-hashes: original `f8fba8060025d0134a984878415dafd45e28d1cc2bda586836444724386b7484`,
-lab `00533987281b01cec6a0174c3149cd79f9dd6c020be8b5362534c4f922fbbe4f`.
+hashes: original `573dd427a34a722764e5374b0844bca76bd6af92de9cacc0eee5884c352191ea`,
+lab `928675168db63d52be5945b05b0716b7c5b3adc766c0b6bfcf469491cd324a03`.
 No dependencies, locks, workflow, normal packaging, host DLL/PATH/registry or
 production Runtime policy changed. Process-scoped build/test environment only.
 
@@ -48,7 +48,7 @@ production Runtime policy changed. Process-scoped build/test environment only.
 | maintenance_attestation.py | Seal/check actual entered C1 Session, owner PID/thread, exact Win32 Lease handle identity, pinned DB identity, original connection/transaction, FK1/query-only1/deadline; private audit-only reopen |
 | offline_lab.py | Keep existing preflight; add constructor-only paired Worker, strict finite pipe, inventory, exclusive synced/read-back records, cancellation and parent-handle checks |
 | sidecar.py | Fixed early `--offline-lab-worker`, no database/path/SQL arguments or HTTP fallback |
-| tests/test_offline_lab_held.py |16 new source tests; no production test hook |
+| tests/test_offline_lab_held.py |17 new source tests; no production test hook |
 | tests/offline_lab_launcher.py | Exclusive fresh container, paired handles, finite controls, normal/fault/crash/reopen audits |
 | tests/offline_lab_parent_case.py | Exact-owned launcher termination; independently verify worker image/creation/handle and two audit-only reopens |
 | tests/offline_lab_path_case.py | Ordinary-user new-owned junction, actual Worker-side refusal, untouched empty target |
@@ -77,6 +77,14 @@ live handle/connection are rechecked through backup, sync, independent Verify
 and final full source digest. No nested public Capture or Release/Reacquire.
 No JSON report supplies this authority. Any close/loss/expiry revokes it.
 
+Before the fresh Session opens SQLite, S2 holds real GENERIC_READ handles with
+no delete sharing for the complete source path chain. New output creation keeps
+its exclusive creator identity, pins the output chain with the same real read
+access and retains it through sync/readback/independent Verify. A metadata-only
+handle was experimentally insufficient for rename denial. These stronger handles
+are private S2 additions; existing public path primitives are unchanged and this
+report must not be used as their general rename/isolation qualification.
+
 Private Held Capture has one registered source backup reader, opened1/closed1;
 the constructor WAL keeper is separately held until before normal Session exit.
 The independent backup Verify opens the inactive backup, not another source
@@ -96,18 +104,18 @@ condition before expanding this private lab protocol.
 
 ## Native results, database and WAL evidence
 
-Final package: **15/15 main scenarios + launcher interruption + junction =17
-distinct native scenarios PASS**. One normal scenario was repeated only to add
-the missing exact writer/reader process metadata: **1 repeat PASS**, not an18th
-independent case. No GUI, install or migration result is derived from these.
+Final package: **16/16 main scenarios + launcher interruption + junction =18
+distinct native scenarios PASS**, with exact writer/reader metadata included in
+the normal case. Prior candidate identity-repeat runs remain historical evidence,
+not additional final independent cases. No GUI/install/migration PASS is derived.
 
 Primary normal fixture:
 
-- Lab `9290ecec-92e6-4ba5-9093-a4ec655677d7`;
-  original Request `39687408-6b78-4625-9cac-136621c7a320`;
-  Profile `3289a202-ab4d-4519-a586-e6c71e4d46d2`.
+- Lab `1349a2e2-8a58-4be7-bd5b-533a48e3e885`;
+  original Request `92cdfffe-609c-478c-9954-544da6e27744`;
+  Profile `6e0705c6-3c6e-45f8-9ba6-643fae70355f`.
 - Full logical SHA before/after/backup/two reopens:
-  `873e09572cb7f0d72ec4c8b0aa31b7c106b96b5cfef3829da13d343e5eebb14b`.
+  `d08ae72caed229dfb9299bd416ed2aadb7de28f305d797a3a862432a356d593e`.
   Physical DB identity retained throughout this run. Schema SHA
   `79682eca418e3b7c363ceb92444ecf7e37963b8e5f9ee1afc6147869440515af`,
  21 migration IDs,43 tables including sqlite_sequence; all table/sequence audits
@@ -116,7 +124,7 @@ Primary normal fixture:
   history families remain distinct. Notes and IDs retained. Versions/receipts
   initially empty remain empty; no invented nonempty-receipt qualification.
 - SafetyPoint524288bytes SHA
-  `bb79a9a7224651e5fbae16f8d11896707bc5750994e47a861a64486b4305baee`;
+  `d6a27933258a1ff4444661f6c079101dfdce8886f9c4444884e113d1bc5eb653`;
   independent integrity/FK/schema/profile/logical/hash verification while held.
 - `integrity_check=ok`, FK violations0 for all audited final fixtures. Every
   normal/fault/reopen audit matches that fixture's own baseline, not another
@@ -136,9 +144,9 @@ Primary normal fixture:
   Sidecar processes. All retained test Popen handles observed exit. Initial
   sandbox CIM refusal was retained; authorized read-only inventory then succeeded.
 
-In the process-identity repeat, supported writer PID4580, raw writer47836,
-reader42872 are separately recorded with creation times, control source SHA
-`e25ce836e8cd79a745c5c36f7ba5d4b30e83c44818e4c6f67b96a5bdba22bf38`
+In the final normal case, supported writer PID46228, raw writer24480,
+reader22172 are separately recorded with creation times, control source SHA
+`4e7495e10d8e504772108f97978cb96abdadee6a1dced06a1e5428b6d812c327`
 and interpreter image SHA
 `200d001707ed494066ef00e31e38330e32490c2a74a450ca5d66d2179396fd0e`.
 These fixed old-Python controls test exclusion/read behavior; they are not the
@@ -174,7 +182,16 @@ Historical runs are not overwritten:
    interruption still FAILed: closed output pipe caused Worker exit1. e01e8b0
    uses raw output and preserves controlled refusal on lost pipe; final matched
    native interruption observes Worker exit2, with no fabricated exit receipt.
-4.Final e01e8b0 runs and explicit test harness hashes are separate evidence.
+4.Final review found that a new backup could be renamed at flushed while Held
+   (source remained unchanged). An attrs-only path handle was insufficient to
+   enforce rename denial. The first metadata-only correction also failed its
+   direct rename test.1e616e7 adds private **GENERIC_READ/no-delete** handles for
+   the source chain before SQLite opens, and original exclusive output identity
+   through independent Verify. No public C0/path API changed. The matched native
+   case now refuses source/output/file/ancestor renames (five real denials), then
+   permits same-file positive controls after Close. All source/backup data remain
+   unchanged; old proof is not relabelled as testing the fix.
+5.Final1e616e7 runs and explicit test harness hashes are separate evidence.
    No historical native, unit/tool invocation failure or intermediate package
    is presented as the final candidate's PASS or silently removed.
 
@@ -187,7 +204,7 @@ no source review or mock is promoted to native Windows/GUI evidence.
 | --- | --- | --- |
 | M01 | PASS | Native constructor-only paired physical/profile/build/baseline identity; no HTTP/WebView |
 | M02 | PASS | Native existing container and copied closed synthetic profile refused before adoption; old bytes retained |
-| M03 | PASS | Native build mismatch, byte-identical replacement FileId mismatch, actual new-owned junction refusal; C0 source tests exercise schema/history/dependency mismatch |
+| M03 | PASS | Native build mismatch, byte-identical replacement FileId mismatch, actual new-owned junction and live source/output rename refusal; C0 source tests exercise schema/history/dependency mismatch |
 | M04 | PASS | Actual entered Session/Lease/BEGIN IMMEDIATE stays live through capture/Verify; source forged/unentered/closed/thread-mismatch cases refuse |
 | M05 | PASS | Actual supported storage.connect child refuses PROFILE_IN_USE; no SQL write |
 | M06 | PASS | Fixed exact-owned raw SQLite child attempts UPDATE and returns real SQLITE_BUSY5; not all old GUI clients |
@@ -201,7 +218,7 @@ no source review or mock is promoted to native Windows/GUI evidence.
 | M14 | PASS | Second native audit reopen keeps same original request/profile, no auto Capture/Restore/reinit, no cleanup or replay |
 | M15 | PASS | Native real30s expiry, own Lease and reservation loss all revoke/refuse; source post-release write/recheck tests remain applicable. No new write permitted during held baseline |
 | M16 | PASS | Full source/table/schema/history/sequence logical equality, integrity ok/FK0 across final cases; initialization separately accounted |
-| M17 | PASS | Current source C0/C1/v1 suite plus16 new adapter/protocol tests100 PASS on actual pinned DLL; matching packaged Sidecar24 PASS/default regression; complete final CI is separate PR ledger |
+| M17 | PASS | Current source C0/C1/v1 suite plus17 new adapter/protocol tests101 PASS on actual pinned DLL; matching packaged Sidecar24 PASS/default regression; complete final CI is separate PR ledger |
 | M18 | PASS | Actual held Worker SQL/C API/module version3.54.1, exact Source ID/DLL/PYD/build/EXE match and pinned catalogs; lab-only WAL-reset patch recognition, no production Runtime approval |
 
 Total **18 PASS /0 FAIL /0 NOT RUN /0 BLOCKED**, strictly for these bounded
@@ -222,10 +239,10 @@ separate unpatched qualification restriction. No stress coverage is invented.
 [SQLite transaction semantics](https://www.sqlite.org/lang_transaction.html)
 support the writer/read distinction; actual BUSY observations remain required.
 
-- Source current code:100 tests PASS in46.741s on isolated3.54.1, including16
+- Source current code:101 tests PASS in44.170s on isolated3.54.1, including17
   new S2 tests. Repeated old R0 tests are current regressions, not new M cases.
-- Matching packaged Sidecar:24 repeated regression tests PASS in48.682s.
-- Native:17 distinct scenarios,1 identity repeat; report counts independent of
+- Matching packaged Sidecar:24 repeated regression tests PASS in45.681s.
+- Native:18 distinct scenarios; report counts independent of
   source tests and CI. No unrelated full GUI repeats or installer run.
 - Exact final HEAD CI, independent Python/React/Rust/.NET counts and further
   packaged repeats are recorded in PR196's live ledger after check completion.
@@ -242,15 +259,16 @@ All below are **ignored, controlled local evidence**, not GitHub attachments:
 
 - `.local/s2-native-initial.txt`, `s2-native-corrected.txt`, `s2-native-final.txt`
   preserve earlier39d3/058e/40e outcomes.
-- `.local/s2-native-e01.txt`, `s2-parent-final.txt`, `s2-junction.txt`,
-  `s2-normal-identity.txt`: final source/payload/session/process evidence.
-- `.local/s2-source-e01.txt`, `s2-packaged-e01.txt`,
+- `.local/s2-native-pinned.txt`, `s2-parent-pinned.txt`, `s2-junction-pinned.txt`:
+  final source/payload/session/process/path-denial evidence. Earlier e01/identity
+  runs and `.local/s2-output-pin-review.txt` retain the prior candidate/review.
+- `.local/s2-source-pinned.txt`, `s2-packaged-pinned.txt`,
   `.local/evidence/s2-source-ledger.json`: actual test outputs and22-file
   revision/read-time/mtime/SHA ledger; final dedicated helper hashes retained.
 - `.local/evidence/s2-native/`: each owned raw profile/registration/session,
   immutable original request, trace, backup/proof and independently observed exit.
-- `.local/evidence/package-39d3ef0`, `package-058e7b5`, `package-40e848a` retain
-  intermediate default/lab images; current `artifacts/sqlite-lab-runtime` is e01.
+- `.local/evidence/package-39d3ef0`, `package-058e7b5`, `package-40e848a`, `package-e01e8b0` retain
+  intermediate images; current `artifacts/sqlite-lab-runtime` is1e616e7.
 
 No outstanding reproduced P0/P1 after the scoped corrections in the exercised
 paths; this is not an exhaustive code security audit. Review strict protocol,
