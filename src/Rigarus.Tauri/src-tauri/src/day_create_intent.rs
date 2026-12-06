@@ -1510,6 +1510,202 @@ mod tests {
             assert_eq!(fs::read(&path).unwrap(), original);
         }
     }
+    fn rejected_proof(q: &Value) -> Value {
+        let mut p = proof(q);
+        p["outcome"] = json!("Rejected");
+        p["result"] = json!({"outcome":"Rejected","request_id":q["request_id"],"code":"SQL_GUARD","validation_status":"Pending","applyable":false,"publishable":false});
+        p
+    }
+    fn journal_bytes(root: &Path) -> BTreeMap<String, Vec<u8>> {
+        fs::read_dir(root.join(format!("c2b-full-day/{PROFILE}/{REQUEST}")))
+            .unwrap()
+            .map(|p| {
+                let p = p.unwrap();
+                (
+                    p.file_name().into_string().unwrap(),
+                    fs::read(p.path()).unwrap(),
+                )
+            })
+            .collect()
+    }
+    fn assert_conflict(s: &Value, expected: &str, claims: u64) {
+        assert_eq!(s["phase"], "Blocked");
+        assert_eq!(s["requests"][0]["request_state"], "Blocked");
+        assert_eq!(s["requests"][0]["server_outcome"], expected);
+        assert_eq!(s["requests"][0]["evidence_conflict"], true);
+        assert_eq!(s["dispatch_claims"], claims);
+        for flag in [
+            "migration_allowed",
+            "preparation_allowed",
+            "verified_quiescent",
+        ] {
+            assert_eq!(s[flag], false);
+        }
+    }
+    #[test]
+    fn conflicting_terminal_outcomes_preserve_first_authority_without_another_claim() {
+        for committed_first in [true, false] {
+            let (root, co, q) = fixture();
+            register(&co, &q);
+            assert!(co.claim(REQUEST).unwrap());
+            let (first, opposite) = if committed_first {
+                (proof(&q), rejected_proof(&q))
+            } else {
+                (rejected_proof(&q), proof(&q))
+            };
+            let expected = first["outcome"].as_str().unwrap();
+            validate_proof(&q, &opposite, PROFILE).unwrap();
+            co.reconcile(REQUEST, Ok(first.clone())).unwrap();
+            let original = journal_bytes(&root);
+            for _ in 0..2 {
+                let s = co.reconcile(REQUEST, Ok(opposite.clone())).unwrap();
+                assert_conflict(&s, expected, 1);
+                assert!(!co.claim(REQUEST).unwrap());
+                assert!(!register(&co, &q));
+                assert_eq!(co.original(REQUEST).unwrap(), q);
+                assert_eq!(journal_bytes(&root), original);
+            }
+            let s = co.reconcile(REQUEST, Ok(first)).unwrap();
+            assert_eq!(s["requests"][0]["request_state"], "TerminalConfirmed");
+            assert_eq!(s["requests"][0]["evidence_conflict"], false);
+            assert_eq!(s["dispatch_claims"], 1);
+            assert_eq!(journal_bytes(&root), original);
+        }
+    }
+    #[test]
+    fn same_outcome_but_conflicting_immutable_result_is_not_terminal_confirmation() {
+        for committed in [true, false] {
+            let (root, co, q) = fixture();
+            register(&co, &q);
+            co.claim(REQUEST).unwrap();
+            let first = if committed {
+                proof(&q)
+            } else {
+                rejected_proof(&q)
+            };
+            let mut conflict = first.clone();
+            if committed {
+                conflict["result"]["record"]["id"] = json!(2);
+            } else {
+                conflict["result"]["code"] = json!("NOT_FOUND");
+            }
+            validate_proof(&q, &conflict, PROFILE).unwrap();
+            co.reconcile(REQUEST, Ok(first.clone())).unwrap();
+            let original = journal_bytes(&root);
+            for _ in 0..2 {
+                let s = co.reconcile(REQUEST, Ok(conflict.clone())).unwrap();
+                assert_conflict(&s, first["outcome"].as_str().unwrap(), 1);
+                assert_eq!(journal_bytes(&root), original);
+            }
+        }
+    }
+    #[test]
+    fn first_authority_survives_failed_terminal_persistence_and_later_contradictions() {
+        for committed_first in [true, false] {
+            let (root, co, q) = fixture();
+            register(&co, &q);
+            co.claim(REQUEST).unwrap();
+            let (first, opposite) = if committed_first {
+                (proof(&q), rejected_proof(&q))
+            } else {
+                (rejected_proof(&q), proof(&q))
+            };
+            let path = root.join(format!("c2b-full-day/{PROFILE}/{REQUEST}/terminal.json"));
+            fs::write(&path, b"controlled partial terminal").unwrap();
+            let s = co.reconcile(REQUEST, Ok(first.clone())).unwrap();
+            assert_eq!(s["requests"][0]["server_outcome"], first["outcome"]);
+            assert_eq!(s["requests"][0]["request_state"], "Blocked");
+            let original = journal_bytes(&root);
+            for _ in 0..2 {
+                let s = co.reconcile(REQUEST, Ok(opposite.clone())).unwrap();
+                assert_conflict(&s, first["outcome"].as_str().unwrap(), 1);
+                assert_eq!(journal_bytes(&root), original);
+            }
+        }
+    }
+    #[test]
+    fn historical_authority_requires_fresh_proof_across_two_reopens_with_conflict() {
+        for committed_first in [true, false] {
+            let (root, co, q) = fixture();
+            register(&co, &q);
+            co.claim(REQUEST).unwrap();
+            let (mut first, opposite) = if committed_first {
+                (proof(&q), rejected_proof(&q))
+            } else {
+                (rejected_proof(&q), proof(&q))
+            };
+            co.reconcile(REQUEST, Ok(first.clone())).unwrap();
+            let original = journal_bytes(&root);
+            drop(co);
+            for _ in 0..2 {
+                let co = Coordinator::open(&root, PROFILE, &new_id()).unwrap();
+                let s = co.status().unwrap();
+                assert_eq!(s["requests"][0]["request_state"], "Unknown");
+                assert_eq!(s["requests"][0]["server_outcome"], first["outcome"]);
+                let s = co
+                    .reconcile(REQUEST, Err("proof unavailable".into()))
+                    .unwrap();
+                assert_eq!(s["requests"][0]["request_state"], "Unknown");
+                assert_eq!(s["requests"][0]["server_outcome"], first["outcome"]);
+                for _ in 0..2 {
+                    let s = co.reconcile(REQUEST, Ok(opposite.clone())).unwrap();
+                    assert_conflict(&s, first["outcome"].as_str().unwrap(), 0);
+                    assert!(!co.claim(REQUEST).unwrap());
+                }
+                first["observed_submit_posts"] = json!(0);
+                let s = co.reconcile(REQUEST, Ok(first.clone())).unwrap();
+                assert_eq!(s["requests"][0]["request_state"], "TerminalConfirmed");
+                assert_eq!(s["requests"][0]["evidence_conflict"], false);
+                assert_eq!(s["dispatch_claims"], 0);
+                assert_eq!(journal_bytes(&root), original);
+            }
+        }
+    }
+    #[test]
+    fn unproven_and_invalid_proofs_never_invent_authority_or_conflict() {
+        let (root, co, q) = fixture();
+        register(&co, &q);
+        co.claim(REQUEST).unwrap();
+        let original = journal_bytes(&root);
+        let s = co
+            .reconcile(REQUEST, Err("proof unavailable".into()))
+            .unwrap();
+        assert_eq!(s["requests"][0]["request_state"], "Unknown");
+        assert!(s["requests"][0]["server_outcome"].is_null());
+        assert_eq!(s["requests"][0]["evidence_conflict"], false);
+        let mut invalid = proof(&q);
+        invalid["database_identity"] = json!(new_id());
+        let s = co.reconcile(REQUEST, Ok(invalid)).unwrap();
+        assert_eq!(s["requests"][0]["request_state"], "Blocked");
+        assert!(s["requests"][0]["server_outcome"].is_null());
+        let mut missing = proof(&q);
+        missing["outcome"] = json!("Unknown");
+        missing["receipt_payload_sha256"] = Value::Null;
+        missing["result"] = Value::Null;
+        let s = co.reconcile(REQUEST, Ok(missing)).unwrap();
+        assert_eq!(s["requests"][0]["request_state"], "Unknown");
+        assert!(s["requests"][0]["server_outcome"].is_null());
+        assert_eq!(s["dispatch_claims"], 1);
+        assert_eq!(journal_bytes(&root), original);
+    }
+    #[test]
+    fn known_authority_without_a_terminal_is_not_replaced_by_a_conflicting_proof() {
+        let (root, co, q) = fixture();
+        register(&co, &q);
+        co.claim(REQUEST).unwrap();
+        let folder = root.join(format!("c2b-full-day/{PROFILE}/{REQUEST}"));
+        fs::write(folder.join("intent.json"), b"controlled readback failure").unwrap();
+        let s = co.reconcile(REQUEST, Ok(proof(&q))).unwrap();
+        assert_eq!(s["requests"][0]["request_state"], "Blocked");
+        assert_eq!(s["requests"][0]["server_outcome"], "Committed");
+        assert!(!folder.join("terminal.json").exists());
+        let original = journal_bytes(&root);
+        for _ in 0..2 {
+            let s = co.reconcile(REQUEST, Ok(rejected_proof(&q))).unwrap();
+            assert_conflict(&s, "Committed", 1);
+            assert_eq!(journal_bytes(&root), original);
+        }
+    }
     #[test]
     fn unsupported_payloads_and_wrong_generation_never_enter_registration() {
         let (_, co, q) = fixture();
