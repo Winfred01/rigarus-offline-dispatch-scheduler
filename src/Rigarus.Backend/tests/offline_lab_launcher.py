@@ -7,6 +7,7 @@ checkout's fixed lab bundle and a new UUID directory under its ignored .local.
 import ctypes
 import hashlib
 import json
+import math
 import os
 import queue
 import shutil
@@ -69,7 +70,7 @@ class OwnedLab:
         self.fault, self.pause = fault, pause
         OWNED.append(self)
 
-    def start(self, mode="Construct", *, changes=None):
+    def start(self, mode="Construct", *, changes=None, _stop_after_ready=False):
         self.generation += 1
         self.session = None
         self.observed = False
@@ -115,6 +116,8 @@ class OwnedLab:
                     stream.write((json.dumps(event) + "\n").encode())
                     stream.flush()
                     self.lines.put(value)
+                    if _stop_after_ready and value["kind"] == "Ready":
+                        return
 
         self.reader = threading.Thread(target=drain, daemon=True)
         self.reader.start()
@@ -148,6 +151,14 @@ class OwnedLab:
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             value = self.lines.get(timeout=max(0.01, deadline - time.monotonic()))
+            if value.get("lab_evidence_held"):
+                bound = value.get("evidence_deadline")
+                assert (
+                    type(bound) in (int, float)
+                    and math.isfinite(bound)
+                    and self.process.poll() is None
+                    and time.monotonic() < bound
+                ), "S2_STALE_HELD_RESPONSE"
             if value["kind"] in kinds:
                 return value
             if value["kind"] == "Refused":

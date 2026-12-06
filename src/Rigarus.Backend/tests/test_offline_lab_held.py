@@ -261,13 +261,13 @@ class PipeTests(unittest.TestCase):
     def test_disabled_worker_never_reads_a_profile_or_starts_http(self):
         output = bytearray()
 
-        def write(_, data):
+        def write(data):
             output.extend(data)
             return len(data)
 
         with (
             patch.dict(os.environ, {"RIGARUS_S2_TEST": "0"}),
-            patch("os.write", side_effect=write),
+            patch("rigarus_backend.offline_lab.LabOutput._write", side_effect=write),
             patch(
                 "rigarus_backend.compatibility.create_synthetic_profile",
                 side_effect=AssertionError("must not construct"),
