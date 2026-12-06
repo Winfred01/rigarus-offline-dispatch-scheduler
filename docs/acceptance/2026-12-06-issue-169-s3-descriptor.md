@@ -108,7 +108,7 @@ new Native probe or unsafe process cleanup was attempted after this result.
 A new **source Python read-only audit**, not a second worker/rehearsal or a
 packaged migration test, used the unchanged195 process-only DLL loading pattern.
 It first checked exact container/DB physical IDs and registration, then independently
-measured SQL/C API/module3.54.1 and read only mode=ro/query_only/FK1. No initializer,
+measured binding/C API/module3.54.1 and read only mode=ro/query_only/FK1. No initializer,
 business DML/DDL, Restore, write-mode reopen or retry occurred.
 
 - Actual canonical21 schema SHA:
