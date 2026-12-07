@@ -54,6 +54,26 @@ def sealed(path, value):
     assert path.read_bytes() == raw
 
 
+def identity_snapshot(execution, attempt, actual_pid, actual_parent):
+    # Evidence only. Keep the original conjunction/parent requirement below.
+    return dict(
+        execution_match=execution == attempt["execution"],
+        parent_match=actual_parent == attempt["parent_pid"],
+        actual_pid=actual_pid,
+        actual_parent=actual_parent,
+        expected_parent=attempt["parent_pid"],
+    )
+
+
+def observe_exit(process):
+    try:
+        return process.wait(timeout=8), False
+    except subprocess.TimeoutExpired:
+        process.terminate()  # This exact owned Popen object only, no thread operation.
+        # Do not add a second8s wait. Unobserved termination stays INCONCLUSIVE.
+        return process.poll(), True
+
+
 class Trace:
     def __init__(
         self, get_error=ctypes.get_last_error, set_error=ctypes.set_last_error
@@ -201,6 +221,10 @@ def case(trace):
 def child(execution):
     root = evidence_root()
     attempt = json.loads((root / "attempt.json").read_bytes())
+    sealed(
+        root / "child-identity.json",
+        identity_snapshot(execution, attempt, os.getpid(), os.getppid()),
+    )
     assert execution == attempt["execution"] and os.getppid() == attempt["parent_pid"]
     assert (
         sha(sys.executable) == attempt["python_sha256"]
@@ -330,13 +354,7 @@ def run_once():
             stdin=subprocess.DEVNULL,
             creationflags=subprocess.CREATE_NO_WINDOW,
         )
-        forced = False
-        try:
-            code = process.wait(timeout=8)
-        except subprocess.TimeoutExpired:
-            forced = True
-            process.terminate()  # Only this retained owned Popen handle; never a thread.
-            code = process.wait(timeout=8)
+        code, forced = observe_exit(process)
     observed = dict(
         format=FORMAT,
         execution=execution,

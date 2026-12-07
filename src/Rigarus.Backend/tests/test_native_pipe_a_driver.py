@@ -8,6 +8,26 @@ import native_pipe_a as probe
 
 
 class DriverTests(unittest.TestCase):
+    def test_identity_snapshot_distinguishes_without_weakening_matches(self):
+        attempt = dict(execution="original", parent_pid=11)
+        snap = probe.identity_snapshot("original", attempt, 22, 33)
+        self.assertTrue(snap["execution_match"])
+        self.assertFalse(snap["parent_match"])
+        self.assertEqual(snap["expected_parent"], 11)
+
+    def test_supervisor_timeout_never_waits_a_second_budget(self):
+        events = []
+
+        def wait(timeout):
+            events.append(("wait", timeout))
+            raise probe.subprocess.TimeoutExpired("owned", timeout)
+
+        process = SimpleNamespace(
+            wait=wait, terminate=lambda: events.append("terminate"), poll=lambda: None
+        )
+        self.assertEqual(probe.observe_exit(process), (None, True))
+        self.assertEqual(events, [("wait", 8), "terminate"])
+
     def test_git_metadata_uses_explicit_utf8_before_native_launch(self):
         with patch.object(
             probe.subprocess, "check_output", return_value="synthetic-common\n"
