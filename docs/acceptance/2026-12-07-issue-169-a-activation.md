@@ -1,0 +1,163 @@
+# Experiment A — stage1 activation preparation / freeze review
+
+**Ready for owner source freeze review. Actual native execution NOT AUTHORIZED.**
+
+The owner approved only preparation/pure mocks/Draft PR for
+`A-FULLPIPE-ONCE-31e6d76-v1`. This does not grant the subsequent one-shot run.
+No actual freeze/release data, native Guard, diagnostic Child/Pipe, database or
+Worker was created or executed. The fixed approval slot is absent.
+
+## Source and limited difference
+
+- Fetched main: **31e6d76cf6137d0d657a84921a6dd221fe53a4bf**;203/204/205 merged,
+  no Open PR at startup. Baseline348 independently verified3/3 SUCCESS.
+- [Pre-code Design Compliance Checklist and plan](../design/2026-12-07-issue-169-a-activation.md):
+  **dda440c**, committed before code.
+- Implemented/pure-tested code: **03076c4a36fd38a1ffb74e08cd543a563306788a**.
+  Final report-only HEAD is recorded in the Draft PR and local review candidate;
+  freeze the exact selected HEAD, not an assumed later merge/latest commit.
+
+Only these test paths change:
+
+| File | Difference |
+| --- | --- |
+| `tests/native_pipe_a.py` | Only native_authorization changes: load fixed future records and strictly bind them to measured source/environment before returning existing authority DTO |
+| `tests/native_pipe_a_authorization.py` | New bounded read-only reader/validator; no record writer, Guard creator, Popen, Pipe, SQL or network action |
+| `tests/test_native_pipe_a_authorization.py` |46new pure tests with in-memory bytes/metadata/fake measurement only |
+| `tests/test_pipe_process_identity.py` | Two gate tests adapted to missing-record rejection and the prepared reader wiring; all strict topology/generation cases retained |
+
+Plus this report and the plan. AST comparison against main confirms every
+other driver function/class is unchanged, including Full Pipe body, trace and
+exclusive root.mkdir/single Popen lifecycle. Strict identity/P1 Native/original
+native test/LabOutput files are byte-identical. No production, SQLite, C0/C1/S2,
+Runtime, API/IPC/Tauri, lockfile, workflow or system-security change.
+
+## Default closed / two decisions
+
+The former unconditional refusal is replaced by a conditional, read-only gate.
+**No usable records exist in this stage, so parent and child cannot proceed.**
+Missing/invalid records refuse before measurement, backend import, Guard creation
+or native process dispatch. There is no CLI/environment enable override.
+
+Fixed future slot under the common repository root:
+
+```text
+.local/a-native-approvals/A-FULLPIPE-ONCE-31e6d76-v1/
+    freeze.json
+    release.json
+```
+
+This directory and both files are **NOT CREATED**. No runnable sample or record
+provisioner is shipped. A separate invalid review-candidate file stays ignored
+outside that slot; it is not an accepted format and has no owner approval ID.
+
+| Record | Exact required fields / independent prerequisite |
+| --- | --- |
+| freeze | format=rigarus-a-freeze-v1; plan; owner_freeze_comment; exact source40hex; fixed14source file-role hashes; pinned launcher/base images; fixed14Python support hashes; both old Guard hashes. Requires actual owner source freeze |
+| release | format=rigarus-a-run-release-v1; same plan; distinct owner_run_comment; SHA256 of exact freeze bytes; UTC not_before/expires_at. Requires a later explicit owner one-shot run approval |
+
+Unknown/missing fields, duplicate JSON keys, nonfinite/invalid/oversized input,
+nonregular/hardlinked/reparse records, changed file metadata, consumed IDs,
+same freeze/run ID, wrong plan/hash/source/images/old evidence, unsupported
+environment, expired/future/>1hour window or lost remaining8s budget refuse.
+Measurement is checked again for expiry/clock rollback. Existing8s supervision
+and0.15s/<1.5s native assertions are unchanged; the release window is not a test
+timeout extension. Assertions must be enabled and Python import overrides absent.
+
+**Trust boundary:** local JSON is not cryptographic proof of GitHub ownership,
+consent or chronology. The operator/agent must independently verify both actual
+owner decisions before provisioning either fixed record. No automatic latest-
+comment lookup, Boolean approved=true, self-approval or data-only proof of owner
+permission exists. Records must be created exclusively and retained immutable;
+this PR provides no writer/updater. Replacing a failed release with a new ID is
+outside the approved plan and requires a new owner decision, never a fallback.
+This is a controlled local test mechanism, not protection against a hostile
+same-user process or new WebView/maintenance/migration attestation.
+
+## New Guard binding — proposal only
+
+The existing parent derives `.local/experiment-a-<new-owner-run-comment-id>`;
+root.mkdir without exist_ok is still the one-use boundary. Neither old grant
+7470043735 nor7470506689 can qualify. No arbitrary root/path/operation can be
+supplied in JSON, and no random approval or retry ID is generated by the reader.
+The original driver generates one handshake token only after its exclusive Guard.
+Repeated validation of identical records derives the same Guard, not a new one.
+
+The freeze and reader both pin:
+
+| Consumed evidence | Freshly rechecked SHA256 |
+| --- | --- |
+| Original A attempt | `f23138700c6451ece165554d2e43cfd102831019d1a579c4d698fa5077de906b` |
+| A-P1 attempt | `742d6277dcc5a95591bf9160bcabcca90a2ed8cddadbc6efdf3e12114100c6dd` |
+
+The full221-file original ledger remains separately preserved/read-only and must
+be checked in the future authorized pre/postflight. The gate directly checks
+the two records above; it does not pretend to authenticate every old artifact,
+request or owner decision from those two hashes alone. No database is opened to
+perform these file-hash checks. Old requests/Guards/DB/WAL/SHM stay untouched.
+
+## Measured artifacts for owner freeze
+
+Raw SHA256 freshly measured in the implemented checkout (not copied expectations):
+
+| File | SHA256 |
+| --- | --- |
+| native_pipe_a.py | `9aea26730b110e5746057ca4e87edb04651135ff191370a1b9a9f4d7dbd2cff9` |
+| native_pipe_a_authorization.py | `59b08444d02446d1ac190b4dd6c3e6cc6a89a4af4fa02483818286dbf971f05a` |
+| pipe_process_identity.py (unchanged) | `5d065102f3264cc5d7c7f7de80db6db63d37c829cdbeec434752f96f3b3fead6` |
+| launch_identity_p1.py (unchanged) | `770e9cf6e654ec9ae99eee65054c26355492fa2d1939db86c503e2773c145e0a` |
+| test_offline_lab_output.py (unchanged) | `fc16e28bf97b8988984bac23a27081533cedd7f362516f5e420d538ea488eae5` |
+| offline_lab.py (unchanged) | `a0a637fa05f1dc8106836468f36c42027296a98f5b550f8bd80bc86df86bc740` |
+
+The Draft PR freeze table also records all14fixed repository source files and
+all14Python support files. Source/file hashes live in future frozen data so
+freezing the final commit requires **no further source edit**. Subsequent merge
+or source drift is not silently accepted; refreeze or check out the exact frozen
+revision before any separately authorized attempt.
+
+Windows file/host inspection:10.0.26200.0 x64, ordinary non-admin token;
+launcher/base executable file version3.13.7. Same original-A venv configuration.
+
+| Existing Python image | Fresh SHA256 |
+| --- | --- |
+| Requested venv Launcher | `200d001707ed494066ef00e31e38330e32490c2a74a450ca5d66d2179396fd0e` |
+| Base interpreter | `d932e5e2f324d57f392e8fd063dcf6d0185be8a664c57c6d24e7762ed02c28ca` |
+
+No new loaded-image/native generation attestation was run. Actual D/L/C identity
+remains a future native admission obligation. Existing SQLite DLL/PYD hashes are
+support-file bindings only, not SQL/WAL/Runtime safety qualification or upgrades.
+No new EXE/Sidecar/package build is needed or produced in this phase.
+
+## Actual validation / remaining work
+
+**127pure PASS /0FAIL =46new activation +81existing/adapted contracts.** Named
+modules only, no discover. Runner traps Popen/os.pipe/ctypes.WinDLL and blocks
+backend/SQLite/original-native-suite imports; all native/process/Guard activity
+is faked. In-memory positive records are never written to a real approval slot.
+
+- Valid two-record data yields only the existing five-key process-proof DTO.
+- Missing release/freeze, draft Boolean, old/same/invalid IDs, unknown paths,
+  source/helper/Python/old-Guard drift, unsupported metadata and bad times refuse.
+- Record reader replacement/symlink/reparse/hardlink/size/JSON cases; exact fixed
+  paths; ordinary/worktree Git metadata; read-only32-file measurement mocked.
+- Gate before native/body; original topology/Handle/generation/exit/cleanup
+  contracts unchanged; raw native test and source/AST invariance verified.
+- Ruff check/format, diff, UTF8 and staged privacy recorded in the PR.221original
+  files unchanged. Private paths/raw logs/databases stay local/ignored.
+
+Current-head full CI **NOT RUN**: explicit skip marker avoids the normal real
+Pipe/database discover suite outside this grant; no workflow/required-check or
+assertion change. Baseline3483/3 SUCCESS remains separate.337 FAIL/unclassified,
+344 CANCELLED,347 FAIL/send0→close1168, A/P1 INCONCLUSIVE and S3 original failure
+remain unchanged. No new product P0/P1 confirmed; actual activation-file/native
+interoperability and loaded-image cleanup are NOT RUN, not Mock-inherited PASS.
+
+**Owner action now: review/freeze the exact final HEAD and measured manifest.**
+After that, a distinct explicit one-shot run authorization is still mandatory.
+Only then may the operator provision fixed records/new Guard and run once.
+No record creation, actual run, automatic retry, merge, Ready-for-Review change,
+Issue closure, Release, experiment B, database or S3 work occurs in this phase.
+
+`migration_allowed=false`, `preparation_allowed=false`, `Verified Quiescent=false`.
+A04 FAIL, B19/B22 BLOCKED; descriptor NOT GENERATED/full S3-A NOT RUN. PR A,
+175/auto-scheduling/ZIP retain independent approvals and prerequisites.
