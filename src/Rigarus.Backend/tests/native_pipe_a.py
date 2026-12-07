@@ -34,7 +34,9 @@ def sha(path):
 
 
 def git(*args):
-    return subprocess.check_output(["git", *args], cwd=REPO, text=True).strip()
+    return subprocess.check_output(
+        ["git", *args], cwd=REPO, text=True, encoding="utf-8"
+    ).strip()
 
 
 def evidence_root():

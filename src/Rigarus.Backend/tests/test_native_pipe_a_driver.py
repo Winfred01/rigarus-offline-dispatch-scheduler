@@ -2,11 +2,22 @@
 
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 import native_pipe_a as probe
 
 
 class DriverTests(unittest.TestCase):
+    def test_git_metadata_uses_explicit_utf8_before_native_launch(self):
+        with patch.object(
+            probe.subprocess, "check_output", return_value="synthetic-common\n"
+        ) as command:
+            self.assertEqual(
+                probe.git("rev-parse", "--git-common-dir"), "synthetic-common"
+            )
+        self.assertEqual(command.call_args.kwargs["encoding"], "utf-8")
+        self.assertTrue(command.call_args.kwargs["text"])
+
     def trace(self):
         self.error = 88
         self.restored = []
