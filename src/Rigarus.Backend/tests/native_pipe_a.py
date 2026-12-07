@@ -19,13 +19,45 @@ from unittest.mock import patch
 from uuid import uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from rigarus_backend.offline_lab import LabOutput  # noqa: E402
-import test_offline_lab_output as original  # noqa: E402
+from launch_identity_p1 import Native, await_file  # noqa: E402
+from pipe_process_identity import (  # noqa: E402
+    OwnedChain,
+    admitted_action,
+    require,
+    terminal_complete,
+)
+
+# Importing this driver for pure tests must not load the backend/native suite.
+LabOutput = original = None
 
 APPROVAL = "7470043735"
 FORMAT = "rigarus-native-pipe-a-v1"
 METHOD = "test_real_full_pipe_deadline_cancels_only_own_io_and_cannot_retry"
 REPO = Path(__file__).resolve().parents[3]
+
+
+def native_authorization():
+    # Deliberately no CLI/env override. A-P2 grants source/pure tests only.
+    # A later reviewed source must bind a NEW approval, exact source/images and
+    # a NEW linked one-use scope. Never reuse APPROVAL or the old guard below.
+    raise RuntimeError("A_P2_NATIVE_NOT_AUTHORIZED")
+
+
+def manifest():
+    files = dict(
+        driver=Path(__file__),
+        identity=Path(__file__).with_name("pipe_process_identity.py"),
+        native=Path(__file__).with_name("launch_identity_p1.py"),
+        original=Path(__file__).with_name("test_offline_lab_output.py"),
+        product=REPO / "src/Rigarus.Backend/rigarus_backend/offline_lab.py",
+    )
+    return {k: sha(p) for k, p in files.items()}
+
+
+def load_native_test():
+    global LabOutput, original
+    from rigarus_backend.offline_lab import LabOutput
+    import test_offline_lab_output as original
 
 
 def sha(path):
@@ -219,21 +251,83 @@ def case(trace):
 
 
 def child(execution):
-    root = evidence_root()
+    authority = native_authorization()  # Before any file/native/backend access.
+    return _authorized_child(execution, authority)
+
+
+def _authorized_child(execution, authority):
+    root = authority["root"]
     attempt = json.loads((root / "attempt.json").read_bytes())
     sealed(
         root / "child-identity.json",
         identity_snapshot(execution, attempt, os.getpid(), os.getppid()),
     )
-    assert execution == attempt["execution"] and os.getppid() == attempt["parent_pid"]
-    assert (
-        sha(sys.executable) == attempt["python_sha256"]
-        and git("rev-parse", "HEAD") == attempt["source"]
-    )
+    require(execution == attempt["execution"], "TOKEN_MISMATCH")
+    launch = await_file(root / "launch.json", attempt["deadline"])
+    api = Native()
+    try:
+        driver_handle = api.open(attempt["driver"]["pid"])
+        own_handle = api.open(os.getpid())
+        launcher_handle = api.open(launch["popen"]["pid"])
+        driver, own, launcher = (
+            api.info(driver_handle),
+            api.info(own_handle),
+            api.info(launcher_handle),
+        )
+        claim = dict(
+            execution=execution,
+            source=git("rev-parse", "HEAD"),
+            manifest=manifest(),
+            self=own,
+            driver=driver,
+            launcher=launcher,
+            ppid=os.getppid(),
+            edges={
+                str(k): v
+                for k, v in api.edges(
+                    {driver["pid"], own["pid"], launcher["pid"]}
+                ).items()
+            },
+        )
+        sealed(root / "child-live.json", claim)
+        decision = await_file(root / "admission.json", attempt["deadline"])
+        require(
+            decision["execution"] == execution
+            and decision["source"] == claim["source"],
+            "RELEASE_MISMATCH",
+        )
+        require(
+            decision["topology"] in ("DIRECT", "EXACT_OWNED_VENV_REDIRECTOR"),
+            "NO_RELEASE",
+        )
+        # Driver owns the actual Popen handle; a child's self-report cannot grant
+        # entry. Release was sealed only by admitted_action after native proof.
+        from pipe_process_identity import same
+
+        require(
+            same(driver, api.info(driver_handle))
+            and same(own, api.info(own_handle))
+            and same(launcher, api.info(launcher_handle)),
+            "PREENTRY_GENERATION_CHANGED",
+        )
+        require(
+            time.monotonic() < attempt["deadline"]
+            and claim["manifest"] == attempt["manifest"],
+            "PREENTRY_SOURCE_OR_DEADLINE",
+        )
+    finally:
+        api.close()
+        sealed(root / "child-handle-close.json", dict(closed=api.closed))
+    require(len(api.closed) == 3 and all(api.closed), "CHILD_HANDLE_CLOSE")
     sealed(
         root / "child-started.json",
         dict(execution=execution, pid=os.getpid(), source=attempt["source"]),
     )
+    return _full_pipe_body(root, execution, attempt)
+
+
+def _full_pipe_body(root, execution, attempt):
+    load_native_test()  # First backend import, only beyond the ownership gate.
     trace, result = Trace(), unittest.TestResult()
     started = time.monotonic()
     with patch.object(original, "LabOutput", traced_output(trace)):
@@ -308,6 +402,11 @@ def child(execution):
 
 
 def run_once():
+    authority = native_authorization()  # No new guard/native/child in A-P2.
+    return _authorized_parent(authority)
+
+
+def _authorized_parent(authority):
     assert sys.platform == "win32" and sys.maxsize > 2**32
     assert sys.getwindowsversion().build >= 22000
     assert not ctypes.windll.shell32.IsUserAnAdmin()
@@ -320,17 +419,36 @@ def run_once():
             ["git", "show", "6fbb9264883cc81c20dd78ca6af9f5920f0c8c79:" + path],
             cwd=REPO,
         )
-    root = evidence_root()
+    # Future activation is intentionally absent. Even a proposed authority must
+    # not reuse either consumed experiment approval or its evidence directory.
+    require(authority["approval"] not in (APPROVAL, "7470506689"), "CONSUMED_APPROVAL")
+    require(authority["source"] == git("rev-parse", "HEAD"), "APPROVED_SOURCE")
+    require(authority["manifest"] == manifest(), "APPROVED_MANIFEST")
+    require(authority["requested_sha"] == sha(sys.executable), "APPROVED_LAUNCHER")
+    require(
+        authority["interpreter_sha"] == sha(sys._base_executable),
+        "APPROVED_INTERPRETER",
+    )
+    root = authority["root"]
+    require(root.name == "experiment-a-" + authority["approval"], "GUARD_BINDING")
+    old = evidence_root()
+    require(root.parent == old.parent, "GUARD_PARENT")
+    require(authority["old_guard_sha"] == sha(old / "attempt.json"), "ORIGINAL_A_GUARD")
+    require(
+        authority["p1_guard_sha"]
+        == sha(old.parent / "experiment-a-p1-7470506689/attempt.json"),
+        "ORIGINAL_P1_GUARD",
+    )
     for parent in root.parents:
         assert (
             not parent.is_symlink()
             and not getattr(parent.lstat(), "st_file_attributes", 0) & 0x400
         )
-    root.mkdir()  # Fixed approval-specific global one-use guard, never reset.
+    root.mkdir()  # Future independently approved exclusive scope; never reset.
     execution = str(uuid4())
     attempt = dict(
         format=FORMAT,
-        approval=APPROVAL,
+        approval=authority["approval"],
         execution=execution,
         source=git("rev-parse", "HEAD"),
         parent_pid=os.getpid(),
@@ -340,40 +458,87 @@ def run_once():
         driver_sha256=sha(__file__),
         python_path=sys.executable,
         effective_administrator=False,
+        manifest=manifest(),
+        requested_sha=authority["requested_sha"],
+        interpreter_sha=authority["interpreter_sha"],
+        deadline=time.monotonic() + 8,
     )
-    sealed(root / "attempt.json", attempt)
-    with (
-        (root / "stdout.bin").open("xb") as stdout,
-        (root / "stderr.bin").open("xb") as stderr,
-    ):
-        process = subprocess.Popen(
-            [sys.executable, str(Path(__file__).resolve()), "--child", execution],
-            cwd=REPO / "src/Rigarus.Backend",
-            stdout=stdout,
-            stderr=stderr,
-            stdin=subprocess.DEVNULL,
-            creationflags=subprocess.CREATE_NO_WINDOW,
+    api = Native()
+    chain = None
+    observed = dict(outcome="INCONCLUSIVE", execution=execution, reason="EXIT_UNPROVEN")
+    try:
+        chain = OwnedChain(api, os.getpid(), authority["interpreter_sha"])
+        attempt["driver"] = chain.driver
+        sealed(root / "attempt.json", attempt)
+        with (
+            (root / "stdout.bin").open("xb") as stdout,
+            (root / "stderr.bin").open("xb") as stderr,
+        ):
+            process = subprocess.Popen(
+                [sys.executable, str(Path(__file__).resolve()), "--child", execution],
+                cwd=REPO / "src/Rigarus.Backend",
+                stdout=stdout,
+                stderr=stderr,
+                stdin=subprocess.DEVNULL,
+                creationflags=subprocess.CREATE_NO_WINDOW,
+            )
+            launch = chain.register(process, authority["requested_sha"])
+            sealed(root / "launch.json", launch)
+            claim = await_file(root / "child-live.json", attempt["deadline"])
+
+            def release(proof):
+                sealed(root / "parent-live.json", chain.observed)
+                sealed(root / "admission.json", proof)
+
+            admitted_action(
+                chain,
+                attempt,
+                claim,
+                release,
+            )
+            observed.update(chain.finish(attempt["deadline"], time.monotonic))
+    except Exception as error:
+        observed["reason"] = type(error).__name__  # Raw details stay local.
+    finally:
+        if chain is not None:
+            observed["parent_close"] = chain.close()
+        else:
+            api.close()
+            observed["parent_close"] = dict(
+                query_handles_closed=False, popen_handle_closed=False
+            )
+    close_path = root / "child-handle-close.json"
+    if (
+        not close_path.exists()
+        or not terminal_complete(
+            observed,
+            observed["parent_close"],
+            json.loads(close_path.read_bytes())["closed"],
         )
-        code, forced = observe_exit(process)
-    observed = dict(
-        format=FORMAT,
-        execution=execution,
-        child_pid=process.pid,
-        child_exit=code,
-        forced=forced,
-        observed_process_exit=process.poll() is not None,
-    )
-    sealed(root / "observed-exit.json", observed)
-    if forced or not (root / "child-result.json").exists():
-        print(json.dumps(dict(outcome="INCONCLUSIVE", child_exit=code, forced=forced)))
+        or not (root / "child-result.json").exists()
+    ):
+        sealed(root / "observed-exit.json", observed)
+        print(json.dumps(dict(outcome="INCONCLUSIVE", reason="EXIT_OR_CLOSE_UNPROVEN")))
         return 3
     record = json.loads((root / "child-result.json").read_bytes())
+    code = observed["child_exit"]
+    if (
+        observed["popen_exit"] != code
+        or record["execution"] != execution
+        or record["source"] != attempt["source"]
+        or {"PASS": 0, "FAIL": 2, "INCONCLUSIVE": 3}.get(record["outcome"]) != code
+    ):
+        observed["reason"] = "RESULT_IDENTITY_OR_EXIT_MISMATCH"
+        sealed(root / "observed-exit.json", observed)
+        return 3
+    observed.update(outcome=record["outcome"], reason="OWNED_EXIT_OBSERVED")
+    sealed(root / "observed-exit.json", observed)
     print(
         json.dumps(
             dict(
                 outcome=record["outcome"],
                 child_exit=code,
-                forced=forced,
+                forced=False,
                 original_success=record["original_success"],
                 calls=record["calls"],
             )
