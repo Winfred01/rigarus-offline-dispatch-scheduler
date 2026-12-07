@@ -44,7 +44,8 @@ No O1 code is inherited. Original source91937de/failed package remain untouched.
 | Actual native/pipe/worker/DB/ConstructDescriptor/build | **NOT RUN**, prohibited; no new Lab/Request/guard |
 
 This test suite imports source definitions but does not initialize a profile,
-connect SQLite, load a native library or call construct. Native APIs/path metadata
+connect SQLite, explicitly probe a DLL or call construct. Ordinary Python/backend
+module imports are not Runtime qualification. Native APIs/path metadata
 are fakes; they do not prove OS replacement resistance or the original file size.
 No new executable or package identity exists in this slice.
 
