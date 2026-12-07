@@ -37,10 +37,47 @@ REPO = Path(__file__).resolve().parents[3]
 
 
 def native_authorization():
-    # Deliberately no CLI/env override. A-P2 grants source/pure tests only.
-    # A later reviewed source must bind a NEW approval, exact source/images and
-    # a NEW linked one-use scope. Never reuse APPROVAL or the old guard below.
-    raise RuntimeError("A_P2_NATIVE_NOT_AUTHORIZED")
+    # Preparation only: NO freeze/release records are provisioned by this slice.
+    # Records may be supplied only after owner freeze AND later run permission.
+    # No CLI/env enable flag. Missing/invalid fixed records cannot reach Guard IO.
+    from datetime import datetime, timezone
+    import native_pipe_a_authorization as approval
+
+    common = approval.common_root(REPO)
+    frozen, released = approval.records(common)
+
+    def runtime():
+        return dict(
+            platform=sys.platform,
+            windows=tuple(sys.getwindowsversion()[:3])
+            if sys.platform == "win32"
+            else (),
+            python=tuple(sys.version_info[:3]),
+            bits=64 if sys.maxsize > 2**32 else 32,
+            admin=bool(ctypes.windll.shell32.IsUserAnAdmin())
+            if sys.platform == "win32"
+            else True,
+            optimize=sys.flags.optimize,
+            clean_python_env=all(
+                not os.environ.get(k)
+                for k in ("PYTHONHOME", "PYTHONPATH", "PYTHONOPTIMIZE")
+            ),
+        )
+
+    return approval.authorize(
+        frozen,
+        released,
+        lambda: approval.measure(
+            REPO,
+            common,
+            lambda: git("rev-parse", "HEAD"),
+            Path(sys.executable),
+            Path(sys._base_executable),
+            runtime,
+        ),
+        common,
+        lambda: datetime.now(timezone.utc),
+    )
 
 
 def manifest():

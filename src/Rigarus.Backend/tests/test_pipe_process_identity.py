@@ -9,6 +9,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 import native_pipe_a as driver
+import native_pipe_a_authorization as approval
 import pipe_process_identity as identity
 
 
@@ -238,6 +239,14 @@ class StrictIdentityTests(unittest.TestCase):
 
     def test_24_no_new_authorization_parent_and_child_closed(self):
         with (
+            patch.object(
+                approval, "common_root", return_value=Path("synthetic-common")
+            ),
+            patch.object(
+                approval,
+                "records",
+                side_effect=approval.ReleaseRefused("A_P2_NATIVE_NOT_AUTHORIZED"),
+            ),
             patch.object(driver, "Native") as native,
             patch.object(driver, "_authorized_parent") as parent,
             patch.object(driver, "_authorized_child") as child,
@@ -363,8 +372,11 @@ class StrictIdentityTests(unittest.TestCase):
             for n in tree.body
             if isinstance(n, ast.FunctionDef) and n.name == "native_authorization"
         )
-        self.assertEqual(len(gate.body), 1)
-        self.assertIsInstance(gate.body[0], ast.Raise)
+        calls = [ast.unparse(n.func) for n in ast.walk(gate) if isinstance(n, ast.Call)]
+        self.assertIn("approval.records", calls)
+        self.assertIn("approval.authorize", calls)
+        self.assertNotIn("subprocess.Popen", calls)
+        self.assertFalse(any(isinstance(n, ast.arg) for n in ast.walk(gate.args)))
         self.assertIsNone(driver.LabOutput)
         self.assertIsNone(driver.original)
 
