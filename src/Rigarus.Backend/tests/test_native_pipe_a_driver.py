@@ -1,6 +1,8 @@
 """Pure evidence-wrapper contracts; never call run_once/child/native case.run."""
 
 from types import SimpleNamespace
+import ast
+from pathlib import Path
 import unittest
 from unittest.mock import patch
 
@@ -101,14 +103,18 @@ class DriverTests(unittest.TestCase):
         self.assertEqual(trace.ticket(), dict(done=False, error=None))
 
     def test_original_native_method_is_inherited_unchanged(self):
-        trace = self.trace()
-        instance = probe.case(trace)
-        self.assertIs(
-            getattr(type(instance), probe.METHOD),
-            getattr(probe.original.OutputTests, probe.METHOD),
+        # Inspect the wrapper rather than importing the native suite/backend.
+        tree = ast.parse(Path(probe.__file__).read_text(encoding="utf-8"))
+        wrapper = next(
+            n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "case"
         )
-        self.assertEqual(instance._testMethodName, probe.METHOD)
-        self.assertEqual(trace.events, [])
+        body = next(n for n in wrapper.body if isinstance(n, ast.ClassDef))
+        self.assertEqual(ast.unparse(body.bases[0]), "original.OutputTests")
+        self.assertNotIn(
+            probe.METHOD, [n.name for n in body.body if isinstance(n, ast.FunctionDef)]
+        )
+        self.assertIsNone(probe.original)
+        self.assertIsNone(probe.LabOutput)
 
     def test_api_exception_is_not_replaced(self):
         trace = self.trace()
