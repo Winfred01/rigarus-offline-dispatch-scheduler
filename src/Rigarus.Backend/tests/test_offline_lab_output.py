@@ -31,11 +31,13 @@ class OutputTests(unittest.TestCase):
         started = time.monotonic()
         with self.assertRaisesRegex(Exception, "S2_OUTPUT_DEADLINE"):
             output.send(b"SYN" * 20000, started + 0.15)
-        self.assertTrue(output.poisoned)
-        self.assertTrue(output.close())
-        self.assertLess(time.monotonic() - started, 1.5)
-        self.assertEqual(output.cancel_result, 0)
-        self.assertEqual(output.last_error, 995)  # Actual ERROR_OPERATION_ABORTED.
+        self.assertTrue(output.poisoned, output.observation)
+        self.assertTrue(output.close(), output.observation)
+        self.assertLess(time.monotonic() - started, 1.5, output.observation)
+        self.assertEqual(output.cancel_result, 0, output.observation)
+        self.assertEqual(
+            output.last_error, 995, output.observation
+        )  # Actual ERROR_OPERATION_ABORTED.
         with self.assertRaisesRegex(Exception, "S2_OUTPUT_UNAVAILABLE"):
             output.send(b"no retry", time.monotonic() + 1)
 

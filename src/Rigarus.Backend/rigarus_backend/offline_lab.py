@@ -412,6 +412,7 @@ class LabOutput:
         self.closed = False
         self.last_error = None
         self.cancel_result = None
+        self._reset_observation()
         self.handle = None
         self.k = ctypes.WinDLL("kernel32", use_last_error=True)
         self.k.OpenThread.argtypes = [w.DWORD, w.BOOL, w.DWORD]
@@ -445,6 +446,36 @@ class LabOutput:
             self.close()
             raise
 
+    def _reset_observation(self):
+        # Diagnostics only: no paths, handles, payloads or new native queries.
+        self.observation = dict(
+            cancellations=[],
+            cancellation_overflow=0,
+            io={},
+            ticket={},
+            thread_exited=False,
+            cleanup={},
+            observation_lost=False,
+        )
+
+    def _observe(self, channel, **values):
+        try:
+            if channel == "cancellations":
+                if len(self.observation[channel]) < 4:
+                    self.observation[channel].append(values)
+                else:
+                    self.observation["cancellation_overflow"] += 1
+            elif channel == "thread_exited":
+                self.observation[channel] = True
+            else:
+                self.observation[channel] = values
+        except Exception:
+            # Missing diagnostics cannot replace an IO exception or admit a send.
+            try:
+                self.observation["observation_lost"] = True
+            except Exception:
+                pass
+
     def _write(self, raw):
         from ctypes import wintypes as w
 
@@ -452,14 +483,21 @@ class LabOutput:
         offset = 0
         while offset < len(raw):
             written = w.DWORD()
-            if not self.k.WriteFile(
+            self._observe("io", state="BeforeCall")  # Not proof of kernel-pending IO.
+            ok = self.k.WriteFile(
                 self.pipe,
                 ctypes.byref(buffer, offset),
                 len(raw) - offset,
                 ctypes.byref(written),
                 None,
-            ):
-                raise ctypes.WinError(ctypes.get_last_error())
+            )
+            if not ok:
+                error = ctypes.get_last_error()
+                self._observe("io", state="ReturnedError", error=error)
+                raise ctypes.WinError(error)
+            self._observe(
+                "io", state="ReturnedSuccess", positive_write=written.value > 0
+            )
             require(written.value > 0, "S2_OUTPUT_LOST")
             offset += written.value
 
@@ -480,12 +518,27 @@ class LabOutput:
                 self.last_error = getattr(error, "winerror", None)
             finally:
                 self.active.clear()
+                self._observe(
+                    "ticket",
+                    completed=ticket["error"] is None,
+                    error=getattr(ticket["error"], "winerror", None),
+                )
                 ticket["done"].set()
+        self._observe("thread_exited")
 
-    def _cancel(self):
+    def _cancel(self, origin):
         if self.handle and self.thread.is_alive() and self.active.is_set():
             ok = bool(self.k.CancelSynchronousIo(self.handle))
             self.cancel_result = 0 if ok else ctypes.get_last_error()
+            self._observe(
+                "cancellations",
+                origin=origin,
+                attempted=True,
+                api_succeeded=ok,
+                error=self.cancel_result,
+            )
+        else:
+            self._observe("cancellations", origin=origin, attempted=False)
 
     def send(self, raw, deadline, check=lambda: None):
         import threading
@@ -513,7 +566,7 @@ class LabOutput:
             require(ticket["error"] is None, "S2_OUTPUT_LOST")
         except (ValueError, OSError, sqlite3.Error, Full):
             self.poisoned = True
-            self._cancel()
+            self._cancel("send")
             raise
 
     def close(self):
@@ -521,12 +574,23 @@ class LabOutput:
             return not self.thread.is_alive()
         self.closed = True
         self.stop.set()
-        self._cancel()
+        self._cancel("close")
         self.thread.join(1)
+        released = None
+        release_error = None
         if self.handle:
-            self.k.CloseHandle(self.handle)
+            released = bool(self.k.CloseHandle(self.handle))
+            if not released:
+                release_error = ctypes.get_last_error()
             self.handle = None
-        return not self.thread.is_alive()
+        exited = not self.thread.is_alive()
+        self._observe(
+            "cleanup",
+            thread_exited=exited,
+            handle_close_succeeded=released,
+            handle_close_error=release_error,
+        )
+        return exited
 
 
 def worker_cli():
