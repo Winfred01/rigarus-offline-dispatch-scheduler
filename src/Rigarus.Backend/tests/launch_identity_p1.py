@@ -109,26 +109,30 @@ class Native:
         self.owned.append(handle)
         return handle
 
-    def info(self, handle):
+    def state(self, handle):
         created, exited, kernel, user = [w.FILETIME() for _ in range(4)]
         assert self.k.GetProcessTimes(
             handle, c.byref(created), c.byref(exited), c.byref(kernel), c.byref(user)
         ), "P1_PROCESS_TIMES"
-        name, size = c.create_unicode_buffer(32768), w.DWORD(32768)
-        assert self.k.QueryFullProcessImageNameW(handle, 0, name, c.byref(size)), (
-            "P1_IMAGE"
-        )
         state, code = self.k.WaitForSingleObject(handle, 0), w.DWORD()
         assert state in (0, 258), "P1_WAIT_STATE"
         assert self.k.GetExitCodeProcess(handle, c.byref(code)), "P1_EXIT_CODE"
         return dict(
             pid=int(self.k.GetProcessId(handle)),
             created=(created.dwHighDateTime << 32) | created.dwLowDateTime,
-            image=name.value,
-            image_sha=sha(name.value),
-            handle=int(handle),
             alive=state == 258,
             exit_code=None if state == 258 else int(code.value),
+        )
+
+    def info(self, handle):
+        result = self.state(handle)
+        assert result["alive"], "P1_LIVE_IMAGE_REQUIRED"
+        name, size = c.create_unicode_buffer(32768), w.DWORD(32768)
+        assert self.k.QueryFullProcessImageNameW(handle, 0, name, c.byref(size)), (
+            "P1_IMAGE"
+        )
+        return result | dict(
+            image=name.value, image_sha=sha(name.value), handle=int(handle)
         )
 
     def edges(self, wanted):
@@ -158,6 +162,16 @@ class Native:
 
 def generation(a, b):
     return all(a[k] == b[k] for k in ("pid", "created", "image_sha"))
+
+
+def exited_generation(before, after):
+    # Same retained handle's PID/time, using image proof obtained while alive.
+    return (
+        before["pid"] == after["pid"]
+        and before["created"] == after["created"]
+        and after["alive"] is False
+        and type(after["exit_code"]) is int
+    )
 
 
 def classify(attempt, launch, child, observed):
@@ -350,13 +364,13 @@ def parent():
                 timeout=max(0, attempt["deadline"] - time.monotonic())
             )
             end_child, end_launcher = (
-                api.info(child_handle),
-                api.info(int(process._handle)),
+                api.state(child_handle),
+                api.state(int(process._handle)),
             )
             closed = read(ROOT / "child-close.json")
             if (
-                end_child["alive"]
-                or end_launcher["alive"]
+                not exited_generation(info["self"], end_child)
+                or not exited_generation(popen, end_launcher)
                 or not closed["closed"]
                 or not all(closed["closed"])
             ):
@@ -378,8 +392,6 @@ def parent():
                 child_ppid=info["ppid"],
                 child_close=closed,
             )
-            process._handle.Close()
-            report["popen_handle_closed"] = True
     except Exception as error:
         report.update(outcome="INCONCLUSIVE", reason=type(error).__name__)
         if ROOT.exists():
@@ -387,6 +399,12 @@ def parent():
         if process is not None:
             report["popen_exit"] = process.poll()
     finally:
+        if process is not None and process.poll() is not None:
+            try:
+                process._handle.Close()
+                report["popen_handle_closed"] = True
+            except OSError:
+                report.update(outcome="INCONCLUSIVE", reason="POPEN_CLOSE_UNPROVEN")
         api.close()
         report["parent_close"] = api.closed
     if report["outcome"] == "PASS" and not all(api.closed):

@@ -5,6 +5,7 @@ import copy
 import ctypes
 from pathlib import Path
 import unittest
+from types import SimpleNamespace
 
 import launch_identity_p1 as p1
 
@@ -162,6 +163,43 @@ class IdentityTests(unittest.TestCase):
 
     def test_native_snapshot_abi_windows_x64(self):
         self.assertEqual(ctypes.sizeof(p1.Entry), 568)
+
+    def test_postexit_state_does_not_query_an_unloaded_image(self):
+        native = object.__new__(p1.Native)
+
+        def times(handle, created, exited, kernel, user):
+            created._obj.dwLowDateTime = 123
+            return 1
+
+        def exit_code(handle, code):
+            code._obj.value = 0
+            return 1
+
+        native.k = SimpleNamespace(
+            GetProcessTimes=times,
+            WaitForSingleObject=lambda h, t: 0,
+            GetExitCodeProcess=exit_code,
+            GetProcessId=lambda h: 77,
+        )
+        self.assertEqual(
+            native.state(1), dict(pid=77, created=123, alive=False, exit_code=0)
+        )
+
+    def test_postexit_generation_matches_held_identity(self):
+        self.assertTrue(
+            p1.exited_generation(
+                dict(pid=77, created=123),
+                dict(pid=77, created=123, alive=False, exit_code=0),
+            )
+        )
+
+    def test_postexit_pid_reuse_cannot_become_success(self):
+        self.assertFalse(
+            p1.exited_generation(
+                dict(pid=77, created=123),
+                dict(pid=77, created=124, alive=False, exit_code=0),
+            )
+        )
 
 
 if __name__ == "__main__":
