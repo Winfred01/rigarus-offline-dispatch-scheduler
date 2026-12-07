@@ -158,8 +158,83 @@ def plan(objects):
     )
 
 
+class _IdentityObservation:
+    """Bounded inert telemetry; never a replacement for an admission predicate."""
+
+    def __init__(self):
+        self.data = {}
+
+    def start(self, phase, begin_observed, reserved):
+        try:
+            self.data = dict(
+                format="rigarus-s3-identity-observation-v1",
+                phase=phase,
+                begin_observed=begin_observed,
+                transaction="ConfirmedActive" if reserved else "NotEvaluated",
+                conditions=dict(
+                    Container="NotEvaluated",
+                    Source="NotEvaluated",
+                    DBPath="NotEvaluated",
+                ),
+                first_failed=None,
+                native_state="Blocked",
+                comparison_includes_size=True,
+            )
+        except Exception:
+            self.data = {}
+
+    def failed(self, role, *, ordinal=None, stable="Unknown", size="Unknown"):
+        try:
+            if self.data and self.data["first_failed"] is None:
+                self.data["first_failed"] = dict(
+                    role=role,
+                    ancestor_ordinal=ordinal,
+                    stable_identity_match=stable,
+                    mutable_size_match=size,
+                )
+        except Exception:
+            pass  # Diagnostic loss never substitutes for admission or an error.
+
+    def evaluate(self, role, operation):
+        try:
+            value = operation()  # Exactly one original predicate evaluation.
+        except Exception:
+            self.failed(role)
+            self.note(role, "Error")
+            raise
+        self.note(role, value)
+        if not value:
+            self.failed(role)
+        return value
+
+    def note(self, role, value):
+        try:
+            self.data["conditions"][role] = value
+        except Exception:
+            pass
+
+
+def _identity_matches(container_held, source_held, db, db_id, observation):
+    try:
+        return (
+            observation.evaluate("Container", container_held)
+            and observation.evaluate("Source", source_held)
+            and observation.evaluate("DBPath", lambda: physical(db) == db_id)
+        )
+    except Exception as error:
+        _attach_identity(error, observation)
+        raise
+
+
+def _attach_identity(error, observation):
+    try:
+        error.s3_identity_observation = observation.data
+    except Exception:
+        pass
+
+
 @contextmanager
-def pins(path):
+def pins(path, *, observation=None, role=None):
     """S3-private real-read/no-delete identity pins; no S2 environment spoofing."""
     require(os.name == "nt", "S3_WINDOWS_REQUIRED")
     k = api()
@@ -185,9 +260,39 @@ def pins(path):
                 "S3_PIN_CHANGED",
             )
             held.append((h, identity))
+
+        def matches(h, identity, ordinal):
+            name = (
+                ("Database" if role == "Source" else "Container")
+                if ordinal == len(held) - 1
+                else role + "Ancestor"
+                if role
+                else None
+            )
+            try:
+                current = Image.file_id(SimpleNamespace(k=k, handle=h))
+            except Exception:
+                if observation is not None:
+                    observation.failed(name, ordinal=ordinal)
+                raise
+            matched = (
+                current == identity
+            )  # Keep the complete dictionary, including size.
+            if not matched and observation is not None:
+                try:
+                    observation.failed(
+                        name,
+                        ordinal=ordinal,
+                        stable=(current["volume"], current["file_id"])
+                        == (identity["volume"], identity["file_id"]),
+                        size=current["size"] == identity["size"],
+                    )
+                except Exception:
+                    pass
+            return matched
+
         yield lambda: all(
-            Image.file_id(SimpleNamespace(k=k, handle=h)) == identity
-            for h, identity in held
+            matches(h, identity, i) for i, (h, identity) in enumerate(held)
         )
 
 
@@ -262,13 +367,16 @@ def construct(init, rt, parent):
     )
     root, folder = container / "profile", container / "descriptor"
     folder.mkdir()
-    with pins(container) as container_held:
+    observation = _IdentityObservation()
+    with pins(container, observation=observation, role="Container") as container_held:
         profile = create_synthetic_profile(root)
         # Only initializer and fixed seed write before the formal baseline.
         keeper, witness = seed_lab(root / "data/rigarus.db")
         with (
             Lease(root, maintenance=True) as lease,
-            pins(root / "data/rigarus.db") as source_held,
+            pins(
+                root / "data/rigarus.db", observation=observation, role="Source"
+            ) as source_held,
             pins(folder),
             ExitStack() as output_pins,
             closing(keeper),
@@ -295,6 +403,8 @@ def construct(init, rt, parent):
             )
             with closing(c):
                 reserved = False
+                begin_observed = False
+                phase = "PreBegin"
                 c.set_progress_handler(lambda: int(monotonic() >= deadline), 1000)
 
                 def check():
@@ -332,10 +442,17 @@ def construct(init, rt, parent):
                         and monotonic() < deadline,
                         "S3_SESSION_EXPIRED",
                     )
-                    require(
-                        container_held() and source_held() and physical(db) == db_id,
-                        "S3_IDENTITY_LOST",
-                    )
+                    observation.start(phase, begin_observed, reserved)
+                    try:
+                        require(
+                            _identity_matches(
+                                container_held, source_held, db, db_id, observation
+                            ),
+                            "S3_IDENTITY_LOST",
+                        )
+                    except Exception as error:
+                        _attach_identity(error, observation)
+                        raise
                     require(
                         lease.handle
                         and Image.file_id(
@@ -366,6 +483,8 @@ def construct(init, rt, parent):
                 check()
                 c.execute("BEGIN IMMEDIATE")
                 reserved = True
+                begin_observed = True
+                phase = "PostBegin"
                 try:
                     check()
                     require(
@@ -378,6 +497,7 @@ def construct(init, rt, parent):
                         found == profile and old_schema is SCHEMA21,
                         "S3_SOURCE_IDENTITY",
                     )
+                    phase = "BaselineDigest"
                     baseline = logical_digest(c, deadline=deadline, check=check)
                     require(baseline == witness["baseline_digest"], "S3_SOURCE_CHANGED")
                     before, objects, before_meta = (
@@ -400,6 +520,7 @@ def construct(init, rt, parent):
                             plan_sha256=sha(steps),
                         ),
                     )
+                    phase = "SafetyPoint"
                     safety = folder / "safety.sqlite"
                     with safety.open("xb") as creator:
                         created = os.fstat(creator.fileno())
@@ -449,6 +570,7 @@ def construct(init, rt, parent):
                         ),
                     )
                     # Exact one construction, no COMMIT or automatic retry.
+                    phase = "Rebuild"
                     for position, statement in enumerate(steps["statements"]):
                         check()
                         c.execute(statement)
@@ -467,6 +589,7 @@ def construct(init, rt, parent):
                         require(len(original_seq) == 1, "S3_SEQUENCE_DUPLICATE")
                         c.execute(steps["sequence_sql"][1], original_seq[0])
                     c.execute(steps["marker_sql"], steps["marker_values"])
+                    phase = "CandidateVerify"
                     check()
                     after_objects, after_meta, candidate_rows = (
                         schema_rows(c),
@@ -555,6 +678,7 @@ def construct(init, rt, parent):
                 require(
                     c.execute("PRAGMA foreign_keys").fetchone() == (1,), "S3_FK_RESTORE"
                 )
+                phase = "RollbackVerify"
                 require(
                     logical_digest(c, deadline=deadline, check=check) == baseline
                     and snapshot(c) == before
@@ -562,6 +686,7 @@ def construct(init, rt, parent):
                     "S3_ROLLBACK_MISMATCH",
                 )
                 c.close()
+                phase = "PostRollbackRead"
                 with closing(
                     sqlite3.connect(db.as_uri() + "?mode=ro", uri=True, timeout=1)
                 ) as audit:
@@ -578,6 +703,7 @@ def construct(init, rt, parent):
                         and snapshot(audit) == before,
                         "S3_INDEPENDENT_ROLLBACK_AUDIT",
                     )
+                phase = "FinalObservation"
                 check()
                 result = dict(
                     format=FORMAT,
@@ -644,6 +770,9 @@ def cli():
             preparation_allowed=False,
             verified_quiescent=False,
         )
+        observed = getattr(error, "s3_identity_observation", None)
+        if type(observed) is dict and observed:
+            result["identity_observation"] = observed
         code = 2
     output = LabOutput()
     try:
