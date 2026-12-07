@@ -471,6 +471,11 @@ class StrictIdentityTests(unittest.TestCase):
             chain.finish(8, lambda: 0)
         process.wait.assert_called_once()
 
+    def test_lost_popen_handle_is_not_a_proven_cleanup(self):
+        chain, _, process = self.chain()
+        process._handle.closed = True
+        self.assertFalse(chain.close()["popen_handle_closed"])
+
 
 if __name__ == "__main__":
     unittest.main()

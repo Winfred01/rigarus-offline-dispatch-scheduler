@@ -208,8 +208,9 @@ class OwnedChain:
         if self.process is not None:
             try:
                 # No process exit inference: record the actual Close invocation.
-                self.process._handle.Close()
-                popen_ok = self.process._handle.closed is True
+                if not self.process._handle.closed:
+                    self.process._handle.Close()
+                    popen_ok = self.process._handle.closed is True
             except (OSError, AttributeError):
                 popen_ok = False
         return dict(query_handles_closed=query_ok, popen_handle_closed=popen_ok)
