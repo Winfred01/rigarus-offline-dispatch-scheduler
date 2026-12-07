@@ -1,0 +1,656 @@
+"""Fresh-only UNFROZEN descriptor rehearsal. Always rollback; never migrate users."""
+
+import ctypes
+import hashlib
+import json
+import os
+import sqlite3
+import sys
+import threading
+from contextlib import ExitStack, closing, contextmanager
+from pathlib import Path
+from time import monotonic
+from types import SimpleNamespace
+from uuid import uuid4
+
+from .backup_build import build_commit
+from .backup_paths import ordinary
+from .compatibility import create_synthetic_profile, require
+from .daily_weekend_migration import CREATE_DAILY_WEEKEND
+from .day_backup import logical_digest, verified_copy
+from .db_recovery_io import Image, api
+from .db_recovery_scope import Lease, canonical, exact, uid, unique
+from .offline_lab import (
+    LabOutput,
+    LabPipe,
+    Parent,
+    image_identity,
+    loaded_sqlite,
+    physical,
+    sealed_json,
+    seed_lab,
+)
+from .schema_registry import SCHEMA21, schema_rows, validate
+
+FORMAT = "rigarus-s3-descriptor-rehearsal-v1"
+MIGRATION = "20261206020000_LabNullableHomeCrew"
+CAPABILITY = "s3-lab-null-homecrew-v1"
+VERSION = "3.54.1"
+SOURCE_ID = (
+    "2026-10-16 14:45:20 "
+    "555e07ef33f69a0957d24d8e555b702464a131d6f1607f4c3c1e4551e8e6ca76"
+)
+DLL_SHA = "4b59d3cded9dc1608544160f3b4b10ac974c6ac0d6ffc23064e5f4c8dbd05aea"
+PYD_SHA = "1f79bc24e1736dcbe487e711ae04b19fbd19498818be46010d862912d83df1c2"
+TABLES = ("Employees", "AssignmentStaffingMembers", "DayDraftMembers")
+COLUMNS = (
+    "Id,Name,HomeCrewId,SkillLevel,ForemanEligible,Active,DriverStatus",
+    "rowid,ChangeId,EmployeeId,EmployeeName,HomeCrewId",
+    "rowid,ChangeId,EmployeeId,EmployeeName,HomeCrewId",
+)
+CREATES = (
+    """CREATE TABLE s3_new_Employees (
+    Id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    Name TEXT NOT NULL CHECK (length(trim(Name)) BETWEEN 1 AND 100),
+    HomeCrewId INTEGER REFERENCES Crews (Id) ON DELETE RESTRICT,
+    SkillLevel INTEGER NOT NULL CHECK (typeof(SkillLevel) = 'integer' AND SkillLevel BETWEEN 1 AND 3),
+    ForemanEligible INTEGER NOT NULL CHECK (ForemanEligible IN (0, 1)),
+    Active INTEGER NOT NULL CHECK (Active IN (0, 1)),
+    DriverStatus TEXT NOT NULL DEFAULT 'Unverified' CHECK (DriverStatus = 'Unverified')
+)""",
+    """CREATE TABLE s3_new_AssignmentStaffingMembers (
+    ChangeId INTEGER NOT NULL REFERENCES AssignmentStaffingChanges(Id) ON DELETE RESTRICT,
+    EmployeeId INTEGER NOT NULL REFERENCES Employees(Id) ON DELETE RESTRICT,
+    EmployeeName TEXT NOT NULL,
+    HomeCrewId INTEGER REFERENCES Crews(Id) ON DELETE RESTRICT,
+    PRIMARY KEY (ChangeId, EmployeeId)
+)""",
+    """CREATE TABLE s3_new_DayDraftMembers (
+    ChangeId INTEGER NOT NULL REFERENCES DayDraftChanges(Id) ON DELETE RESTRICT,
+    EmployeeId INTEGER NOT NULL REFERENCES Employees(Id) ON DELETE RESTRICT,
+    EmployeeName TEXT NOT NULL,
+    HomeCrewId INTEGER REFERENCES Crews(Id) ON DELETE RESTRICT,
+    PRIMARY KEY(ChangeId,EmployeeId)
+)""",
+)
+EXTERNAL = ("WeekendConsentRoster", "WeekendConsentSavedContext")
+INDEXES = (
+    "IX_Employees_HomeCrewId",
+    "IX_AssignmentStaffingMembers_EmployeeId",
+    "IX_DayDraftMembers_Employee",
+)
+MEMBER_GUARDS = tuple(f"{t}_No{a}" for t in TABLES[1:] for a in ("Update", "Delete"))
+
+
+def sha(value):
+    return hashlib.sha256(canonical(value)).hexdigest()
+
+
+def request(raw):
+    require(type(raw) is bytes and len(raw) < 16384, "S3_INPUT_LIMIT")
+    value = json.loads(
+        raw,
+        object_pairs_hook=unique,
+        parse_constant=lambda _: require(False, "S3_INVALID_NUMBER"),
+    )
+    exact(
+        value,
+        (
+            "format",
+            "operation",
+            "lab_id",
+            "constructor_id",
+            "request_id",
+            "container_id",
+            "parent_pid",
+            "parent_created",
+            "build_commit",
+            "exe_sha256",
+        ),
+    )
+    require(
+        value["format"] == FORMAT and value["operation"] == "ConstructDescriptor",
+        "S3_OPERATION_CLOSED",
+    )
+    for key in ("lab_id", "constructor_id", "request_id"):
+        uid(value[key])
+    require(
+        type(value["parent_pid"]) is int and type(value["parent_created"]) is int,
+        "S3_PARENT_INVALID",
+    )
+    return value
+
+
+def plan(objects):
+    """Only exact21-owned definitions, after strict validate; no user SQL."""
+    by_name = {r[1]: r for r in objects}
+    definitions = INDEXES + MEMBER_GUARDS + EXTERNAL
+    require(
+        all(n in by_name and by_name[n][3] for n in definitions),
+        "S3_DEPENDENCY_MISSING",
+    )
+    for name in EXTERNAL:
+        source = next(
+            s
+            for s in CREATE_DAILY_WEEKEND
+            if s.startswith("CREATE TRIGGER " + name + " ")
+        )
+        require(by_name[name][3] == source, "S3_EXTERNAL_SQL_CHANGED")
+    steps = [f'DROP TRIGGER "{n}"' for n in EXTERNAL] + list(CREATES)
+    steps += [
+        f"INSERT INTO s3_new_{t} ({c}) SELECT {c} FROM {t}"
+        for t, c in zip(TABLES, COLUMNS, strict=True)
+    ]
+    for t in (*TABLES[1:], TABLES[0]):
+        steps += [f'DROP TABLE "{t}"', f'ALTER TABLE "s3_new_{t}" RENAME TO "{t}"']
+    steps += [by_name[n][3] for n in definitions]
+    # Explicit checked sequence restoration and parameterized marker are part
+    # of this fixed plan, not an arbitrary callback or executable request field.
+    return dict(
+        statements=steps,
+        sequence_restore="exact original Employees existence/value; no max(Id) reset",
+        sequence_sql=[
+            "DELETE FROM sqlite_sequence WHERE name='Employees'",
+            "INSERT INTO sqlite_sequence(name,seq) VALUES('Employees',?)",
+        ],
+        marker_sql="INSERT INTO __EFMigrationsHistory(MigrationId,ProductVersion) VALUES(?,?)",
+        marker_values=[MIGRATION, "Rigarus 0.1.0"],
+    )
+
+
+@contextmanager
+def pins(path):
+    """S3-private real-read/no-delete identity pins; no S2 environment spoofing."""
+    require(os.name == "nt", "S3_WINDOWS_REQUIRED")
+    k = api()
+    held = []
+    with ExitStack() as stack:
+        for part in reversed([path, *path.parents]):
+            directory = part != path or part.is_dir()
+            before = ordinary(part, directory)
+            h = k.CreateFileW(
+                str(part),
+                0x80000000,
+                3,
+                None,
+                3,
+                0x200000 | (0x2000000 if directory else 0),
+                None,
+            )
+            require(h and h != ctypes.c_void_p(-1).value, "S3_PIN_UNAVAILABLE")
+            stack.callback(k.CloseHandle, h)
+            identity = Image.file_id(SimpleNamespace(k=k, handle=h))
+            require(
+                physical(part, directory=directory) == [before.st_dev, before.st_ino],
+                "S3_PIN_CHANGED",
+            )
+            held.append((h, identity))
+        yield lambda: all(
+            Image.file_id(SimpleNamespace(k=k, handle=h)) == identity
+            for h, identity in held
+        )
+
+
+def snapshot(c):
+    """Full business values including sqlite_sequence, plus member hidden rowids."""
+    result = {}
+    for (name,) in c.execute(
+        "SELECT name FROM sqlite_schema WHERE type='table' ORDER BY name"
+    ):
+        cols = "rowid,*" if name in TABLES[1:] else "*"
+        result[name] = sorted(
+            repr(tuple(r)) for r in c.execute(f'SELECT {cols} FROM "{name}"')
+        )
+    return result
+
+
+def metadata(c):
+    return {
+        t: dict(
+            columns=c.execute(f'PRAGMA table_xinfo("{t}")').fetchall(),
+            foreign_keys=c.execute(f'PRAGMA foreign_key_list("{t}")').fetchall(),
+            indexes=c.execute(f'PRAGMA index_list("{t}")').fetchall(),
+        )
+        for t in TABLES
+    }
+
+
+def runtime():
+    import _sqlite3
+
+    require(getattr(sys, "frozen", False), "S3_PACKAGED_ONLY")
+    with closing(sqlite3.connect(":memory:")) as c:
+        version, source = c.execute(
+            "SELECT sqlite_version(),sqlite_source_id()"
+        ).fetchone()
+    dll_version, dll_source, dll = loaded_sqlite()
+    extension = image_identity(_sqlite3.__file__)
+    require(
+        version == dll_version == sqlite3.sqlite_version == VERSION
+        and source == dll_source == SOURCE_ID,
+        "S3_RUNTIME_IDENTITY",
+    )
+    require(
+        dll["sha256"] == DLL_SHA and extension["sha256"] == PYD_SHA,
+        "S3_RUNTIME_MODULE_HASH",
+    )
+    return dict(
+        sqlite_version=version,
+        source_id=source,
+        dll=dll,
+        pyd=extension,
+        exe=image_identity(sys.executable),
+        build_commit=build_commit(),
+    )
+
+
+def construct(init, rt, parent):
+    container = Path(os.environ["RIGARUS_S3_LAB_ROOT"]).absolute()
+    require(
+        container.name == init["lab_id"] and container.parent.name == "s3-descriptor",
+        "S3_CONTAINER_NAME",
+    )
+    require(
+        physical(container, directory=True) == init["container_id"]
+        and not list(container.iterdir()),
+        "S3_NOT_EMPTY_CONSTRUCTOR",
+    )
+    require(
+        init["build_commit"] == rt["build_commit"]
+        and init["exe_sha256"] == rt["exe"]["sha256"],
+        "S3_BUILD_MISMATCH",
+    )
+    root, folder = container / "profile", container / "descriptor"
+    folder.mkdir()
+    with pins(container) as container_held:
+        profile = create_synthetic_profile(root)
+        # Only initializer and fixed seed write before the formal baseline.
+        keeper, witness = seed_lab(root / "data/rigarus.db")
+        with (
+            Lease(root, maintenance=True) as lease,
+            pins(root / "data/rigarus.db") as source_held,
+            pins(folder),
+            ExitStack() as output_pins,
+            closing(keeper),
+        ):
+            db = root / "data/rigarus.db"
+            db_id = physical(db)
+            lease_id = Image.file_id(SimpleNamespace(k=lease.api, handle=lease.handle))
+            owner = os.getpid(), threading.get_ident()
+            deadline = monotonic() + 30
+            session = str(uuid4())
+            sealed_json(
+                container / "lab-registration.json",
+                dict(
+                    format=FORMAT,
+                    original=init,
+                    profile_id=profile,
+                    db_id=db_id,
+                    runtime=rt,
+                    wal=witness,
+                ),
+            )
+            c = sqlite3.connect(
+                db.as_uri() + "?mode=rw", uri=True, timeout=1, isolation_level=None
+            )
+            with closing(c):
+                reserved = False
+                c.set_progress_handler(lambda: int(monotonic() >= deadline), 1000)
+
+                def check():
+                    parent.check()
+                    if reserved:
+                        require(
+                            c.in_transaction
+                            and c.execute("PRAGMA foreign_keys").fetchone() == (0,)
+                            and c.execute("PRAGMA query_only").fetchone() == (0,),
+                            "S3_RESERVATION_LOST",
+                        )
+                    require(
+                        {p.name for p in container.iterdir()}
+                        == {"profile", "descriptor", "lab-registration.json"}
+                        and {p.name for p in root.iterdir()}
+                        == {
+                            "data",
+                            "c0-synthetic-profile.json",
+                            "database-access.guard",
+                        }
+                        and {p.name for p in (root / "data").iterdir()}
+                        <= {"rigarus.db", "rigarus.db-wal", "rigarus.db-shm"}
+                        and {p.name for p in folder.iterdir()}
+                        <= {
+                            "started.json",
+                            "safety.sqlite",
+                            "safety.json",
+                            "candidate.json",
+                            "result.json",
+                        },
+                        "S3_UNKNOWN_FILE",
+                    )
+                    require(
+                        owner == (os.getpid(), threading.get_ident())
+                        and monotonic() < deadline,
+                        "S3_SESSION_EXPIRED",
+                    )
+                    require(
+                        container_held() and source_held() and physical(db) == db_id,
+                        "S3_IDENTITY_LOST",
+                    )
+                    require(
+                        lease.handle
+                        and Image.file_id(
+                            SimpleNamespace(k=lease.api, handle=lease.handle)
+                        )
+                        == lease_id,
+                        "S3_LEASE_LOST",
+                    )
+
+                for pragma, expected in (
+                    ("foreign_keys=OFF", 0),
+                    ("query_only=OFF", 0),
+                    ("ignore_check_constraints=OFF", 0),
+                    ("writable_schema=OFF", 0),
+                    ("synchronous=FULL", 2),
+                ):
+                    require(not c.in_transaction, "S3_POLICY_IN_TRANSACTION")
+                    c.execute("PRAGMA " + pragma)
+                    require(
+                        c.execute("PRAGMA " + pragma.split("=")[0]).fetchone()
+                        == (expected,),
+                        "S3_POLICY_READBACK",
+                    )
+                require(
+                    c.execute("PRAGMA journal_mode").fetchone() == ("wal",),
+                    "S3_WAL_REQUIRED",
+                )
+                check()
+                c.execute("BEGIN IMMEDIATE")
+                reserved = True
+                try:
+                    check()
+                    require(
+                        c.in_transaction
+                        and c.execute("PRAGMA foreign_keys").fetchone() == (0,),
+                        "S3_RESERVATION",
+                    )
+                    old_schema, found = validate(c)
+                    require(
+                        found == profile and old_schema is SCHEMA21,
+                        "S3_SOURCE_IDENTITY",
+                    )
+                    baseline = logical_digest(c, deadline=deadline, check=check)
+                    require(baseline == witness["baseline_digest"], "S3_SOURCE_CHANGED")
+                    before, objects, before_meta = (
+                        snapshot(c),
+                        schema_rows(c),
+                        metadata(c),
+                    )
+                    steps = plan(objects)
+                    original_seq = c.execute(
+                        "SELECT seq FROM sqlite_sequence WHERE name='Employees'"
+                    ).fetchall()
+                    sealed_json(
+                        folder / "started.json",
+                        dict(
+                            format=FORMAT,
+                            session_id=session,
+                            request_id=init["request_id"],
+                            profile_id=profile,
+                            source_digest=baseline,
+                            plan_sha256=sha(steps),
+                        ),
+                    )
+                    safety = folder / "safety.sqlite"
+                    with safety.open("xb") as creator:
+                        created = os.fstat(creator.fileno())
+                        output_pins.enter_context(pins(safety))
+                        require(
+                            physical(safety) == [created.st_dev, created.st_ino],
+                            "S3_SAFETY_IDENTITY",
+                        )
+                    with (
+                        closing(
+                            sqlite3.connect(
+                                db.as_uri() + "?mode=ro", uri=True, timeout=1
+                            )
+                        ) as reader,
+                        closing(sqlite3.connect(safety)) as target,
+                    ):
+                        reader.execute("PRAGMA foreign_keys=ON")
+                        reader.execute("PRAGMA query_only=ON")
+                        reader.execute("BEGIN")
+                        require(
+                            verified_copy(
+                                reader, target, deadline=deadline, check=check
+                            )
+                            == baseline,
+                            "S3_SAFETY_COPY",
+                        )
+                    with safety.open("rb+") as stream:
+                        os.fsync(stream.fileno())
+                        safety_sha = hashlib.file_digest(stream, "sha256").hexdigest()
+                    with closing(
+                        sqlite3.connect(
+                            safety.as_uri() + "?mode=ro&immutable=1", uri=True
+                        )
+                    ) as verifier:
+                        require(
+                            validate(verifier)[1] == profile
+                            and logical_digest(verifier, deadline=deadline, check=check)
+                            == baseline,
+                            "S3_SAFETY_VERIFY",
+                        )
+                    sealed_json(
+                        folder / "safety.json",
+                        dict(
+                            sha256=safety_sha,
+                            logical_sha256=baseline,
+                            request_id=init["request_id"],
+                        ),
+                    )
+                    # Exact one construction, no COMMIT or automatic retry.
+                    for position, statement in enumerate(steps["statements"]):
+                        check()
+                        c.execute(statement)
+                        if position == 7:
+                            for t in TABLES:
+                                selected = "rowid,*" if t in TABLES[1:] else "*"
+                                copied = sorted(
+                                    repr(tuple(r))
+                                    for r in c.execute(
+                                        f'SELECT {selected} FROM "s3_new_{t}"'
+                                    )
+                                )
+                                require(copied == before[t], "S3_COPY_MISMATCH")
+                    c.execute(steps["sequence_sql"][0])
+                    if original_seq:
+                        require(len(original_seq) == 1, "S3_SEQUENCE_DUPLICATE")
+                        c.execute(steps["sequence_sql"][1], original_seq[0])
+                    c.execute(steps["marker_sql"], steps["marker_values"])
+                    check()
+                    after_objects, after_meta, candidate_rows = (
+                        schema_rows(c),
+                        metadata(c),
+                        snapshot(c),
+                    )
+                    require(set(before) == set(candidate_rows), "S3_TABLES_CHANGED")
+                    for t in before:
+                        if t != "__EFMigrationsHistory":
+                            require(
+                                before[t] == candidate_rows[t],
+                                "S3_ORIGINAL_ROWS_CHANGED",
+                            )
+                    require(
+                        candidate_rows["__EFMigrationsHistory"]
+                        == sorted(
+                            before["__EFMigrationsHistory"]
+                            + [repr(tuple(steps["marker_values"]))]
+                        ),
+                        "S3_HISTORY_DIFF",
+                    )
+                    old_map = {(r[0], r[1]): r for r in objects}
+                    new_map = {(r[0], r[1]): r for r in after_objects}
+                    require(old_map.keys() == new_map.keys(), "S3_OBJECT_SET_CHANGED")
+                    for key in old_map:
+                        if key not in {("table", t) for t in TABLES}:
+                            require(
+                                old_map[key] == new_map[key],
+                                "S3_UNEXPECTED_OBJECT_CHANGE",
+                            )
+                    for t in TABLES:
+                        expected = [list(row) for row in before_meta[t]["columns"]]
+                        for row in expected:
+                            if row[1] == "HomeCrewId":
+                                row[3] = 0
+                        require(
+                            expected == [list(row) for row in after_meta[t]["columns"]],
+                            "S3_NULLABILITY_DIFF",
+                        )
+                        require(
+                            before_meta[t]["foreign_keys"]
+                            == after_meta[t]["foreign_keys"]
+                            and before_meta[t]["indexes"] == after_meta[t]["indexes"],
+                            "S3_CONSTRAINT_DIFF",
+                        )
+                    require(
+                        c.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
+                        and not c.execute("PRAGMA foreign_key_check").fetchall(),
+                        "S3_CANDIDATE_INVALID",
+                    )
+                    candidate = dict(
+                        format=FORMAT,
+                        status="UNFROZEN",
+                        schema_label="N-unfrozen",
+                        migration_id=MIGRATION,
+                        application_version="0.1.0",
+                        minimum_reader_capability=CAPABILITY,
+                        source_schema_sha256=SCHEMA21.sha256,
+                        target_schema_sha256=hashlib.sha256(
+                            repr(after_objects).encode()
+                        ).hexdigest(),
+                        ordered_plan_sha256=sha(steps),
+                        history=[
+                            r[0]
+                            for r in c.execute(
+                                "SELECT MigrationId FROM __EFMigrationsHistory ORDER BY MigrationId"
+                            )
+                        ],
+                        objects=after_objects,
+                        target_metadata=after_meta,
+                        plan=steps,
+                        migration_allowed=False,
+                        preparation_allowed=False,
+                        verified_quiescent=False,
+                    )
+                    sealed_json(
+                        folder / "candidate.json", json.loads(json.dumps(candidate))
+                    )
+                    candidate_sha = image_identity(folder / "candidate.json")["sha256"]
+                    proposed_digest = logical_digest(c, deadline=deadline, check=check)
+                finally:
+                    if c.in_transaction:
+                        c.execute("ROLLBACK")
+                    reserved = False
+                c.execute("PRAGMA foreign_keys=ON")
+                require(
+                    c.execute("PRAGMA foreign_keys").fetchone() == (1,), "S3_FK_RESTORE"
+                )
+                require(
+                    logical_digest(c, deadline=deadline, check=check) == baseline
+                    and snapshot(c) == before
+                    and validate(c)[1] == profile,
+                    "S3_ROLLBACK_MISMATCH",
+                )
+                c.close()
+                with closing(
+                    sqlite3.connect(db.as_uri() + "?mode=ro", uri=True, timeout=1)
+                ) as audit:
+                    audit.set_progress_handler(
+                        lambda: int(monotonic() >= deadline), 1000
+                    )
+                    audit.execute("PRAGMA foreign_keys=ON")
+                    audit.execute("PRAGMA query_only=ON")
+                    audit.execute("BEGIN")
+                    require(
+                        validate(audit)[1] == profile
+                        and logical_digest(audit, deadline=deadline, check=check)
+                        == baseline
+                        and snapshot(audit) == before,
+                        "S3_INDEPENDENT_ROLLBACK_AUDIT",
+                    )
+                check()
+                result = dict(
+                    format=FORMAT,
+                    request_id=init["request_id"],
+                    session_id=session,
+                    profile_id=profile,
+                    db_id=db_id,
+                    outcome="DescriptorObservedThenRolledBack",
+                    descriptor_status="UNFROZEN",
+                    candidate_sha256=candidate_sha,
+                    source_digest=baseline,
+                    final_digest=baseline,
+                    proposed_digest=proposed_digest,
+                    safety_sha256=safety_sha,
+                    plan_sha256=sha(steps),
+                    target_schema_sha256=candidate["target_schema_sha256"],
+                    runtime=rt,
+                    commit_count=0,
+                    original_data_preserved=True,
+                    migration_allowed=False,
+                    preparation_allowed=False,
+                    verified_quiescent=False,
+                )
+                sealed_json(folder / "result.json", result)
+                check()
+                return result
+
+
+def cli():
+    try:
+        require(
+            os.environ.get("RIGARUS_S3_DESCRIPTOR_TEST") == "1",
+            "S3_DESCRIPTOR_DISABLED",
+        )
+        stop = threading.Event()
+        pipe = LabPipe(stop)
+        init = request(pipe.line(monotonic() + 5))
+        rt = runtime()
+        parent = Parent(init["parent_pid"], init["parent_created"])
+        try:
+            result = construct(init, rt, parent)
+        finally:
+            parent.close()
+        code = 0
+    except (
+        ValueError,
+        OSError,
+        sqlite3.Error,
+        KeyError,
+        TypeError,
+        RecursionError,
+    ) as error:
+        # Finite codes only; no payload/path or implied rollback claim on error.
+        import re
+
+        message = str(error)
+        result = dict(
+            format=FORMAT,
+            outcome="Blocked",
+            reason=message
+            if re.fullmatch("[A-Z][A-Z0-9_]{1,80}", message)
+            else "S3_SOURCE_OR_RESULT_UNPROVEN",
+            migration_allowed=False,
+            preparation_allowed=False,
+            verified_quiescent=False,
+        )
+        code = 2
+    output = LabOutput()
+    try:
+        output.send(canonical(result) + b"\n", monotonic() + 1)
+    except (ValueError, OSError, sqlite3.Error):
+        code = 2
+    finally:
+        if not output.close():
+            code = 2
+    return code
