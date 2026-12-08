@@ -21,6 +21,7 @@ import {
 import type { Person, Crew } from "./workspace-data";
 import { displayDate } from "./week";
 import { Dialog } from "./dialog";
+import { homeCrewLabel } from "./employee-foundation";
 
 type Snapshot = { key: string; rows: SavedVisit[] };
 type Preview = { person: Person; days: string[]; rows: SavedVisit[] };
@@ -250,9 +251,7 @@ export function EmployeeWeek({
                 <th scope="row">
                   {person.name}
                   <small>
-                    Home Crew:{" "}
-                    {crews.find((c) => c.id === person.home_crew_id)?.name ??
-                      `#${person.home_crew_id}`}
+                    Home Crew: {homeCrewLabel(person.home_crew_id, crews)}
                   </small>
                   <small>
                     {person.active ? "Active" : "Inactive"} · Driver:{" "}

@@ -1,6 +1,18 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useState, type SubmitEvent } from "react";
+import { useEffect, useRef, useState, type SubmitEvent } from "react";
 import { DailyEvidence } from "./daily-evidence";
+import { EmployeeForm } from "./employee-form";
+import {
+  emptyEmployee,
+  employeeErrors,
+  homeCrewLabel,
+  legacyEmployeeInput,
+  readFoundation,
+  readSavedEmployee,
+  type Employee,
+  type EmployeeDraft,
+  type Foundation,
+} from "./employee-foundation";
 
 type HomeCrew = {
   id: number;
@@ -8,23 +20,6 @@ type HomeCrew = {
   type: "Civil" | "Tower";
   active: boolean;
 };
-type EmployeeDraft = {
-  name: string;
-  home_crew_id: number;
-  skill_level: number;
-  foreman_eligible: boolean;
-  active: boolean;
-};
-type Employee = EmployeeDraft & { id: number; driver_status: "Unverified" };
-
-const emptyEmployee: EmployeeDraft = {
-  name: "",
-  home_crew_id: 0,
-  skill_level: 0,
-  foreman_eligible: false,
-  active: true,
-};
-
 function crewLabel(crew: HomeCrew) {
   return (
     crew.name +
@@ -43,6 +38,12 @@ export function EmployeeRoster({
 }) {
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [crews, setCrews] = useState<HomeCrew[]>([]);
+  const [foundation, setFoundation] = useState<Foundation>();
+  const [uncertain, setUncertain] = useState(false);
+  const [duplicates, setDuplicates] = useState<{ id: number; name: string }[]>(
+    [],
+  );
+  const [duplicateReviewed, setDuplicateReviewed] = useState(false);
   const [search, setSearch] = useState("");
   const [appliedSearch, setAppliedSearch] = useState("");
   const [editor, setEditor] = useState<{
@@ -53,14 +54,18 @@ export function EmployeeRoster({
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
   const [selectedEmployee, setSelectedEmployee] = useState<number>();
+  const editTrigger = useRef<HTMLElement | null>(null);
   const crewsById = new Map(crews.map((crew) => [crew.id, crew]));
 
   async function load(term: string) {
-    const [matches, homeCrews] = await Promise.all([
+    const [matches, homeCrews, storage] = await Promise.all([
       invoke<Employee[]>("search_employees", { term }),
       invoke<HomeCrew[]>("search_crews", { term: "" }),
+      invoke<unknown>("read_employee_foundation"),
     ]);
+    const supported = readFoundation(storage);
     setEmployees(matches);
+    setFoundation(supported);
     setCrews(homeCrews);
     setAppliedSearch(term);
   }
@@ -82,52 +87,137 @@ export function EmployeeRoster({
     void refresh("");
   }, []);
 
+  useEffect(() => {
+    if (!editor && editTrigger.current?.isConnected)
+      editTrigger.current.focus();
+  }, [editor]);
+
   function edit(employee?: Employee) {
+    editTrigger.current = document.activeElement as HTMLElement | null;
     setError("");
     setStatus("");
+    setDuplicates([]);
+    setDuplicateReviewed(false);
     if (employee) {
       const { name, home_crew_id, skill_level, foreman_eligible, active } =
         employee;
       setEditor({
         id: employee.id,
-        draft: { name, home_crew_id, skill_level, foreman_eligible, active },
+        draft: {
+          ...emptyEmployee(),
+          name,
+          home_crew_id,
+          skill_level,
+          foreman_eligible,
+          active,
+        },
       });
     } else {
-      setEditor({ id: null, draft: emptyEmployee });
+      setEditor({ id: null, draft: emptyEmployee() });
     }
   }
 
   function update(changes: Partial<EmployeeDraft>) {
+    setDuplicateReviewed(false);
     if (editor)
       setEditor({ ...editor, draft: { ...editor.draft, ...changes } });
   }
 
   async function save(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!editor || busy) return;
+    if (!editor || busy || uncertain) return;
+    const problems = employeeErrors(editor.draft);
+    if (problems.length) {
+      setError(problems.join(" "));
+      return;
+    }
+    if (!foundation) {
+      setError("Reload employee storage before saving.");
+      return;
+    }
+    let input;
+    try {
+      input = legacyEmployeeInput(editor.draft, foundation);
+    } catch (failure) {
+      setError(String(failure));
+      return;
+    }
     setBusy(true);
     setError("");
+    let dispatched = false;
     try {
-      await invoke<Employee>("save_employee", {
-        id: editor.id,
-        employee: editor.draft,
+      const preview = await invoke<{
+        readonly: boolean;
+        saved: boolean;
+        legacy_save_allowed: boolean;
+        possible_duplicates: { id: number; name: string }[];
+      }>("preview_employee_foundation", {
+        employee: { ...editor.draft, employee_id: editor.id },
       });
+      readFoundation(preview);
+      if (
+        preview.readonly !== true ||
+        preview.saved !== false ||
+        preview.legacy_save_allowed !== true
+      )
+        throw Error(
+          "Employee storage cannot save this selection. Nothing was submitted.",
+        );
+      if (
+        !Array.isArray(preview.possible_duplicates) ||
+        preview.possible_duplicates.length > 20 ||
+        preview.possible_duplicates.some(
+          (p) =>
+            !Number.isSafeInteger(p.id) ||
+            p.id <= 0 ||
+            typeof p.name !== "string",
+        )
+      )
+        throw Error(
+          "Employee duplicate review is incomplete. Reload before saving.",
+        );
+      setDuplicates(preview.possible_duplicates);
+      if (preview.possible_duplicates.length && !duplicateReviewed) {
+        setError("Review the matching employees and confirm before saving.");
+        return;
+      }
+      dispatched = true;
+      const saved = readSavedEmployee(
+        await invoke<unknown>("save_employee", {
+          id: editor.id,
+          employee: input,
+        }),
+        input,
+        editor.id,
+      );
       setEditor(undefined);
+      setSelectedEmployee(saved.id);
       setStatus("Employee saved.");
-      await load(appliedSearch);
+      try {
+        await load(appliedSearch);
+      } catch {
+        setError(
+          "Employee was saved, but the roster could not refresh. Reload the roster; do not save again.",
+        );
+      }
     } catch (failure) {
+      if (dispatched) setUncertain(true);
       setError(String(failure));
     } finally {
       setBusy(false);
     }
   }
-
   return (
     <main className="frame project-master">
       <div className="page-heading">
         <h1>Employees</h1>
         <button
-          disabled={busy || !!editor || !crews.length}
+          disabled={busy || !!editor || !foundation}
+          title={
+            !foundation
+              ? "Load the employee roster before creating an employee."
+              : undefined
+          }
           onClick={() => edit()}
         >
           New employee
@@ -138,101 +228,22 @@ export function EmployeeRoster({
           <h2 id="employee-editor-title">
             {editor.id === null ? "New employee" : "Edit employee"}
           </h2>
-          <form className="project-editor" onSubmit={save}>
-            <fieldset disabled={busy}>
-              <div className="project-fields">
-                <label>
-                  Employee name
-                  <input
-                    id="employee-name"
-                    value={editor.draft.name}
-                    maxLength={100}
-                    required
-                    onChange={(event) => update({ name: event.target.value })}
-                  />
-                </label>
-                <label>
-                  Home crew
-                  <select
-                    id="employee-home-crew"
-                    required
-                    value={editor.draft.home_crew_id || ""}
-                    onChange={(event) =>
-                      update({ home_crew_id: Number(event.target.value) })
-                    }
-                  >
-                    <option value="">Select a crew</option>
-                    {crews.map((crew) => (
-                      <option key={crew.id} value={crew.id}>
-                        {crewLabel(crew)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Skill level
-                  <select
-                    id="employee-skill"
-                    required
-                    value={editor.draft.skill_level || ""}
-                    onChange={(event) =>
-                      update({ skill_level: Number(event.target.value) })
-                    }
-                  >
-                    <option value="">Select a level</option>
-                    {[1, 2, 3].map((level) => (
-                      <option key={level}>{level}</option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Foreman eligibility
-                  <select
-                    id="employee-foreman-eligible"
-                    value={
-                      editor.draft.foreman_eligible
-                        ? "eligible"
-                        : "not-eligible"
-                    }
-                    onChange={(event) =>
-                      update({
-                        foreman_eligible: event.target.value === "eligible",
-                      })
-                    }
-                  >
-                    <option value="not-eligible">Not eligible</option>
-                    <option value="eligible">Eligible</option>
-                  </select>
-                </label>
-                <label>
-                  Status
-                  <select
-                    id="employee-active"
-                    value={editor.draft.active ? "active" : "inactive"}
-                    onChange={(event) =>
-                      update({ active: event.target.value === "active" })
-                    }
-                  >
-                    <option value="active">Active</option>
-                    <option value="inactive">Inactive</option>
-                  </select>
-                </label>
-              </div>
-              <div className="actions">
-                <button>Save employee</button>
-                <button
-                  type="button"
-                  className="secondary-button"
-                  onClick={() => {
-                    setEditor(undefined);
-                    setError("");
-                  }}
-                >
-                  Cancel
-                </button>
-              </div>
-            </fieldset>
-          </form>
+          <EmployeeForm
+            draft={editor.draft}
+            crews={crews}
+            foundation={foundation}
+            busy={busy}
+            uncertain={uncertain}
+            duplicates={duplicates}
+            duplicateReviewed={duplicateReviewed}
+            onDuplicateReview={setDuplicateReviewed}
+            onChange={update}
+            onSubmit={save}
+            onCancel={() => {
+              setEditor(undefined);
+              setError("");
+            }}
+          />
         </section>
       ) : (
         <div className="employee-directory-calendar">
@@ -276,7 +287,10 @@ export function EmployeeRoster({
                   </thead>
                   <tbody>
                     {employees.map((employee) => {
-                      const crew = crewsById.get(employee.home_crew_id);
+                      const crew =
+                        employee.home_crew_id === null
+                          ? undefined
+                          : crewsById.get(employee.home_crew_id);
                       return (
                         <tr key={employee.id}>
                           <td>
@@ -315,7 +329,7 @@ export function EmployeeRoster({
                           <td>
                             {crew
                               ? crewLabel(crew)
-                              : "Crew #" + employee.home_crew_id}
+                              : homeCrewLabel(employee.home_crew_id, crews)}
                           </td>
                           <td>
                             <div>Level {employee.skill_level}</div>
@@ -336,7 +350,7 @@ export function EmployeeRoster({
             ) : !busy && !error ? (
               <p>
                 {!crews.length
-                  ? "Create a crew before adding an employee."
+                  ? "No employees or crews yet. New employee opens an unassigned form; saving it requires the employee storage upgrade."
                   : appliedSearch
                     ? "No employees match your search."
                     : "No employees yet."}

@@ -71,13 +71,19 @@ class EmployeeStore:
                 WHERE instr(lower(e.Name), lower(?)) > 0
                    OR instr(CAST(e.Id AS TEXT), ?) > 0
                    OR instr(lower(coalesce(c.Name, '')), lower(?)) > 0 OR ? = ''
+                   OR (e.HomeCrewId IS NULL AND instr('unassigned', lower(?)) > 0)
                 ORDER BY e.Active DESC, e.Name COLLATE NOCASE, e.Id
                 """,
-                (term, term, term, term),
+                (term, term, term, term, term),
             )
             return [read_employee(row) for row in rows]
 
     def save(self, draft: EmployeeDraft, employee_id: int | None = None) -> Employee:
+        if draft.home_crew_id is None:
+            # schema21 cannot store NULL. Never invent Crew0 or run DDL here.
+            raise ValueError(
+                "Unassigned employees require the approved employee storage upgrade. Nothing was saved."
+            )
         values = (
             draft.name,
             draft.home_crew_id,

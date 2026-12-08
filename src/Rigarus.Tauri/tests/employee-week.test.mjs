@@ -50,6 +50,7 @@ const visit = (id, kind = "FullDayDraft", workers = [1], patch = {}) => ({
   ],
   ...patch,
 });
+
 const week = (records, patch = {}) => ({
   start_date: days[0],
   end_date: days[1],
@@ -204,4 +205,19 @@ test("unknown staffing/Rig stays unknown, blocked evidence is not upgraded", () 
   assert.equal(result[0].checks[0].state, "Blocked");
   assert.deepEqual(employeeVisits(result, 1, days), []);
   assert.equal(employeeRig(result[0]), "Not assigned");
+});
+
+test("nullable Home Crew retains explicit actual attendance and does not become Crew0", () => {
+  const row = visit(901);
+  row.workers[0].home_crew_id = null;
+  const records = readEmployeeWeek(week([row]), ...days);
+  assert.equal(records[0].workers[0].home_crew_id, null);
+  assert.equal(employeeVisits(records, 1, days)[0].crew_id, 99);
+});
+test("zero invalid or omitted Home Crew remains a malformed source", () => {
+  for (const invalid of [0, -1, false, undefined, "1"]) {
+    const row = visit(902);
+    row.workers[0].home_crew_id = invalid;
+    assert.throws(() => readEmployeeWeek(week([row]), ...days));
+  }
 });

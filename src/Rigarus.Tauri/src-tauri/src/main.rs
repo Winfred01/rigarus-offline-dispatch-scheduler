@@ -399,6 +399,22 @@ async fn search_employees(app: tauri::AppHandle, term: String) -> Result<Value, 
 }
 
 #[tauri::command]
+async fn read_employee_foundation(app: tauri::AppHandle) -> Result<Value, String> {
+    with_sidecar(app, move |service| service.read_employee_foundation()).await
+}
+
+#[tauri::command]
+async fn preview_employee_foundation(
+    app: tauri::AppHandle,
+    employee: Value,
+) -> Result<Value, String> {
+    with_sidecar(app, move |service| {
+        service.preview_employee_foundation(&employee)
+    })
+    .await
+}
+
+#[tauri::command]
 async fn save_employee(
     app: tauri::AppHandle,
     id: Option<i64>,
@@ -537,6 +553,8 @@ fn main() {
             read_foreman,
             save_foreman,
             search_employees,
+            read_employee_foundation,
+            preview_employee_foundation,
             save_employee,
             search_rigs,
             save_rig

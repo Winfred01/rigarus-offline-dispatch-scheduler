@@ -1631,3 +1631,46 @@ kbd {
 .day-workbench .saved-review-table table.list {
   min-width: 640px;
 }
+/* Employee foundation uses the existing directory/form palette and spacing. */
+.employee-form .employee-skills {
+  margin: 1rem 0;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border, #d5dfed);
+}
+.employee-skills > label {
+  display: block;
+  margin: 0.7rem 0;
+}
+.employee-skill-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.8rem;
+}
+.employee-skill-selection {
+  display: flex;
+  flex-wrap: wrap;
+  list-style: none;
+  gap: 0.5rem;
+  padding: 0;
+}
+.employee-skill-selection li {
+  border: 1px solid #b9cbe4;
+  border-radius: 4px;
+  padding: 0.3rem 0.5rem;
+}
+.employee-skill-selection small {
+  margin-left: 0.4rem;
+}
+.employee-skill-selection button {
+  margin-left: 0.4rem;
+}
+.employee-storage-block {
+  padding: 0.75rem;
+  border-left: 3px solid #a66b16;
+  background: #fff8e9;
+}
+@media (max-width: 600px) {
+  .employee-form .search-controls {
+    flex-wrap: wrap;
+  }
+}

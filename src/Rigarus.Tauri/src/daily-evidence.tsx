@@ -12,6 +12,7 @@ import {
   type DailyEvidenceSnapshot,
 } from "./daily-evidence-fields";
 import type { Crew, Person, Project } from "./workspace-data";
+import { homeCrewLabel } from "./employee-foundation";
 
 export function EvidenceModes({
   daily,
@@ -99,7 +100,7 @@ export function DailyEvidence({
           }))
         : people.map((p) => ({
             id: p.id,
-            label: `${p.name} (#${p.id})${p.active ? "" : " · Inactive"} · Home Crew #${p.home_crew_id}`,
+            label: `${p.name} (#${p.id})${p.active ? "" : " · Inactive"} · Home Crew: ${homeCrewLabel(p.home_crew_id, [])}`,
           }));
   const current =
     !busy && !rosterBusy && !rosterError && snapshot?.key === key

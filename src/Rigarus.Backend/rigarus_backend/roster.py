@@ -32,7 +32,7 @@ class CrewNotFound(ValueError):
 @dataclass(frozen=True)
 class EmployeeDraft:
     name: str
-    home_crew_id: int
+    home_crew_id: int | None
     skill_level: int
     foreman_eligible: bool = False
     active: bool = True
@@ -43,6 +43,11 @@ class EmployeeDraft:
             raise ValueError("Employee name must contain 1 to 100 characters.")
         if type(self.skill_level) is not int or not 1 <= self.skill_level <= 3:
             raise ValueError("Select a skill level from 1 to 3.")
+        if self.home_crew_id is not None and (
+            type(self.home_crew_id) is not int
+            or not 0 < self.home_crew_id <= 9_007_199_254_740_991
+        ):
+            raise ValueError("Select an existing home crew or Unassigned.")
         object.__setattr__(self, "name", name)
 
 
@@ -50,7 +55,7 @@ class EmployeeDraft:
 class Employee:
     id: int
     name: str
-    home_crew_id: int
+    home_crew_id: int | None
     skill_level: int
     foreman_eligible: bool
     active: bool

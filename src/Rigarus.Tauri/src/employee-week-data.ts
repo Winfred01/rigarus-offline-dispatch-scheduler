@@ -46,7 +46,7 @@ function validVisit(
         object(w) &&
         positiveId(w.id) &&
         text(w.name) &&
-        positiveId(w.home_crew_id) &&
+        (w.home_crew_id === null || positiveId(w.home_crew_id)) &&
         typeof w.active === "boolean",
     ) &&
     new Set(row.workers.map((w) => w.id)).size === row.workers.length &&
