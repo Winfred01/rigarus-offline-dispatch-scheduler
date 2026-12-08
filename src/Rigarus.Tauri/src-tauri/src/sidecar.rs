@@ -870,6 +870,18 @@ impl Sidecar {
         self.search("/employees", term)
     }
 
+    pub fn read_employee_foundation(&self) -> Result<Value, String> {
+        self.send(self.client.get(self.url("/employees/foundation")))
+    }
+
+    pub fn preview_employee_foundation(&self, employee: &Value) -> Result<Value, String> {
+        self.send(
+            self.client
+                .post(self.url("/employees/foundation/preview"))
+                .json(employee),
+        )
+    }
+
     pub fn search_rigs(&self, term: &str) -> Result<Value, String> {
         self.search("/rigs", term)
     }

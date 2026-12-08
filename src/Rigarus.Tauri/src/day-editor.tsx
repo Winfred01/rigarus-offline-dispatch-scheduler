@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Dialog } from "./dialog";
 import { validLocalDate } from "./assignment-fields";
 import { reasonLabel } from "./day-preview-state";
+import { homeCrewLabel } from "./employee-foundation";
 import {
   readJournal,
   remember,
@@ -25,7 +26,7 @@ type Work = {
 type Person = {
   id: number;
   name: string;
-  home_crew_id: number;
+  home_crew_id: number | null;
   active: boolean;
 };
 type History = {
@@ -617,7 +618,8 @@ export function DayEditor({
                         changed();
                       }}
                     />
-                    {p.name} · #{p.id} · Home Crew #{p.home_crew_id}
+                    {p.name} · #{p.id} · Home Crew:{" "}
+                    {homeCrewLabel(p.home_crew_id, [])}
                     {p.active ? "" : " · Inactive"}
                   </label>
                 ))}

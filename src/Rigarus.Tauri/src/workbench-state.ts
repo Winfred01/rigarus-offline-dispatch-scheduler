@@ -26,7 +26,7 @@ export type SavedVisit = {
   workers: {
     id: number;
     name: string;
-    home_crew_id: number;
+    home_crew_id: number | null;
     active: boolean;
   }[];
   actual_rig_id: number | null;

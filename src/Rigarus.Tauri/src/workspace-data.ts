@@ -5,7 +5,7 @@ export type Crew = { id: number; name: string; type: string; active: boolean };
 export type Person = {
   id: number;
   name: string;
-  home_crew_id: number;
+  home_crew_id: number | null;
   active: boolean;
   foreman_eligible: boolean;
   driver_status: string;

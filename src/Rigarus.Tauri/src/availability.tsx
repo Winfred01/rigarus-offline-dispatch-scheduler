@@ -12,6 +12,7 @@ import {
 } from "./availability-fields";
 import type { Person, Crew } from "./workspace-data";
 import { DailyEvidence, EvidenceModes } from "./daily-evidence";
+import { homeCrewLabel } from "./employee-foundation";
 
 type Edit = {
   start_date: string;
@@ -434,9 +435,7 @@ function LegacyAvailabilityCalendar({
                 <th scope="row">
                   {person.name}
                   <small>
-                    Home Crew:{" "}
-                    {crews.find((c) => c.id === person.home_crew_id)?.name ??
-                      `#${person.home_crew_id}`}
+                    Home Crew: {homeCrewLabel(person.home_crew_id, crews)}
                   </small>
                   <small>
                     {person.active
