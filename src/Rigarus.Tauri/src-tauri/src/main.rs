@@ -408,7 +408,10 @@ async fn preview_employee_foundation(
     app: tauri::AppHandle,
     employee: Value,
 ) -> Result<Value, String> {
-    with_sidecar(app, move |service| service.preview_employee_foundation(&employee)).await
+    with_sidecar(app, move |service| {
+        service.preview_employee_foundation(&employee)
+    })
+    .await
 }
 
 #[tauri::command]
