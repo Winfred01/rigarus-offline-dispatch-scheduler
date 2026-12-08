@@ -8,13 +8,14 @@ import sqlite3
 import sys
 import threading
 from contextlib import ExitStack, closing, contextmanager
+from ctypes import wintypes as w
 from pathlib import Path
 from time import monotonic
 from types import SimpleNamespace
 from uuid import uuid4
 
 from .backup_build import build_commit
-from .backup_paths import ordinary
+from .backup_paths import ordinary, pin as immutable_pin
 from .compatibility import create_synthetic_profile, require
 from .daily_weekend_migration import CREATE_DAILY_WEEKEND
 from .day_backup import logical_digest, verified_copy
@@ -161,8 +162,9 @@ def plan(objects):
 class _IdentityObservation:
     """Bounded inert telemetry; never a replacement for an admission predicate."""
 
-    def __init__(self):
+    def __init__(self, *, continuity=False):
         self.data = {}
+        self.continuity = continuity
 
     def start(self, phase, begin_observed, reserved):
         try:
@@ -178,8 +180,10 @@ class _IdentityObservation:
                 ),
                 first_failed=None,
                 native_state="Blocked",
-                comparison_includes_size=True,
+                comparison_includes_size=not self.continuity,
             )
+            if self.continuity:
+                self.data["pin_samples"] = []
         except Exception:
             self.data = {}
 
@@ -213,6 +217,36 @@ class _IdentityObservation:
         except Exception:
             pass
 
+    def sample(self, role, ordinal, before, current, path_match):
+        # Only equality booleans, no paths, IDs, sizes or handle values. Keep
+        # bounded per-check observations even when Size alone changes.
+        if self.continuity:
+            samples = self.data["pin_samples"]
+            require(len(samples) < 64, "S3_OBSERVATION_LIMIT")
+            samples.append(
+                dict(
+                    role=role,
+                    ancestor_ordinal=ordinal,
+                    legacy_full_equal=before == current,
+                    stable_identity_match=_stable(before) == _stable(current),
+                    mutable_size_match=before["size"] == current["size"],
+                    path_binding_match=path_match,
+                )
+            )
+
+
+def _stable(value):
+    require(
+        type(value) is dict and set(value) == {"volume", "file_id", "size"},
+        "S3_IDENTITY_METADATA",
+    )
+    for key, bits in (("volume", 32), ("file_id", 64), ("size", 64)):
+        require(
+            type(value[key]) is int and 0 <= value[key] < 2**bits,
+            "S3_IDENTITY_METADATA",
+        )
+    return value["volume"], value["file_id"]
+
 
 def _identity_matches(container_held, source_held, db, db_id, observation):
     try:
@@ -234,11 +268,14 @@ def _attach_identity(error, observation):
 
 
 @contextmanager
-def pins(path, *, observation=None, role=None):
+def pins(path, *, observation=None, role=None, continuity=False):
     """S3-private real-read/no-delete identity pins; no S2 environment spoofing."""
     require(os.name == "nt", "S3_WINDOWS_REQUIRED")
+    require(type(continuity) is bool, "S3_IDENTITY_MODE")
     k = api()
     held = []
+    active = True
+    owner = os.getpid(), threading.get_ident()
     with ExitStack() as stack:
         for part in reversed([path, *path.parents]):
             directory = part != path or part.is_dir()
@@ -255,13 +292,15 @@ def pins(path, *, observation=None, role=None):
             require(h and h != ctypes.c_void_p(-1).value, "S3_PIN_UNAVAILABLE")
             stack.callback(k.CloseHandle, h)
             identity = Image.file_id(SimpleNamespace(k=k, handle=h))
+            if continuity:
+                _stable(identity)
             require(
                 physical(part, directory=directory) == [before.st_dev, before.st_ino],
                 "S3_PIN_CHANGED",
             )
-            held.append((h, identity))
+            held.append((h, identity, part, directory, [before.st_dev, before.st_ino]))
 
-        def matches(h, identity, ordinal):
+        def matches(h, identity, part, directory, path_id, ordinal):
             name = (
                 ("Database" if role == "Source" else "Container")
                 if ordinal == len(held) - 1
@@ -271,13 +310,25 @@ def pins(path, *, observation=None, role=None):
             )
             try:
                 current = Image.file_id(SimpleNamespace(k=k, handle=h))
+                path_match = "NotEvaluated"
+                if continuity:
+                    _stable(current)
+                    if _stable(current) == _stable(identity):
+                        path_match = physical(part, directory=directory) == path_id
             except Exception:
                 if observation is not None:
                     observation.failed(name, ordinal=ordinal)
                 raise
+            # Preserve the exact historical/default full comparison. Only the
+            # constructor's two explicit continuity pins use stable identity;
+            # Size is observed separately and content is independently checked.
             matched = (
-                current == identity
-            )  # Keep the complete dictionary, including size.
+                _stable(current) == _stable(identity) and path_match is True
+                if continuity
+                else current == identity
+            )
+            if continuity and observation is not None:
+                observation.sample(name, ordinal, identity, current, path_match)
             if not matched and observation is not None:
                 try:
                     observation.failed(
@@ -291,9 +342,166 @@ def pins(path, *, observation=None, role=None):
                     pass
             return matched
 
-        yield lambda: all(
-            matches(h, identity, i) for i, (h, identity) in enumerate(held)
+        def check_held():
+            require(
+                active and owner == (os.getpid(), threading.get_ident()),
+                "S3_PIN_OWNER_OR_CLOSED",
+            )
+            return all(matches(*entry, i) for i, entry in enumerate(held))
+
+        try:
+            yield check_held
+        finally:
+            active = False
+
+
+@contextmanager
+def _owner(session, original):
+    """S3-only live process generation, thread/session and original-request tie."""
+    k = api()
+    k.OpenProcess.argtypes = [w.DWORD, w.BOOL, w.DWORD]
+    k.OpenProcess.restype = w.HANDLE
+    k.GetProcessTimes.argtypes = [w.HANDLE] + [ctypes.POINTER(w.FILETIME)] * 4
+    k.GetProcessId.argtypes = [w.HANDLE]
+    k.GetProcessId.restype = w.DWORD
+    k.WaitForSingleObject.argtypes = [w.HANDLE, w.DWORD]
+    pid, thread, request_sha = os.getpid(), threading.get_ident(), sha(original)
+    uid(session)
+    handle = k.OpenProcess(0x100000 | 0x1000, False, pid)
+    require(bool(handle), "S3_OWNER_UNAVAILABLE")
+    active = True
+
+    def generation():
+        times = [w.FILETIME() for _ in range(4)]
+        require(
+            k.GetProcessTimes(handle, *[ctypes.byref(t) for t in times]),
+            "S3_OWNER_UNAVAILABLE",
         )
+        return (times[0].dwHighDateTime << 32) | times[0].dwLowDateTime
+
+    try:
+        created = generation()
+
+        def check(current_session, current_original):
+            require(
+                active
+                and (pid, thread) == (os.getpid(), threading.get_ident())
+                and session == current_session
+                and request_sha == sha(current_original)
+                and k.GetProcessId(handle) == pid
+                and k.WaitForSingleObject(handle, 0) == 258
+                and generation() == created,
+                "S3_OWNER_LOST",
+            )
+
+        check(session, original)
+        yield check
+    finally:
+        active = False
+        require(bool(k.CloseHandle(handle)), "S3_OWNER_CLOSE_UNKNOWN")
+
+
+class _Content:
+    """Exact constructor-issued inventory; immutable records stay read-pinned.
+
+    This is not a permission or a substitute for the source's full SQL digest.
+    Only fixed constructor call sites can issue/seal outputs; no caller callback.
+    """
+
+    OUTPUTS = {
+        "started.json": "BaselineDigest",
+        "safety.sqlite": "SafetyPoint",
+        "safety.json": "SafetyPoint",
+        "candidate.json": "CandidateVerify",
+        "result.json": "FinalObservation",
+    }
+    PHASES = (
+        "PreBegin",
+        "PostBegin",
+        "BaselineDigest",
+        "SafetyPoint",
+        "Rebuild",
+        "CandidateVerify",
+        "RollbackVerify",
+        "PostRollbackRead",
+        "FinalObservation",
+    )
+
+    def __init__(self, container, root, folder, holds):
+        self.container, self.root, self.folder, self.holds = (
+            container,
+            root,
+            folder,
+            holds,
+        )
+        self.outputs, self.sealed = set(), {}
+
+    def issue(self, name, phase):
+        require(
+            name in self.OUTPUTS
+            and self.OUTPUTS[name] == phase
+            and name not in self.outputs,
+            "S3_OUTPUT_STAGE",
+        )
+        self.outputs.add(name)
+
+    def seal(self, path, *, expected_sha=None):
+        require(path not in self.sealed, "S3_CONTENT_ALREADY_SEALED")
+        self.holds.enter_context(immutable_pin(path, immutable=True))
+        value = image_identity(path)
+        require(
+            expected_sha is None or value["sha256"] == expected_sha,
+            "S3_CONTENT_READBACK",
+        )
+        self.sealed[path] = value
+
+    def check(self, phase):
+        require(phase in self.PHASES, "S3_CONTENT_STAGE")
+        require(
+            {p.name for p in self.container.iterdir()}
+            == {"profile", "descriptor", "lab-registration.json"}
+            and {p.name for p in self.root.iterdir()}
+            == {"data", "c0-synthetic-profile.json", "database-access.guard"}
+            and {p.name for p in (self.root / "data").iterdir()}
+            <= {"rigarus.db", "rigarus.db-wal", "rigarus.db-shm"}
+            and {p.name for p in self.folder.iterdir()} == self.outputs,
+            "S3_UNKNOWN_FILE",
+        )
+        for name in self.outputs:
+            require(
+                self.PHASES.index(self.OUTPUTS[name]) <= self.PHASES.index(phase),
+                "S3_OUTPUT_STAGE",
+            )
+        if self.PHASES.index(phase) >= self.PHASES.index("SafetyPoint"):
+            require("started.json" in self.outputs, "S3_STARTED_CONTENT_MISSING")
+        if phase in self.PHASES[4:]:
+            require(
+                {"started.json", "safety.sqlite", "safety.json"} <= self.outputs,
+                "S3_SAFETY_CONTENT_MISSING",
+            )
+            require(
+                all(
+                    self.folder / name in self.sealed
+                    for name in ("started.json", "safety.sqlite", "safety.json")
+                ),
+                "S3_SAFETY_CONTENT_UNSEALED",
+            )
+        for child in (self.root / "data").iterdir():
+            physical(child)  # ordinary type, reparse and link refusal, not just names.
+        for path, expected in self.sealed.items():
+            require(image_identity(path) == expected, "S3_CONTENT_CHANGED")
+
+
+def _source_unchanged(c, profile, baseline, deadline, check):
+    check()
+    require(monotonic() < deadline, "S3_SESSION_EXPIRED")
+    schema, found = validate(c)
+    require(
+        schema is SCHEMA21
+        and found == profile
+        and logical_digest(c, deadline=deadline, check=check) == baseline,
+        "S3_SOURCE_CHANGED_BEFORE_REBUILD",
+    )
 
 
 def snapshot(c):
@@ -367,15 +575,20 @@ def construct(init, rt, parent):
     )
     root, folder = container / "profile", container / "descriptor"
     folder.mkdir()
-    observation = _IdentityObservation()
-    with pins(container, observation=observation, role="Container") as container_held:
+    observation = _IdentityObservation(continuity=True)
+    with pins(
+        container, observation=observation, role="Container", continuity=True
+    ) as container_held:
         profile = create_synthetic_profile(root)
         # Only initializer and fixed seed write before the formal baseline.
         keeper, witness = seed_lab(root / "data/rigarus.db")
         with (
             Lease(root, maintenance=True) as lease,
             pins(
-                root / "data/rigarus.db", observation=observation, role="Source"
+                root / "data/rigarus.db",
+                observation=observation,
+                role="Source",
+                continuity=True,
             ) as source_held,
             pins(folder),
             ExitStack() as output_pins,
@@ -384,10 +597,19 @@ def construct(init, rt, parent):
             db = root / "data/rigarus.db"
             db_id = physical(db)
             lease_id = Image.file_id(SimpleNamespace(k=lease.api, handle=lease.handle))
-            owner = os.getpid(), threading.get_ident()
             deadline = monotonic() + 30
             session = str(uuid4())
-            sealed_json(
+            owner_check = output_pins.enter_context(_owner(session, init))
+            content = _Content(container, root, folder, output_pins)
+            content.seal(root / "c0-synthetic-profile.json")
+
+            def record(path, value):
+                sealed_json(path, value)
+                if path.parent == folder:
+                    content.issue(path.name, phase)
+                content.seal(path, expected_sha=sha(value))
+
+            record(
                 container / "lab-registration.json",
                 dict(
                     format=FORMAT,
@@ -408,7 +630,9 @@ def construct(init, rt, parent):
                 c.set_progress_handler(lambda: int(monotonic() >= deadline), 1000)
 
                 def check():
+                    observation.start(phase, begin_observed, reserved)
                     parent.check()
+                    owner_check(session, init)
                     if reserved:
                         require(
                             c.in_transaction
@@ -416,33 +640,8 @@ def construct(init, rt, parent):
                             and c.execute("PRAGMA query_only").fetchone() == (0,),
                             "S3_RESERVATION_LOST",
                         )
-                    require(
-                        {p.name for p in container.iterdir()}
-                        == {"profile", "descriptor", "lab-registration.json"}
-                        and {p.name for p in root.iterdir()}
-                        == {
-                            "data",
-                            "c0-synthetic-profile.json",
-                            "database-access.guard",
-                        }
-                        and {p.name for p in (root / "data").iterdir()}
-                        <= {"rigarus.db", "rigarus.db-wal", "rigarus.db-shm"}
-                        and {p.name for p in folder.iterdir()}
-                        <= {
-                            "started.json",
-                            "safety.sqlite",
-                            "safety.json",
-                            "candidate.json",
-                            "result.json",
-                        },
-                        "S3_UNKNOWN_FILE",
-                    )
-                    require(
-                        owner == (os.getpid(), threading.get_ident())
-                        and monotonic() < deadline,
-                        "S3_SESSION_EXPIRED",
-                    )
-                    observation.start(phase, begin_observed, reserved)
+                    require(monotonic() < deadline, "S3_SESSION_EXPIRED")
+                    content.check(phase)
                     try:
                         require(
                             _identity_matches(
@@ -509,7 +708,7 @@ def construct(init, rt, parent):
                     original_seq = c.execute(
                         "SELECT seq FROM sqlite_sequence WHERE name='Employees'"
                     ).fetchall()
-                    sealed_json(
+                    record(
                         folder / "started.json",
                         dict(
                             format=FORMAT,
@@ -525,6 +724,7 @@ def construct(init, rt, parent):
                     with safety.open("xb") as creator:
                         created = os.fstat(creator.fileno())
                         output_pins.enter_context(pins(safety))
+                        content.issue("safety.sqlite", phase)
                         require(
                             physical(safety) == [created.st_dev, created.st_ino],
                             "S3_SAFETY_IDENTITY",
@@ -561,7 +761,8 @@ def construct(init, rt, parent):
                             == baseline,
                             "S3_SAFETY_VERIFY",
                         )
-                    sealed_json(
+                    content.seal(safety, expected_sha=safety_sha)
+                    record(
                         folder / "safety.json",
                         dict(
                             sha256=safety_sha,
@@ -569,6 +770,7 @@ def construct(init, rt, parent):
                             request_id=init["request_id"],
                         ),
                     )
+                    _source_unchanged(c, profile, baseline, deadline, check)
                     # Exact one construction, no COMMIT or automatic retry.
                     phase = "Rebuild"
                     for position, statement in enumerate(steps["statements"]):
@@ -665,9 +867,7 @@ def construct(init, rt, parent):
                         preparation_allowed=False,
                         verified_quiescent=False,
                     )
-                    sealed_json(
-                        folder / "candidate.json", json.loads(json.dumps(candidate))
-                    )
+                    record(folder / "candidate.json", json.loads(json.dumps(candidate)))
                     candidate_sha = image_identity(folder / "candidate.json")["sha256"]
                     proposed_digest = logical_digest(c, deadline=deadline, check=check)
                 finally:
@@ -727,7 +927,7 @@ def construct(init, rt, parent):
                     preparation_allowed=False,
                     verified_quiescent=False,
                 )
-                sealed_json(folder / "result.json", result)
+                record(folder / "result.json", result)
                 check()
                 return result
 
