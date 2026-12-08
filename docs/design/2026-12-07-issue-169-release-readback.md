@@ -59,6 +59,25 @@ New approval must specify how old and successor records are linked (original pla
 
 Pure readback verification establishes only that the caller-supplied bytes match a bounded static string schema. It cannot establish owner consent, file/parent identity, sync durability, freshness, Python identity, native ownership, I/O completion or permission to run. Those remain separate, unchanged checks.
 
+The reviewable replacement for the failed outer block is the following; it is
+**not applied to the original local evidence script or any execution path**:
+
+```diff
+- $parsed = $text | ConvertFrom-Json -AsHashtable
+- foreach ($key in $release.Keys) {
+-     Need ($parsed[$key] -is [string] -and $parsed[$key] -ceq $release[$key]) 'Release field mismatch'
+- }
++ $null = Assert-ExperimentAReleaseReadback -WrittenBytes $raw -ReadbackBytes $readback
+```
+
+The helper retains the six-field schema and byte equality, and additionally
+refuses duplicate keys, malformed UTF-8 and bounded-parser failures. It performs
+no UTC/ID/hash *authority* validation; the existing frozen validator must still
+perform those checks, including its time window. Successful static validation
+of an expired-looking synthetic record never makes it executable. Future
+supervisor reporting should separately record exclusive creation, sync/close,
+byte readback and schema verification; the old raw false flag stays unchanged.
+
 `migration_allowed=false`, `preparation_allowed=false`, `Verified Quiescent=false`.
 CI337 FAIL/unclassified,344 CANCELLED,347 FAIL, A/A-P1 INCONCLUSIVE, A04 FAIL,
 B19/B22 BLOCKED and S3 failure remain historical facts. Descriptor NOT GENERATED;
