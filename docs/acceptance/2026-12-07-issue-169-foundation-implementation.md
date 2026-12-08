@@ -79,9 +79,14 @@ qualification and its failures remain failures.
   Tauri job failed rustfmt on the newly added preview closure. The exact formatting
   was corrected in246dc15 with no behavior change. Other results are reported in
   PR comments at completion; no partial job is called full PASS.
-- Corrected product CI352, source246dc15, is independently tracked in PR209.
-  Final outcome will be recorded in its final review comment. A documentation-only
-  final commit does not inherit an exact-HEAD CI PASS.
+- [Corrected product CI352](https://github.com/Winfred01/rigarus-offline-dispatch-scheduler/actions/runs/47972387591),
+  source `246dc1542ed0f5ff4346d7dae673a6391936bef6`: **3/3 SUCCESS**.
+  Actual logs report **1218 Python tests**, **32 packaged-sidecar tests**,
+  **200 frontend tests**, **79 Rust tests**, plus35 .NET tests. These are separate
+  evidence layers, not native GUI, migration or customer qualification. The
+  installer and packaged build steps passed; no Release was published.
+  Final documentation-only commits differ from this tested source only in the
+  acceptance report; they do not inherit an exact-HEAD CI PASS.
 
 Historical337 FAIL/unclassified,344 CANCELLED,347 FAIL and S3_IDENTITY_LOST remain
 unchanged. No known historical failure is fixed by a later green run.
