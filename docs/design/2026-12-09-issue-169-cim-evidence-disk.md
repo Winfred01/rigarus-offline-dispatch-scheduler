@@ -37,7 +37,7 @@ no UI, domain, API, database, schema, runtime or application change.
 
 ## Implementation Plan
 
-Publish scripts/diagnostics/cim-evidence/SafeEvidence.ps1 and Test-SafeEvidence.ps1
+Publish scripts/SafeEvidence.ps1 and Test-SafeEvidence.ps1
 with their existing bytes. Add Test-SafeEvidenceDisk.ps1 and a short usage README.
 Document measured results in a separate acceptance record. Do not publish raw
 diagnostic data, real paths, raw ErrorRecords, historical error text or old evidence.
@@ -77,3 +77,14 @@ migration_allowed=false; preparation_allowed=false; Verified Quiescent=false.
 Construct grant is not consumed, renewed or resumed. Descriptor NOT GENERATED;
 S3-A NOT RUN; historical A04 FAIL/B19/B22 BLOCKED and all failed evidence retained.
 
+## Plan amendment before correcting disk-driver source
+
+First disk-suite execution stopped at D01 because the new test assertion helper
+named its parameter True, a PowerShell constant. The failed driver and receipt
+are retained without alteration. No existing SafeEvidence source or real CIM is
+changed. Add pure driver-helper tests (including assertion binding and the closure's
+exact writer binding) before a separate fresh-root filesystem execution. This is
+ordinary correction/verification of the disk-test driver under the current owner's
+synthetic-disk request; no one-shot CIM/Construct grant is used. Report both disk
+suite executions, never overwrite the failed root or count it as a passing capture.
+The first root has only the failure receipt, not verified error-evidence artifacts.
