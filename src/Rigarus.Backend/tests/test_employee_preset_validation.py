@@ -35,7 +35,9 @@ class PresetRawValidation(unittest.TestCase):
     def assert_invalid(self, selected, members, catalogue=None):
         if catalogue is None:
             catalogue = (SkillTag(1, "Synthetic"),)
-        with self.assertRaisesRegex(ValueError, r"^Select up to 50 existing active skills\.$"):
+        with self.assertRaisesRegex(
+            ValueError, r"^Select up to 50 existing active skills\.$"
+        ):
             apply_preset(selected, SkillPreset(1, "Synthetic", 1, members), catalogue)
 
     def test_boolean_hidden_behind_integer_rejected(self):
@@ -85,12 +87,17 @@ class PresetRawValidation(unittest.TestCase):
         catalogue = tuple(SkillTag(i, f"Synthetic {i}") for i in range(1, 52))
         for size in (49, 50):
             ids = tuple(range(1, size + 1))
-            self.assertEqual(apply_preset(ids[:-1], SkillPreset(1, "X", 1, ids[-1:]), catalogue), ids)
+            self.assertEqual(
+                apply_preset(ids[:-1], SkillPreset(1, "X", 1, ids[-1:]), catalogue), ids
+            )
         self.assert_invalid(tuple(range(1, 51)), (51,), catalogue)
 
     def test_repeated_raw_mentions_do_not_consume_unique_limit(self):
         catalogue = (SkillTag(1, "One"), SkillTag(2, "Two"))
-        self.assertEqual(apply_preset((1,) * 100, SkillPreset(1, "X", 1, (2,) * 100), catalogue), (1, 2))
+        self.assertEqual(
+            apply_preset((1,) * 100, SkillPreset(1, "X", 1, (2,) * 100), catalogue),
+            (1, 2),
+        )
 
     def test_generated_union_order_idempotence_and_inputs_preserved(self):
         catalogue = tuple(SkillTag(i, f"Synthetic {i}") for i in range(1, 51))
@@ -108,26 +115,41 @@ class PresetRawValidation(unittest.TestCase):
                 self.assertEqual(list(selected), selected_values)
                 self.assertEqual(list(preset.tag_ids), member_values)
                 self.assertIs(preset.tag_ids, ids)
-                self.assertEqual([(tag.id, tag.name, tag.active) for tag in catalogue], before_catalogue)
+                self.assertEqual(
+                    [(tag.id, tag.name, tag.active) for tag in catalogue],
+                    before_catalogue,
+                )
 
     def test_strict_preset_identity_and_revision_preserved(self):
         catalogue = (SkillTag(1, "One"),)
         for bad in (True, 1.0, 0, -1, 2**53):
             for identity, revision in ((bad, 1), (1, bad)):
-                with self.subTest(identity=repr(identity), revision=repr(revision)), self.assertRaisesRegex(ValueError, "Reload the skill preset"):
-                    apply_preset((1,), SkillPreset(identity, "X", revision, ()), catalogue)
+                with (
+                    self.subTest(identity=repr(identity), revision=repr(revision)),
+                    self.assertRaisesRegex(ValueError, "Reload the skill preset"),
+                ):
+                    apply_preset(
+                        (1,), SkillPreset(identity, "X", revision, ()), catalogue
+                    )
 
     def test_safe_integer_boundaries_accept(self):
         maximum = 9_007_199_254_740_991
         ids = (1, maximum)
         catalogue = tuple(SkillTag(i, f"Synthetic {n}") for n, i in enumerate(ids))
-        self.assertEqual(apply_preset((1,), SkillPreset(maximum, "X", maximum, (maximum,)), catalogue), ids)
+        self.assertEqual(
+            apply_preset(
+                (1,), SkillPreset(maximum, "X", maximum, (maximum,)), catalogue
+            ),
+            ids,
+        )
 
     def test_empty_valid_preset_stays_empty(self):
         self.assertEqual(apply_preset((), SkillPreset(1, "X", 1, ()), ()), ())
 
     def test_invalid_member_retains_original_failure_priority(self):
-        with self.assertRaisesRegex(ValueError, r"^Select up to 50 existing active skills\.$"):
+        with self.assertRaisesRegex(
+            ValueError, r"^Select up to 50 existing active skills\.$"
+        ):
             apply_preset((0,), SkillPreset(0, "X", 0, ()), ())
 
 
