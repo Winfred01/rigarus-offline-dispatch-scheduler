@@ -35,3 +35,24 @@ Initial labels: `BUG-209-NORMALIZE`, `-DUPLICATE`, `-REUSE`, `-INACTIVE`, `-PRES
 
 ### Preserved safety
 `migration_allowed=false`; `preparation_allowed=false`; `Verified Quiescent=false`. Descriptor NOT GENERATED; S3-A NOT RUN. No customer or real database touches.
+
+## Review follow-up: independent oracles and exact-source verification
+
+Review 6258743856 found P06. Separate Draft PR 218 contains the RED-first minimal
+product repair. This test-only PR is stacked on its branch; neither is merged.
+The original 11 tests have now passed on exact head e45f313 in the real locked
+Windows Python 3.13.7 environment. This supplements, and does not rewrite, the
+earlier semantic-copy result. The original suite did not detect P06.
+
+Before editing tests, the bounded plan is: independent expected display/key
+vectors, Unicode normalization equivalences and deliberate non-equivalences;
+list-based first-occurrence union oracle (not the production dict algorithm),
+input/preset value and identity snapshots; raw bool/float aliases; explicit
+49/50/51 selection boundaries; mixed active/inactive/matching/nonmatching search
+with 99/100/101/150 active matches; exhaustive approved BIDI and Cc characters.
+Use only actual pure source, seed-reproducible stdlib tests and no new dependency.
+
+Also measure tracked production lines, AST statements and import dependencies
+separately from tests, docs, locks and bytes. Survey all merged PRs for a defect
+ledger; mark unreviewed defects explicitly instead of treating family labels as
+historical proof. No deletion is authorized by a measured percentage alone.
