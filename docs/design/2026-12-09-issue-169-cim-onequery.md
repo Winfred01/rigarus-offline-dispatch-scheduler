@@ -48,6 +48,14 @@ conversion. All values are strings except operation_timeout_sec (integer5).
 Required fields: format, decision, plan, source_commit, collector_sha256,
 safe_evidence_sha256, not_before, expires_at, environment, query_class,
 query_filter, operation_timeout_sec, output_directory, result_policy.
+Also bind cim_cmdlets_sha256 to the reviewed original cmdlet assembly bytes.
+The sixteenth fixed field source_root_sha256 binds the one privately reviewed
+source directory (canonical absolute path, invariant uppercase, no trailing
+separator, UTF-8 SHA256). No private absolute path goes into the public grant.
+This prevents reusing the same relative output name in a second checkout/clone.
+The real entry derives its root from its own script path, with no path switch.
+Existing or partially created output remains a consumed attempt; no root change
+or directory deletion is permitted to defeat this binding. Reparse paths refuse.
 
 Format rigarus-cim-onequery-owner-v1; decision APPROVED; plan AM1-CIM-ONEQUERY-v1.
 Exact environment: Windows11-x64-build26200-PowerShell7.6.9-Core-FullLanguage-NonAdmin-workspace.
