@@ -4,6 +4,7 @@
 Inputs must already be compiled. This script never builds, runs, installs,
 uploads, migrates, or tests Rigarus. A valid ZIP is NOT Windows/offline UAT.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -21,14 +22,59 @@ import zipfile
 MAX_FILES = 2000
 MAX_BYTES = 1_500_000_000
 FORBIDDEN_PARTS = frozenset(
-    (".git", ".local", "data", "backups", "attachments", "imports",
-     "exports", "logs", "__pycache__", "node_modules", ".venv")
+    (
+        ".git",
+        ".local",
+        "data",
+        "backups",
+        "attachments",
+        "imports",
+        "exports",
+        "logs",
+        "__pycache__",
+        "node_modules",
+        ".venv",
+        "diagnostics",
+        "recovery",
+        "pending",
+        "receipts",
+        "journals",
+        "secrets",
+    )
 )
 FORBIDDEN_SUFFIXES = (
-    ".db", ".db-wal", ".db-shm", ".sqlite", ".sqlite3", ".sqlite-wal",
-    ".sqlite-shm", ".sqlite3-wal", ".sqlite3-shm", ".bak", ".log",
-    ".zip", ".7z", ".msi", ".msix", ".pem", ".p12", ".pfx", ".key", ".env",
-    ".docx", ".xlsx", ".xls", ".csv", ".tsv", ".pdf",
+    ".db",
+    ".db-wal",
+    ".db-shm",
+    ".sqlite",
+    ".sqlite3",
+    ".sqlite-wal",
+    ".sqlite-shm",
+    ".sqlite3-wal",
+    ".sqlite3-shm",
+    ".bak",
+    ".log",
+    ".zip",
+    ".7z",
+    ".msi",
+    ".msix",
+    ".pem",
+    ".p12",
+    ".pfx",
+    ".key",
+    ".env",
+    ".docx",
+    ".xlsx",
+    ".xls",
+    ".csv",
+    ".tsv",
+    ".pdf",
+    ".db-journal",
+    ".sqlite-journal",
+    ".sqlite3-journal",
+)
+FORBIDDEN_NAMES = frozenset(
+    ("credentials.json", "secrets.json", "id_rsa", "id_ed25519")
 )
 PAYLOAD_NAME = "Rigarus Dispatch"
 APP_NAME = "Rigarus Dispatch.exe"
@@ -46,9 +92,10 @@ def digest(path: Path) -> str:
 def guard_path(path: Path) -> None:
     """Reject existing reparse/links in any input/output ancestor."""
     for item in (path, *path.parents):
-        if not item.exists() and not item.is_symlink():
+        try:
+            mode = item.lstat()
+        except FileNotFoundError:
             continue
-        mode = item.lstat()
         if stat.S_ISLNK(mode.st_mode) or (
             getattr(mode, "st_file_attributes", 0)
             & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
@@ -60,6 +107,8 @@ def regular(path: Path) -> None:
     guard_path(path)
     if not path.is_file() or not stat.S_ISREG(path.stat().st_mode):
         raise ValueError("EXPECTED_REGULAR_FILE")
+    if path.stat().st_nlink != 1:
+        raise ValueError("HARDLINK_NOT_ALLOWED")
 
 
 def pe_x64(path: Path) -> None:
@@ -85,7 +134,23 @@ def safe_component(relative: Path) -> None:
         or any(part in ("", ".", "..") for part in parts)
         or any(part.lower() in FORBIDDEN_PARTS for part in parts)
         or any(part.lower().endswith(FORBIDDEN_SUFFIXES) for part in parts)
-        or any(":" in part or "\\" in part for part in parts)
+        or any(
+            part.lower() in FORBIDDEN_NAMES or part.lower().startswith(".env.")
+            for part in parts
+        )
+        or any(
+            part.endswith((".", " "))
+            or any(c in '<>:"/\\|?*' or ord(c) < 32 for c in part)
+            for part in parts
+        )
+        or any(
+            re.fullmatch(
+                r"(?:CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|COM[1-9¹²³]|LPT[1-9¹²³])",
+                part.split(".", 1)[0],
+                re.IGNORECASE,
+            )
+            for part in parts
+        )
     ):
         raise ValueError("FORBIDDEN_PAYLOAD_PATH")
 
@@ -96,7 +161,13 @@ def files_in(directory: Path) -> list[tuple[Path, Path]]:
         raise ValueError("SOURCE_DIRECTORY_MISSING")
     results: list[tuple[Path, Path]] = []
     total = 0
-    for base, dirs, filenames in os.walk(directory, followlinks=False):
+
+    def walk_error(error):
+        raise error
+
+    for base, dirs, filenames in os.walk(
+        directory, followlinks=False, onerror=walk_error
+    ):
         parent = Path(base)
         guard_path(parent)
         for dirname in dirs:
@@ -116,10 +187,24 @@ def files_in(directory: Path) -> list[tuple[Path, Path]]:
 
 def no_case_collisions(paths: list[str]) -> None:
     seen: set[str] = set()
+    directories: set[str] = set()
+    prefixes: dict[str, str] = {}
     for name in paths:
+        safe_component(Path(name))
         folded = name.casefold()
-        if folded in seen:
+        if folded in seen or folded in directories:
             raise ValueError("CASE_COLLISION")
+        parts = name.split("/")
+        for length in range(1, len(parts) + 1):
+            prefix = "/".join(parts[:length])
+            key = prefix.casefold()
+            if key in prefixes and prefixes[key] != prefix:
+                raise ValueError("CASE_COLLISION")
+            prefixes[key] = prefix
+            if length < len(parts):
+                if key in seen:
+                    raise ValueError("CASE_COLLISION")
+                directories.add(key)
         seen.add(folded)
 
 
@@ -134,7 +219,8 @@ def read_version(repo: Path) -> str:
         or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version)
         or bundle.get("resources", {}).get(
             "../../../artifacts/sidecar/Rigarus.Sidecar/"
-        ) != "sidecar/"
+        )
+        != "sidecar/"
         or bundle.get("windows", {}).get("webviewInstallMode", {}).get("type")
         != "offlineInstaller"
     ):
@@ -175,7 +261,9 @@ def instructions() -> dict[str, str]:
 
 def verify_archive(archive: Path, expected: dict[str, tuple[int, str]]) -> None:
     with zipfile.ZipFile(archive) as zipped:
-        entries = [item for item in zipped.infolist() if not item.is_dir()]
+        entries = zipped.infolist()
+        if any(item.is_dir() for item in entries):
+            raise ValueError("ZIP_UNEXPECTED_DIRECTORY")
         if len(entries) != len(expected):
             raise ValueError("ZIP_ENTRY_COUNT")
         names = [item.filename for item in entries]
@@ -243,7 +331,9 @@ def assemble(
         name.startswith("_internal/") for name in names
     ):
         raise ValueError("INCOMPLETE_ONEDIR_SIDECAR")
-    stamp = [path for path, relative in entries if relative.name == "rigarus-build.json"]
+    stamp = [
+        path for path, relative in entries if relative.name == "rigarus-build.json"
+    ]
     if len(stamp) != 1:
         raise ValueError("SIDECAR_STAMP_COUNT")
     stamp_json = json.loads(stamp[0].read_text(encoding="utf-8"))
@@ -255,6 +345,13 @@ def assemble(
     total = sum(path.stat().st_size for path, _ in entries) + app.stat().st_size
     if total > MAX_BYTES:
         raise ValueError("PACKAGE_SIZE")
+    snapshots = {
+        relative.as_posix(): (path.stat().st_size, digest(path))
+        for path, relative in entries
+    }
+    if snapshots[SIDECAR_NAME][1] != sidecar_sha256 or digest(app) != desktop_sha256:
+        raise ValueError("INPUT_CONTENT_CHANGED")
+    app_snapshot = (app.stat().st_size, desktop_sha256)
     # Complete input validation before making the new output.
     guard_path(allowed_parent)
     allowed_parent.mkdir(parents=True, exist_ok=True)
@@ -262,21 +359,30 @@ def assemble(
     payload = output / PAYLOAD_NAME
     payload.mkdir(exist_ok=False)
     shutil.copy2(app, payload / APP_NAME)
+    if (
+        (payload / APP_NAME).stat().st_size,
+        digest(payload / APP_NAME),
+    ) != app_snapshot:
+        raise ValueError("STAGED_INPUT_MISMATCH")
     copied = payload / "sidecar"
     copied.mkdir()
     for path, relative in entries:
         target = copied / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(path, target)
+        if (target.stat().st_size, digest(target)) != snapshots[relative.as_posix()]:
+            raise ValueError("STAGED_INPUT_MISMATCH")
     for name, body in instructions().items():
         (payload / name).write_text(body, encoding="utf-8", newline="\n")
     inventory = []
     for path, relative in files_in(payload):
-        inventory.append({
-            "path": relative.as_posix(),
-            "size": path.stat().st_size,
-            "sha256": digest(path),
-        })
+        inventory.append(
+            {
+                "path": relative.as_posix(),
+                "size": path.stat().st_size,
+                "sha256": digest(path),
+            }
+        )
     manifest = {
         "format": "rigarus-portable-staging-v1",
         "version": version,
@@ -292,7 +398,8 @@ def assemble(
     }
     (payload / "portable-manifest.json").write_text(
         json.dumps(manifest, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
-        encoding="utf-8", newline="\n"
+        encoding="utf-8",
+        newline="\n",
     )
     staged = files_in(payload)
     names = [p.as_posix() for _, p in staged]
@@ -303,14 +410,22 @@ def assemble(
     }
     zip_name = f"Rigarus-Dispatch-v{version}-Windows-x64-Portable.zip"
     archive = output / zip_name
-    with zipfile.ZipFile(archive, mode="x", compression=zipfile.ZIP_DEFLATED,
-                         compresslevel=6, allowZip64=True) as zipped:
+    with zipfile.ZipFile(
+        archive,
+        mode="x",
+        compression=zipfile.ZIP_DEFLATED,
+        compresslevel=6,
+        allowZip64=True,
+    ) as zipped:
         for name in sorted(expected, key=str.casefold):
             source = payload / Path(name).relative_to(PAYLOAD_NAME)
             info = zipfile.ZipInfo(name, (1980, 1, 1, 0, 0, 0))
             info.compress_type = zipfile.ZIP_DEFLATED
             info.create_system = 0
-            with source.open("rb") as stream, zipped.open(info, "w", force_zip64=True) as dest:
+            with (
+                source.open("rb") as stream,
+                zipped.open(info, "w", force_zip64=True) as dest,
+            ):
                 shutil.copyfileobj(stream, dest, 1024 * 1024)
     verify_archive(archive, expected)
     archive_sha = digest(archive)
@@ -330,10 +445,17 @@ def assemble(
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--assemble", action="store_true",
-                        help="Explicit opt-in; only stages already built files.")
-    parser.add_argument("--output", required=True, type=Path,
-                        help="Fresh direct child under repo artifacts/portable/")
+    parser.add_argument(
+        "--assemble",
+        action="store_true",
+        help="Explicit opt-in; only stages already built files.",
+    )
+    parser.add_argument(
+        "--output",
+        required=True,
+        type=Path,
+        help="Fresh direct child under repo artifacts/portable/",
+    )
     parser.add_argument("--source-commit", required=True)
     parser.add_argument("--desktop-sha256", required=True)
     parser.add_argument("--sidecar-sha256", required=True)
@@ -343,8 +465,10 @@ def main() -> int:
     try:
         result = assemble(
             Path(__file__).resolve().parents[1],
-            args.output, args.source_commit,
-            args.desktop_sha256, args.sidecar_sha256,
+            args.output,
+            args.source_commit,
+            args.desktop_sha256,
+            args.sidecar_sha256,
         )
     except (OSError, ValueError, zipfile.BadZipFile, UnicodeError, KeyError) as exc:
         print(f"BLOCKED: {type(exc).__name__}: {exc}", file=sys.stderr)
