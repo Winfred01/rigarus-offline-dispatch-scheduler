@@ -220,7 +220,9 @@ class ObservationTests(unittest.TestCase):
         self.assertTrue(output.poisoned)
         self.assertTrue(output.queue.empty())
         self.assertEqual(self.calls, [("Cancel", 123)])
-        self.assertEqual(output.observation["cancellations"][0]["origin"], "send")\n\n    def test_first_failure_then_close_success_keeps_both_raw_results(self):
+        self.assertEqual(output.observation["cancellations"][0]["origin"], "send")
+
+    def test_first_failure_then_close_success_keeps_both_raw_results(self):
         output = self.output((False, True))
         with patch.object(lab.ctypes, "get_last_error", side_effect=(1168, 0)):
             output._cancel("send")
@@ -264,5 +266,8 @@ class ObservationTests(unittest.TestCase):
         self.assertTrue(output.observation["cleanup"]["handle_close_succeeded"])
         self.assertIsNone(output.observation["cleanup"]["handle_close_error"])
         self.assertTrue(output.observation["thread_exited"])
-        self.assertEqual(output.cancel_result, 1168)\n\n\nif __name__ == "__main__":
+        self.assertEqual(output.cancel_result, 1168)
+
+
+if __name__ == "__main__":
     unittest.main()
