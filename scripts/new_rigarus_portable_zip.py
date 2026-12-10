@@ -190,6 +190,8 @@ def no_case_collisions(paths: list[str]) -> None:
     directories: set[str] = set()
     prefixes: dict[str, str] = {}
     for name in paths:
+        if "\\" in name or any(part in ("", ".", "..") for part in name.split("/")):
+            raise ValueError("FORBIDDEN_PAYLOAD_PATH")
         safe_component(Path(name))
         folded = name.casefold()
         if folded in seen or folded in directories:
@@ -336,7 +338,9 @@ def assemble(
     ]
     if len(stamp) != 1:
         raise ValueError("SIDECAR_STAMP_COUNT")
-    stamp_json = json.loads(stamp[0].read_text(encoding="utf-8"))
+    stamp_bytes = stamp[0].read_bytes()
+    stamp_sha256 = hashlib.sha256(stamp_bytes).hexdigest()
+    stamp_json = json.loads(stamp_bytes.decode("utf-8", errors="strict"))
     if (
         stamp_json.get("build_commit") != source_commit
         or stamp_json.get("application_version") != version
@@ -349,7 +353,11 @@ def assemble(
         relative.as_posix(): (path.stat().st_size, digest(path))
         for path, relative in entries
     }
-    if snapshots[SIDECAR_NAME][1] != sidecar_sha256 or digest(app) != desktop_sha256:
+    if (
+        snapshots[SIDECAR_NAME][1] != sidecar_sha256
+        or digest(app) != desktop_sha256
+        or snapshots[stamp[0].relative_to(sidecar).as_posix()][1] != stamp_sha256
+    ):
         raise ValueError("INPUT_CONTENT_CHANGED")
     app_snapshot = (app.stat().st_size, desktop_sha256)
     # Complete input validation before making the new output.
