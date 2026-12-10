@@ -26,3 +26,137 @@ Fetched main `09330b9f71fc41d665ef93ed8a383a4aa1532273` and owner comments #167 
 5. No auto merge / tag / GitHub Release; preserve `v0.1.0-preview.1` NSIS asset and existing frozen S3 evidence / customer data.
 
 `migration_allowed=false`, `preparation_allowed=false`, `Verified Quiescent=false`; Descriptor NOT GENERATED; S3-A NOT RUN.
+
+## Windows engineering verification — December9 continuation
+
+**Current outcome: synthetic file engineering PASS with 2 explicit SKIP;
+real product ZIP assembly BLOCKED; Windows portable execution NOT RUN.**
+This section supersedes the earlier authoring-time NOT RUN statements only for
+the checks actually executed below. It does not qualify a customer preview.
+
+### Source, authority and environment
+
+- Latest fetched main: `09330b9f71fc41d665ef93ed8a383a4aa1532273`.
+  Original Draft219 head: `3f1b01505c64d690c5a4645921d9a6346e583835`.
+- Design continuation `ff6210d`; RED regression commit `9d87564`;
+  repaired/formatted script and tests `6a0f79444db26c845e6f0f8a0e1be6e03fe7907e`;
+  narrow privacy-path integration `87238d9a2c6960a786d32e691f68f11c13b7f7b9`.
+  Later evidence-only commits do not change these measured script bytes.
+- User expressly authorized this same-PR Windows synthetic verification and minimal
+  fixes; conditional file-only staging requires independently reviewed matching
+  artifacts. This is not release, database or native-execution permission.
+- Existing independent worktree; main/user changes, frozen7bfed63, old artifacts
+  and evidence untouched. No duplicate PR. Windows11 x64 build26200, NTFS,
+  administrator=False, existing Python3.13.7, assertions enabled/optimization0.
+  PYTHONHOME/PYTHONPATH/PYTHONOPTIMIZE unset. Ruff0.15.6.
+  No tool/dependency install, restore/update, application build or runtime change.
+
+### Actual failures preserved, then fixes
+
+1. Original command `python -m unittest discover -s scripts -p test_portable_zip.py -v`
+   on the exact original head: **14 run / 11 PASS / 1 ERROR / 2 SKIP**, exit1.
+   Missing-EXE fixture failed in its own digest helper before reaching the
+   packager. Pins are now captured before fixture mutation; the strict expected
+   refusal remains unchanged.
+2. Regression-first expanded suite against unchanged packager: **20 methods /
+   15 failing assertion records (including subtests) / 0 errors / 2 SKIP**, exit1.
+   It demonstrated env/journal/diagnostic leakage by filename, Windows directory
+   aliases/file-directory conflict, reserved/trailing/control path components,
+   ignored traversal errors, extra ZIP directories and copied-byte drift.
+3. Minimal file-only repairs preserve failure outputs, reject those cases,
+   snapshot every Sidecar input plus pinned desktop bytes, and check each copied
+   file against the snapshot before archive creation. Missing/dangling reparse
+   metadata is checked with lstat; hardlinks refuse. No payload input is executed.
+   Inputs must remain quiescent and trusted; these checks are not an OS exclusion
+   protocol against arbitrary hostile concurrent writers.
+4. Original staged privacy scan actually **FAIL**ed: the two new scripts/*.py
+   paths were outside its .ps1-only automation rule. Added only the two exact
+   reviewed filenames; no general Python-script exemption, no secret-scan change.
+   Exact allowed/denied probes: **8/8 PASS**. The actual staged scan then passed
+   **798 paths**.
+
+### Current synthetic results and limitations
+
+Final reviewed command: **31 methods / 29 PASS / 0 FAIL / 0 ERROR / 2 SKIP**,
+exit0, 1.148s on repaired source. Includes real disk ZIP creation and fresh
+synthetic extraction; every member byte hash, size and manifest entry is checked.
+Fake PE headers and a fake DLL are fixtures, never runnable acceptance evidence.
+
+- SKIP: this NTFS directory cannot represent two case-distinct filenames.
+  Pure string tests independently reject full-path and directory-prefix aliases.
+- SKIP: real Symlink creation unavailable in this execution context; permissions
+  unchanged. Reparse, ancestor, dangling-reparse and hardlink tests use mocked
+  metadata and **do not qualify real junction/link behavior**.
+- Audit hooks reject subprocess/socket/OS-exec/SQLite actions during the suite;
+  no forbidden action was attempted. Product EXE/Sidecar/Worker starts=0;
+  CIM/S3/SQLite connection/Backup/DDL/Construct=0.
+- Ruff check/format, Python AST, strict UTF-8, PowerShell parser, Git diff check
+  and staged privacy PASS. No relative Markdown link added by this continuation.
+  No broad unittest, full Windows CI, GUI, offline VM or installer execution.
+  Existing main CI361 was in progress at observation; no CI was started/retried
+  by this task. [skip ci] preserves the bounded test scope.
+
+### Measured script/runtime identities
+
+| Input | SHA256 |
+|---|---|
+| Original packager | `58d2255fe2647d406423829ff936fb374c96c89f4b07357a7ed78fe579bbcbc3` |
+| Original tests | `e8e29cf218c777a07256237d4344b8398f2ff037e63bc528100eafc3fc0a8a01` |
+| Repaired packager | `4b3261d45b63e1b3f9cfc80bced2a673cea5a7f5d28f2c028cc16cc84ce75b0d` |
+| Final tests | `d74bde47280b0d30ccecbd0fe249d77dbe02ac8b69f91194ed61a66db0d0117d` |
+| Narrowly amended privacy scanner | `331e15f2850d352d77dbcfba7dcac5bd249729fea196855821505596e1a37d4b` |
+| Existing Python venv Launcher | `200d001707ed494066ef00e31e38330e32490c2a74a450ca5d66d2179396fd0e` |
+| Existing Base Interpreter | `d932e5e2f324d57f392e8fd063dcf6d0185be8a664c57c6d24e7762ed02c28ca` |
+
+### Read-only product artifact inspection — not a new candidate
+
+Bounded scan of standard existing checkout build paths found38 desktop EXEs.
+Only6 had a single readable adjacent Sidecar stamp;32 remain unobserved/missing
+under that check. No observed stamp matched current main09330b9 or baseline012fda4.
+Four most recent standard-path desktop/Sidecar pairs were hashed read-only.
+Timestamps are observations, not source/build proof. This does not claim an
+exhaustive search of every private directory or independently attest desktop code.
+
+Most recent observed standard-path sample (historical version0.1.0):
+Sidecar stamp claims `9232da99d5867aca593fd8364f74ae0edc3fb64f`;
+desktop size12,104,704 bytes. No independent desktop-to-source chain was found.
+
+| Historical sample | Actual SHA256 |
+|---|---|
+| Desktop EXE | `50f9f9b3f7f3c88aae42cf3107c0ba9e1398b4f78a0e6292b87328b29ed4d23a` |
+| Sidecar EXE | `2345df1e87c4775177d0cf174e906f82a0bad8972f11e343eadfce779705333a` |
+| Build stamp | `11c90c36a0bd50a6866174015253325b1ebd115f97c78c086ad73212705523d6` |
+| SQLite DLL (not loaded) | `e8f3655d8abce668ff7dc3811167f1a85e08704ba03c51515cacf02d0be21e7b` |
+| SQLite PYD (not loaded) | `1f79bc24e1736dcbe487e711ae04b19fbd19498818be46010d862912d83df1c2` |
+| Required base_library.zip | `9a486def4189a21721dcdb3a0866c3c08fc26182c18e371bb04339cee7a84bf6` |
+
+**Real candidate assembly=0, BLOCKED. No new product ZIP SHA exists.** Known second
+blocker: existing Sidecar needs _internal/base_library.zip, which the original
+blanket .zip rule rejects. It was not silently omitted or allowed. A follow-up
+review must define a narrowly scoped, provenance/hash-bound runtime-resource
+exception and malformed-archive/privacy tests. PEM resources likewise remain
+blocked pending specific review. No existing DLL/archive was replaced or inspected
+by execution. The packager is not yet capable of staging a normal complete
+PyInstaller package under the current blanket archive policy.
+
+### Preserved product boundaries and next approvals
+
+main.rs resolves sidecar/Rigarus.Sidecar.exe through BaseDirectory::Resource;
+the staged relative layout matches that source contract, **native proof NOT RUN**.
+Default data is LocalAppData/RigarusDispatch/data/rigarus.db; the existing explicit
+smoke-data override is unchanged. Moving ZIP does not migrate that database.
+NSIS offlineInstaller does not bundle/install WebView2 in the standalone ZIP.
+No OS setting, environment override, data path or product source changed.
+
+Next: review this same Draft and the exact runtime-resource allowlist follow-up;
+then approve a matching locked Windows build/source/complete-file provenance and
+one fresh file-only candidate assembly. A separate standard-user isolated native/
+offline/no-tools/WebView2-present-and-absent/data-reopen/move/upgrade acceptance
+scope is required afterward. Preserve functional-first #168→#169→#175→real
+scheduling/history/export order and a distinct final Release decision.
+No automatic merge, public ZIP, Release or follow-on native task.
+
+Raw logs, temporary/private paths and artifact inventories remain local.
+Historical failures and all old guards/packages unchanged; no new221-file
+verification is claimed. All three global flags remain false; Descriptor NOT
+GENERATED; S3-A NOT RUN. Stop for human review.
