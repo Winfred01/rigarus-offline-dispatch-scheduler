@@ -10,6 +10,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 
 import new_rigarus_portable_zip as portable
@@ -50,6 +51,8 @@ class PortableZipSynthetic(unittest.TestCase):
         self.sideexe = self.sidecar / "Rigarus.Sidecar.exe"
         fake_pe(self.app)
         fake_pe(self.sideexe)
+        self.app_sha = portable.digest(self.app)
+        self.side_sha = portable.digest(self.sideexe)
         self.internal = self.sidecar / "_internal"
         self.internal.mkdir()
         (self.internal / "rigarus-build.json").write_text(
@@ -62,7 +65,7 @@ class PortableZipSynthetic(unittest.TestCase):
     def run_packager(self, out: Path | None = None) -> dict:
         return portable.assemble(
             self.repo, out or self.out, COMMIT,
-            portable.digest(self.app), portable.digest(self.sideexe),
+            self.app_sha, self.side_sha,
         )
 
     def test_valid_synthetic_package_layout_hash_and_labels(self):
@@ -92,8 +95,83 @@ class PortableZipSynthetic(unittest.TestCase):
         self.assertEqual(result["files_verified"], len(files))
 
     def test_default_entry_is_opt_in_only(self):
-        self.assertTrue(portable.main.__code__.co_names)
+        argv = ["new_rigarus_portable_zip.py", "--output", str(self.out),
+                "--source-commit", COMMIT, "--desktop-sha256", self.app_sha,
+                "--sidecar-sha256", self.side_sha]
+        with patch.object(portable.sys, "argv", argv), patch.object(portable, "assemble") as call:
+            with self.assertRaises(SystemExit) as refusal:
+                portable.main()
+            self.assertEqual(refusal.exception.code, 2)
+            call.assert_not_called()
         self.assertFalse((self.repo / "artifacts/portable").exists())
+
+    def test_env_journal_and_diagnostic_artifacts_refused(self):
+        for number, relative in enumerate((
+            "_internal/.env.production", "_internal/customer.db-journal",
+            "diagnostics/trace.json", "_internal/credentials.json",
+            "_internal/id_rsa", "recovery/pending.json",
+        )):
+            path = self.sidecar / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"SYNTHETIC_PRIVATE_ONLY")
+            output = self.out.with_name(f"privacy-{number}")
+            try:
+                with self.subTest(relative=relative), self.assertRaisesRegex(
+                    ValueError, "FORBIDDEN_PAYLOAD_PATH"
+                ):
+                    self.run_packager(output)
+                self.assertFalse(output.exists())
+            finally:
+                path.unlink()
+
+    def test_windows_ambiguous_components_refused(self):
+        for value in ("CON.txt", "nul", "COM1.dll", "LPT1", "file.", "file ",
+                      "unsafe|name", "unsafe\x01name"):
+            with self.subTest(value=repr(value)), self.assertRaisesRegex(
+                ValueError, "FORBIDDEN_PAYLOAD_PATH"
+            ):
+                portable.safe_component(Path(value))
+
+    def test_directory_case_aliases_and_file_directory_conflict_refused(self):
+        for names in (["A/first.dll", "a/second.dll"], ["a", "a/nested.dll"]):
+            with self.subTest(names=names), self.assertRaisesRegex(ValueError, "CASE_COLLISION"):
+                portable.no_case_collisions(names)
+
+    def test_zip_readback_refuses_even_extra_directory_entries(self):
+        result = self.run_packager()
+        archive = self.out / result["zip"]
+        with zipfile.ZipFile(archive) as zipped:
+            expected = {info.filename: (info.file_size, hashlib.sha256(zipped.read(info)).hexdigest())
+                        for info in zipped.infolist()}
+        with zipfile.ZipFile(archive, "a") as zipped:
+            zipped.writestr("../SYNTHETIC_ESCAPE/", "")
+        with self.assertRaisesRegex(ValueError, "ZIP_UNEXPECTED_DIRECTORY"):
+            portable.verify_archive(archive, expected)
+
+    def test_copy_cannot_silently_change_pinned_desktop_bytes(self):
+        original = portable.shutil.copy2
+
+        def tamper(source, target, *args, **kwargs):
+            result = original(source, target, *args, **kwargs)
+            if Path(target).name == portable.APP_NAME:
+                Path(target).write_bytes(b"SYNTHETIC_TAMPER")
+            return result
+
+        with patch.object(portable.shutil, "copy2", side_effect=tamper):
+            with self.assertRaisesRegex(ValueError, "STAGED_INPUT_MISMATCH"):
+                self.run_packager()
+        self.assertTrue(self.out.exists())  # Failed evidence must remain.
+        self.assertEqual(list(self.out.glob("*.zip")), [])
+
+    def test_walk_permission_error_cannot_omit_input_files(self):
+        def denied_walk(_root, *, followlinks, onerror=None):
+            if onerror is not None:
+                onerror(PermissionError("SYNTHETIC_DENIED"))
+            return iter(())
+
+        with patch.object(portable.os, "walk", side_effect=denied_walk):
+            with self.assertRaisesRegex(PermissionError, "SYNTHETIC_DENIED"):
+                portable.files_in(self.sidecar)
 
     def test_missing_compiled_app_rejected_without_output(self):
         self.app.unlink()
