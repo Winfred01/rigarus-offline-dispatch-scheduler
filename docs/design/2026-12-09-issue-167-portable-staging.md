@@ -1,5 +1,38 @@
 # #167 — First portable ZIP: isolated staging-tool design
 
+## Windows engineering continuation (December9, before repairs)
+
+Live main09330b9f71fc41d665ef93ed8a383a4aa1532273; Draft219 exact source
+3f1b01505c64d690c5a4645921d9a6346e583835. Only this PR is open; no existing
+portable verification worktree was found. Read root AGENTS, project plan,
+delivery playbook, decisions, checklist, Issue167 and its three comments,
+actual packager/tests, Cargo/Tauri config and main.rs data/resource resolution.
+User explicitly permits synthetic file tests and fixes in this same PR, plus
+read-only artifact provenance checks. No UI, app build/launch or database scope.
+
+Original actual Windows11 build26200/Python3.13.7 result: 14 methods, 11 PASS,
+1 ERROR, 2 SKIP, exit1. Missing-EXE test computes a digest after deleting the
+fixture, so it never reaches assemble. Case-collision setup cannot create two
+case-distinct files on this NTFS directory; symlink creation is unavailable.
+Keep those observations and permissions unchanged.
+
+Plan: preserve existing input pins before fixture deletion; first add RED
+regressions for sensitive env/journal/diagnostic paths, Windows component aliases,
+ZIP directory injection, missed traversal errors and copied-byte drift. Repair
+only file-level validation/copy/readback. Test reparse/ancestor/hardlink refusal
+with metadata mocks where real link setup is unavailable; do not label mocks as
+native link qualification. Improve default opt-in test by invoking main with
+synthetic arguments and a mocked assemble callback. Extract only synthetic ZIPs
+into fresh temporary directories and compare bytes. Do not relax PEM filters.
+
+After green, measure exact script/test hashes and run Ruff/format/AST/UTF8,
+diff and staged privacy. Then read existing artifact metadata/hashes without
+executing EXEs or loading SQLite. Actual candidate assembly is conditional on
+independent matched-source provenance and explicit file-assembly scope; otherwise
+BLOCKED. Current S3 lab Sidecars must not substitute for a matched desktop pair.
+No new PR, dependency/workflow change, general test discovery or real runtime
+experiment. Existing frozen7bfed63 and evidence are never written.
+
 ## Current inspected baseline and decision authority
 - Owner request (December9): continue toward **first unpack-and-run Windows x64 ZIP** for Rigarus. This is **engineering preparation**, not permission to ship unfinished product or publish any asset.
 - Starting fetched main: `09330b9f71fc41d665ef93ed8a383a4aa1532273` (PR #215/#217/#218 have merged). Use isolated `codex/issue-167-portable-staging` branch; don't change main, user worktrees or frozen 7bfed63b S3 artifacts.
