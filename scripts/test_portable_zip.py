@@ -1,0 +1,198 @@
+"""#167 isolated synthetic file-only ZIP packaging checks, never execute EXEs.
+
+Uses tiny fake PE headers; not evidence that Rigarus works on Windows.
+Run explicitly: python -m unittest discover -s scripts -p test_portable_zip.py -v
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+import tempfile
+import unittest
+import zipfile
+
+import new_rigarus_portable_zip as portable
+
+
+COMMIT = "a" * 40
+
+
+def fake_pe(path: Path, machine: int = 0x8664) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    image = bytearray(512)
+    image[:2] = b"MZ"
+    image[60:64] = (128).to_bytes(4, "little")
+    image[128:132] = b"PE\x00\x00"
+    image[132:134] = machine.to_bytes(2, "little")
+    path.write_bytes(image)
+
+
+class PortableZipSynthetic(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.repo = Path(self.tmp.name) / "repo"
+        (self.repo / ".git").mkdir(parents=True)
+        config = self.repo / "src/Rigarus.Tauri/src-tauri/tauri.conf.json"
+        config.parent.mkdir(parents=True)
+        config.write_text(json.dumps({
+            "version": "0.1.0",
+            "bundle": {
+                "resources": {
+                    "../../../artifacts/sidecar/Rigarus.Sidecar/": "sidecar/"
+                },
+                "windows": {"webviewInstallMode": {"type": "offlineInstaller"}},
+            },
+        }), encoding="utf-8")
+        self.app = self.repo / "src/Rigarus.Tauri/src-tauri/target/release/rigarus-dispatch.exe"
+        self.sidecar = self.repo / "artifacts/sidecar/Rigarus.Sidecar"
+        self.sideexe = self.sidecar / "Rigarus.Sidecar.exe"
+        fake_pe(self.app)
+        fake_pe(self.sideexe)
+        self.internal = self.sidecar / "_internal"
+        self.internal.mkdir()
+        (self.internal / "rigarus-build.json").write_text(
+            json.dumps({"application_version": "0.1.0", "build_commit": COMMIT}),
+            encoding="utf-8",
+        )
+        (self.internal / "python313.dll").write_bytes(b"SYNTHETIC_DLL_NOT_REAL")
+        self.out = self.repo / "artifacts/portable/candidate-1"
+
+    def run_packager(self, out: Path | None = None) -> dict:
+        return portable.assemble(
+            self.repo, out or self.out, COMMIT,
+            portable.digest(self.app), portable.digest(self.sideexe),
+        )
+
+    def test_valid_synthetic_package_layout_hash_and_labels(self):
+        result = self.run_packager()
+        self.assertEqual(result["status"], "STATIC_PACKAGE_ONLY")
+        self.assertFalse(result["public_release"])
+        self.assertEqual(result["runtime_acceptance"], "NOT_RUN")
+        zippath = self.out / result["zip"]
+        self.assertEqual(portable.digest(zippath), result["zip_sha256"])
+        self.assertEqual((self.out / "SHA256SUMS.txt").read_text(encoding="ascii"),
+                         f"{result['zip_sha256']}  {result['zip']}\n")
+        with zipfile.ZipFile(zippath) as zipped:
+            files = set(zipped.namelist())
+            self.assertIn("Rigarus Dispatch/Rigarus Dispatch.exe", files)
+            self.assertIn("Rigarus Dispatch/sidecar/Rigarus.Sidecar.exe", files)
+            self.assertIn("Rigarus Dispatch/sidecar/_internal/rigarus-build.json", files)
+            self.assertIn("Rigarus Dispatch/START-HERE.zh-CN.txt", files)
+            self.assertIn("Rigarus Dispatch/START-HERE.en.txt", files)
+            manifest = json.loads(zipped.read("Rigarus Dispatch/portable-manifest.json"))
+            self.assertFalse(manifest["release_authorized"])
+            self.assertFalse(manifest["runtime_webview2_bundled"])
+            self.assertEqual(manifest["desktop_binary_source_provenance"],
+                             "NotCryptographicallyEstablished")
+            self.assertNotIn("SYNTHETIC_DLL_NOT_REAL", str(manifest))
+            self.assertIn("WebView2 Runtime", zipped.read(
+                "Rigarus Dispatch/START-HERE.en.txt").decode("utf-8"))
+        self.assertEqual(result["files_verified"], len(files))
+
+    def test_default_entry_is_opt_in_only(self):
+        self.assertTrue(portable.main.__code__.co_names)
+        self.assertFalse((self.repo / "artifacts/portable").exists())
+
+    def test_missing_compiled_app_rejected_without_output(self):
+        self.app.unlink()
+        with self.assertRaises(ValueError):
+            self.run_packager()
+        self.assertFalse(self.out.exists())
+
+    def test_exe_hash_drift_rejected_without_output(self):
+        with self.assertRaisesRegex(ValueError, "DESKTOP_EXE_SHA_MISMATCH"):
+            portable.assemble(self.repo, self.out, COMMIT, "0" * 64,
+                              portable.digest(self.sideexe))
+        self.assertFalse(self.out.exists())
+
+    def test_sidecar_stamp_mismatch_rejected_without_output(self):
+        stamp = self.internal / "rigarus-build.json"
+        stamp.write_text(json.dumps({"application_version": "0.1.0",
+                                      "build_commit": "b" * 40}), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "SIDECAR_SOURCE_MISMATCH"):
+            self.run_packager()
+        self.assertFalse(self.out.exists())
+
+    def test_sidecar_wrong_arch_rejected_without_output(self):
+        fake_pe(self.sideexe, machine=0x14C)
+        with self.assertRaisesRegex(ValueError, "EXPECTED_PE_AMD64"):
+            self.run_packager()
+        self.assertFalse(self.out.exists())
+
+    def test_database_or_backup_artifact_rejected(self):
+        for relative in ("data/customer.db", "backups/source.bak",
+                         "_internal/profile.db-shm", "exports/report.xlsx"):
+            path = self.sidecar / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"SENSITIVE_SYNTHETIC_ONLY")
+            with self.subTest(relative=relative), self.assertRaisesRegex(
+                ValueError, "FORBIDDEN_PAYLOAD_PATH"
+            ):
+                self.run_packager()
+            self.assertFalse(self.out.exists())
+            path.unlink()
+
+    def test_existing_output_rejected_without_overwrite(self):
+        self.out.mkdir(parents=True)
+        witness = self.out / "witness.txt"
+        witness.write_text("UNCHANGED", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "NEW_IGNORED_OUTPUT_REQUIRED"):
+            self.run_packager()
+        self.assertEqual(witness.read_text(encoding="utf-8"), "UNCHANGED")
+
+    def test_destination_outside_ignored_root_rejected(self):
+        with self.assertRaisesRegex(ValueError, "NEW_IGNORED_OUTPUT_REQUIRED"):
+            self.run_packager(self.repo / "release-public")
+        self.assertFalse((self.repo / "release-public").exists())
+
+    def test_case_collision_rejected(self):
+        (self.internal / "TOOLS.DLL").write_bytes(b"A")
+        (self.internal / "tools.dll").write_bytes(b"B")
+        with self.assertRaisesRegex(ValueError, "CASE_COLLISION"):
+            self.run_packager()
+        self.assertFalse(self.out.exists())
+
+    def test_source_config_drift_rejected(self):
+        conf = self.repo / "src/Rigarus.Tauri/src-tauri/tauri.conf.json"
+        value = json.loads(conf.read_text(encoding="utf-8"))
+        value["bundle"]["resources"] = {}
+        conf.write_text(json.dumps(value), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "TAURI_PORTABLE_CONTRACT_CHANGED"):
+            self.run_packager()
+        self.assertFalse(self.out.exists())
+
+    def test_existing_symlink_in_sidecar_rejected(self):
+        other = self.repo / "private.txt"
+        other.write_text("SYNTHETIC_PRIVATE", encoding="utf-8")
+        link = self.sidecar / "linked.dll"
+        try:
+            link.symlink_to(other)
+        except (OSError, NotImplementedError):
+            self.skipTest("Symlink creation unavailable on this host")
+        with self.assertRaisesRegex(ValueError, "REPARSE_OR_LINK_NOT_ALLOWED"):
+            self.run_packager()
+        self.assertFalse(self.out.exists())
+
+    def test_zip_readback_detects_extra_member(self):
+        result = self.run_packager()
+        zippath = self.out / result["zip"]
+        with zipfile.ZipFile(zippath) as zipped:
+            expected = {
+                info.filename: (info.file_size,
+                                hashlib.sha256(zipped.read(info)).hexdigest())
+                for info in zipped.infolist()
+            }
+        with zipfile.ZipFile(zippath, "a") as zipped:
+            zipped.writestr("../SYNTHETIC_ESCAPE.txt", "NO")
+        with self.assertRaises(ValueError):
+            portable.verify_archive(zippath, expected)
+
+    def test_duplicate_case_insensitive_members_rejected(self):
+        with self.assertRaisesRegex(ValueError, "CASE_COLLISION"):
+            portable.no_case_collisions(["A/file.txt", "a/FILE.txt"])
+
+
+if __name__ == "__main__":
+    unittest.main()
