@@ -41,7 +41,9 @@ the checks actually executed below. It does not qualify a customer preview.
 - Design continuation `ff6210d`; RED regression commit `9d87564`;
   repaired/formatted script and tests `6a0f79444db26c845e6f0f8a0e1be6e03fe7907e`;
   narrow privacy-path integration `87238d9a2c6960a786d32e691f68f11c13b7f7b9`.
-  Later evidence-only commits do not change these measured script bytes.
+  Follow-up RED `1e60e47`; final executable script/test source
+  `81227f97022519d8cb4c43d8874809a353fe4397` also binds the reviewed stamp bytes
+  and rejects raw archive path aliases. Later report-only commits keep these bytes.
 - User expressly authorized this same-PR Windows synthetic verification and minimal
   fixes; conditional file-only staging requires independently reviewed matching
   artifacts. This is not release, database or native-execution permission.
@@ -74,11 +76,15 @@ the checks actually executed below. It does not qualify a customer preview.
    reviewed filenames; no general Python-script exemption, no secret-scan change.
    Exact allowed/denied probes: **8/8 PASS**. The actual staged scan then passed
    **798 paths**.
+5. Follow-up raw double-separator/dot/backslash aliases and stamp drift between
+   semantic read and snapshot:33 methods /4 failing assertion records /2 SKIP,
+   exit1 before repair. Final guards reject those aliases and require the snapshot
+   hash to match the exact strict-UTF8 stamp bytes that supplied source/version.
 
 ### Current synthetic results and limitations
 
-Final reviewed command: **31 methods / 29 PASS / 0 FAIL / 0 ERROR / 2 SKIP**,
-exit0, 1.148s on repaired source. Includes real disk ZIP creation and fresh
+Final reviewed command: **33 methods / 31 PASS / 0 FAIL / 0 ERROR / 2 SKIP**,
+exit0, 1.209s on repaired source. Includes real disk ZIP creation and fresh
 synthetic extraction; every member byte hash, size and manifest entry is checked.
 Fake PE headers and a fake DLL are fixtures, never runnable acceptance evidence.
 
@@ -102,8 +108,8 @@ Fake PE headers and a fake DLL are fixtures, never runnable acceptance evidence.
 |---|---|
 | Original packager | `58d2255fe2647d406423829ff936fb374c96c89f4b07357a7ed78fe579bbcbc3` |
 | Original tests | `e8e29cf218c777a07256237d4344b8398f2ff037e63bc528100eafc3fc0a8a01` |
-| Repaired packager | `4b3261d45b63e1b3f9cfc80bced2a673cea5a7f5d28f2c028cc16cc84ce75b0d` |
-| Final tests | `d74bde47280b0d30ccecbd0fe249d77dbe02ac8b69f91194ed61a66db0d0117d` |
+| Repaired packager | `734c3a9102df954e71ae47553c559e6562cc7d9ee2ab6613a221c68175e6f00b` |
+| Final tests | `1fd40ac4181434ce864706f22e06a09cda40265d2fb80bb7e42fdc2fa55d518c` |
 | Narrowly amended privacy scanner | `331e15f2850d352d77dbcfba7dcac5bd249729fea196855821505596e1a37d4b` |
 | Existing Python venv Launcher | `200d001707ed494066ef00e31e38330e32490c2a74a450ca5d66d2179396fd0e` |
 | Existing Base Interpreter | `d932e5e2f324d57f392e8fd063dcf6d0185be8a664c57c6d24e7762ed02c28ca` |
