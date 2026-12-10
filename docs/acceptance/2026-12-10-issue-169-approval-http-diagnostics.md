@@ -15,7 +15,7 @@ was created or prepared.
 | File | Bytes | SHA256 |
 |---|---:|---|
 | `scripts/Collect-CimEvidenceOnce.ps1` | 29923 | `8b81b25656262caed9082b1ace589adef37ef672ceebdedc05126055793c49b6` |
-| `scripts/Test-Collect-CimEvidenceOnce.ps1` | 36790 | `45b49603f24e326272f9acf2addac53361e155e75914b7c27a2c85f709400e81` |
+| `scripts/Test-Collect-CimEvidenceOnce.ps1` | 42692 | `7cb08cb75c2eb89cf9c76521cd1bdd8e7702ae7dc2a6248986ec0d89d73bd24e` |
 | `scripts/SafeEvidence.ps1` unchanged | 15991 | `057cc74c1131284976c1d3dfbcc3945488d8f7c941c5797910b8c350ead6dccb` |
 
 ## Design and implementation
@@ -90,3 +90,71 @@ phase, existing five-second timeout, allowed bounded fields above, exact
 execution environment, no CIM/Worker/SQLite/Construct, and a fresh evidence
 destination plus explicit UTC window. This report does not sign or issue that
 authorization.
+
+## PR #221 review correction and bounded CI diagnosis
+
+A fresh GitHub fetch after the prior report showed PR #221 was already merged
+at `5c0e8016099167064025831dc6ffd9b68e194ba7` (merge time 2026-12-10T10:47:14Z).
+The earlier Draft-state description records the state when that report was
+written; it was not a claim that the PR remained open. The current changes are
+therefore prepared as the minimum follow-up Draft PR against the current main.
+No merge was performed in this follow-up.
+
+Regression-first evidence on PowerShell 7.6.9 Core, using the same pure Mock
+suite against unchanged main Collector bytes, then the corrected Collector:
+
+| Stage | Total | PASS | FAIL | Live HTTP / CIM |
+|---|---:|---:|---:|---:|
+| Unchanged main Collector + expanded regression suite (RED) | 113 | 107 | 6 | 0 / 0 |
+| Corrected Collector + same suite (GREEN) | 113 | 113 | 0 | 0 / 0 |
+
+The six RED cases were the three EvidenceStatus classifications, the two safe-fallback cases (oversize serialization and serializer failure), and arbitrary-enum rejection. Valid and undefined exact HttpRequestError enum checks are also covered. Existing authorization, resource-cleanup, query/reservation count, LatestId/source identity and AST regressions remain in the 113-case suite. `SafeEvidence.ps1` remains byte-for-byte
+unchanged. No `.local/cim-onequery-v1` directory was created.
+
+### Pipe failure evidence (separate; no pipe code changed)
+
+The original failed CI run is preserved:
+[run 48521555432](https://github.com/Winfred01/rigarus-offline-dispatch-scheduler/actions/runs/48521555432),
+job 149065305086, `test_real_full_pipe_deadline_cancels_only_own_io_and_cannot_retry`.
+It reported send cancellation success/error 0; close cancellation failure/error
+1168; I/O error 995; thread exited; handle close succeeded; observation_lost was
+false. The current `_cancel` implementation assigns every attempted cancellation
+to the scalar `cancel_result`, so a later close attempt can replace an earlier
+send result; the per-attempt observation list retains both values. The existing
+pure fake test explicitly asserts this overwrite behavior. Source inspection
+shows cancellation targets the retained handle for this object's output thread,
+whose process/thread identity was checked at construction. The failure log shows
+thread exit and handle release, so it contains no evidence of a leaked thread or
+unclosed handle. The 1168 result is consistent with a later cancel request
+finding no outstanding synchronous I/O; this is an inference from the API result
+and ordering, not a proven root cause. The failing real-pipe assertion and the
+separate fake test encode different expectations for the scalar field. No pipe
+assertion, timeout, cancellation, error handling, or production code was changed.
+
+### Follow-up CI
+
+A normal Windows CI run will be started on the follow-up Draft PR after the
+Collector changes. Its run URL, commit, full job results, test count and artifact
+status will be recorded here after completion. The earlier failure above will
+remain visible in this report. If the pipe test fails again, the follow-up stops
+with that separate evidence and no further pipe changes.
+
+```text
+migration_allowed=false
+preparation_allowed=false
+Verified Quiescent=false
+Descriptor NOT GENERATED
+S3-A NOT RUN
+```
+### Follow-up source identities
+
+| File | Bytes | SHA256 |
+|---|---:|---|
+| `scripts/Collect-CimEvidenceOnce.ps1` | 35346 | 011b219b382943e49494be96e194da1e1b2132c2bb9e15bc348a606117a840e3 |
+| `scripts/Test-Collect-CimEvidenceOnce.ps1` | 42692 | 7cb08cb75c2eb89cf9c76521cd1bdd8e7702ae7dc2a6248986ec0d89d73bd24e |
+| `scripts/SafeEvidence.ps1` (unchanged) | 15991 | `057cc74c1131284976c1d3dfbcc3945488d8f7c941c5797910b8c350ead6dccb` |
+
+The expanded suite retains all 103 previously passing authorization/resource
+regressions and adds the diagnostic status/bounds/type checks. Exact suite count
+is recorded above. This follow-up source identity is separate from the already
+consumed one-shot grant and cannot reuse it.

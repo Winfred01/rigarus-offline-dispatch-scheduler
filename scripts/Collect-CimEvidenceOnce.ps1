@@ -190,30 +190,100 @@ function Get-CimOnceHttpSafeProperty {
         return [pscustomobject]@{ Status='Observed'; Value=$v }
     } catch { return [pscustomobject]@{ Status='Unreadable'; Value=$null } }
 }
+function New-CimOnceHttpDiagnosticFallback {
+    return [pscustomobject][ordered]@{
+        HttpRequestStage='NotObserved'; ApprovalPhase='NotObserved'; Page='NotObserved';
+        HttpStatusCode='NotObserved'; HttpRequestError='NotObserved'; ExceptionType='NotObserved';
+        HResult='NotObserved'; InnerExceptionType='NotObserved'; InnerHResult='NotObserved';
+        ElapsedMilliseconds='NotObserved'; EvidenceStatus='Unreadable'
+    }
+}
+function ConvertTo-CimOnceBoundedHttpDiagnostic {
+    param($Candidate, [int]$MaxBytes=2048, [scriptblock]$Serializer)
+    $fallback=New-CimOnceHttpDiagnosticFallback
+    try {
+        if ($MaxBytes -lt 1) { return $fallback }
+        $MaxBytes=[Math]::Min(2048,$MaxBytes)
+        $allowed=@('HttpRequestStage','ApprovalPhase','Page','HttpStatusCode','HttpRequestError','ExceptionType','HResult','InnerExceptionType','InnerHResult','ElapsedMilliseconds','EvidenceStatus')
+        if ($null -eq $Candidate) { return $fallback }
+        $properties=@($Candidate.PSObject.Properties)
+        if ($properties.Count -ne $allowed.Count) { return $fallback }
+        foreach ($name in $allowed) { if ($null -eq $Candidate.PSObject.Properties[$name]) { return $fallback } }
+        if ($Candidate.HttpRequestStage -notin @('NotObserved','OwnerCommentGet','IssueCommentsPageGet') -or $Candidate.ApprovalPhase -notin @('NotObserved','Initial','Revalidate')) { return $fallback }
+        if ($Candidate.Page -ne 'NotObserved' -and ($Candidate.Page -isnot [int] -or $Candidate.Page -lt 1 -or $Candidate.Page -gt 5)) { return $fallback }
+        if ($Candidate.HttpRequestStage -eq 'OwnerCommentGet' -and $Candidate.Page -ne 'NotObserved') { return $fallback }
+        if ($Candidate.HttpRequestStage -eq 'IssueCommentsPageGet' -and $Candidate.Page -eq 'NotObserved') { return $fallback }
+        if ($Candidate.HttpStatusCode -ne 'NotObserved' -and ($Candidate.HttpStatusCode -isnot [int] -or $Candidate.HttpStatusCode -lt 100 -or $Candidate.HttpStatusCode -gt 599)) { return $fallback }
+        if ($Candidate.HttpRequestError -ne 'NotObserved') {
+            if ($Candidate.HttpRequestError -cnotmatch '^[A-Za-z][A-Za-z0-9_]{0,63}$') { return $fallback }
+            $errorType=[type]::GetType('System.Net.Http.HttpRequestError, System.Net.Http', $false); $parsed=$null
+            if ($null -eq $errorType -or -not [Enum]::TryParse($errorType,[string]$Candidate.HttpRequestError,[ref]$parsed) -or -not [Enum]::IsDefined($errorType,$parsed)) { return $fallback }
+        }
+        foreach ($name in @('ExceptionType','InnerExceptionType')) { if ($Candidate.$name -ne 'NotObserved' -and $Candidate.$name -cnotmatch '^[A-Za-z][A-Za-z0-9_.]{0,79}$') { return $fallback } }
+        foreach ($name in @('HResult','InnerHResult','ElapsedMilliseconds')) { if ($Candidate.$name -ne 'NotObserved' -and $Candidate.$name -isnot [long]) { return $fallback } }
+        foreach ($name in @('HResult','InnerHResult')) { if ($Candidate.$name -ne 'NotObserved' -and ($Candidate.$name -lt [int]::MinValue -or $Candidate.$name -gt [int]::MaxValue)) { return $fallback } }
+        if ($Candidate.ElapsedMilliseconds -ne 'NotObserved' -and ($Candidate.ElapsedMilliseconds -lt 0 -or $Candidate.ElapsedMilliseconds -gt 60000)) { return $fallback }
+        if ($Candidate.EvidenceStatus -notin @('Observed','PartiallyObserved','NotObserved','Unreadable')) { return $fallback }
+        $safe=[pscustomobject][ordered]@{
+            HttpRequestStage=$Candidate.HttpRequestStage; ApprovalPhase=$Candidate.ApprovalPhase; Page=$Candidate.Page
+            HttpStatusCode=$Candidate.HttpStatusCode; HttpRequestError=$Candidate.HttpRequestError; ExceptionType=$Candidate.ExceptionType
+            HResult=$Candidate.HResult; InnerExceptionType=$Candidate.InnerExceptionType; InnerHResult=$Candidate.InnerHResult
+            ElapsedMilliseconds=$Candidate.ElapsedMilliseconds; EvidenceStatus=$Candidate.EvidenceStatus
+        }
+        $json=if ($null -ne $Serializer) { & $Serializer $safe } else { ConvertTo-Json -InputObject $safe -Depth 2 -Compress -ErrorAction Stop }
+        if ($json -isnot [string]) { return $fallback }
+        $bytes=[Text.UTF8Encoding]::new($false,$true).GetByteCount($json)
+        if ($bytes -gt $MaxBytes) { return $fallback }
+        return $safe
+    } catch { return $fallback }
+}
 function New-CimOnceHttpDiagnostic {
-param($Failure,[string]$HttpRequestStage,[string]$ApprovalPhase,[int]$Page,[long]$ElapsedMilliseconds)
-$d=[ordered]@{HttpRequestStage='NotObserved';ApprovalPhase='NotObserved';Page='NotObserved';HttpStatusCode='NotObserved';HttpRequestError='NotObserved';ExceptionType='NotObserved';HResult='NotObserved';InnerExceptionType='NotObserved';InnerHResult='NotObserved';ElapsedMilliseconds='NotObserved';EvidenceStatus='Unreadable'}
-try {
-if ($HttpRequestStage -notin @('OwnerCommentGet','IssueCommentsPageGet') -or $ApprovalPhase -notin @('Initial','Revalidate')) {return [pscustomobject]$d}
-$d.HttpRequestStage=$HttpRequestStage;$d.ApprovalPhase=$ApprovalPhase
-if ($HttpRequestStage -eq 'IssueCommentsPageGet' -and $Page -ge 1 -and $Page -le 5) {$d.Page=$Page}
-$d.ElapsedMilliseconds=[Math]::Min([Math]::Max(0,$ElapsedMilliseconds),60000)
-$x=Get-CimOnceHttpSafeProperty $Failure 'Exception';$e=if($x.Status -eq 'Observed'){$x.Value}else{$Failure}
-if($x.Status -eq 'Unreadable'){$d.EvidenceStatus='Unreadable'}
-if($null -ne $e){
-$n=$e.GetType().Name;if($n -cmatch '^[A-Za-z][A-Za-z0-9_.]{0,79}$'){$d.ExceptionType=$n}
-$h=Get-CimOnceHttpSafeProperty $e 'HResult';if($h.Status -eq 'Observed' -and $h.Value -is [int]){$d.HResult=[long]$h.Value}elseif($h.Status -eq 'Unreadable'){$d.EvidenceStatus='Unreadable'}
-$i=Get-CimOnceHttpSafeProperty $e 'InnerException'
-if($i.Status -eq 'Observed'){$n=$i.Value.GetType().Name;if($n -cmatch '^[A-Za-z][A-Za-z0-9_.]{0,79}$'){$d.InnerExceptionType=$n};$ih=Get-CimOnceHttpSafeProperty $i.Value 'HResult';if($ih.Status -eq 'Observed' -and $ih.Value -is [int]){$d.InnerHResult=[long]$ih.Value}elseif($ih.Status -eq 'Unreadable'){$d.EvidenceStatus='Unreadable'}}elseif($i.Status -eq 'Unreadable'){$d.EvidenceStatus='Unreadable'}
-$st=Get-CimOnceHttpSafeProperty $e 'StatusCode';if($st.Status -eq 'Observed' -and $st.Value -is [enum]){$v=[int]$st.Value;if($v -ge 100 -and $v -le 599){$d.HttpStatusCode=$v}}elseif($st.Status -eq 'Unreadable'){$d.EvidenceStatus='Unreadable'}
-if($d.HttpStatusCode -eq 'NotObserved'){$rp=Get-CimOnceHttpSafeProperty $e 'Response';if($rp.Status -eq 'Observed'){$st=Get-CimOnceHttpSafeProperty $rp.Value 'StatusCode';if($st.Status -eq 'Observed' -and $st.Value -is [enum]){$v=[int]$st.Value;if($v -ge 100 -and $v -le 599){$d.HttpStatusCode=$v}}elseif($st.Status -eq 'Unreadable'){$d.EvidenceStatus='Unreadable'}}elseif($rp.Status -eq 'Unreadable'){$d.EvidenceStatus='Unreadable'}}
-$r=Get-CimOnceHttpSafeProperty $e 'HttpRequestError';if($r.Status -eq 'Observed' -and $r.Value -is [enum]){$n=$r.Value.ToString();if($n -cmatch '^[A-Za-z][A-Za-z0-9_]{0,63}$'){$d.HttpRequestError=$n}}elseif($r.Status -eq 'Unreadable'){$d.EvidenceStatus='Unreadable'}
-}
-if($d.EvidenceStatus -ne 'Unreadable'){$d.EvidenceStatus=if($d.ExceptionType -ne 'NotObserved'){'PartiallyObserved'}else{'NotObserved'}}
-$o=[pscustomobject]$d;if([Text.UTF8Encoding]::new($false,$true).GetByteCount((ConvertTo-Json -InputObject $o -Depth 2 -Compress -ErrorAction Stop))-gt 2048){return [pscustomobject]$d};return $o
-}catch{return [pscustomobject]$d}
-}
-function Read-CimOnceGitHubJson {
+    param($Failure,[string]$HttpRequestStage,[string]$ApprovalPhase,[int]$Page,[long]$ElapsedMilliseconds)
+    $d=[ordered]@{HttpRequestStage='NotObserved';ApprovalPhase='NotObserved';Page='NotObserved';HttpStatusCode='NotObserved';HttpRequestError='NotObserved';ExceptionType='NotObserved';HResult='NotObserved';InnerExceptionType='NotObserved';InnerHResult='NotObserved';ElapsedMilliseconds='NotObserved';EvidenceStatus='NotObserved'}
+    $unreadable=$false
+    try {
+        if ($HttpRequestStage -notin @('OwnerCommentGet','IssueCommentsPageGet') -or $ApprovalPhase -notin @('Initial','Revalidate')) { return New-CimOnceHttpDiagnosticFallback }
+        $d.HttpRequestStage=$HttpRequestStage; $d.ApprovalPhase=$ApprovalPhase
+        if ($HttpRequestStage -eq 'IssueCommentsPageGet' -and $Page -ge 1 -and $Page -le 5) { $d.Page=$Page }
+        $d.ElapsedMilliseconds=[long][Math]::Min([Math]::Max(0,$ElapsedMilliseconds),60000)
+        $x=Get-CimOnceHttpSafeProperty $Failure 'Exception'
+        if ($x.Status -eq 'Observed') { $e=$x.Value } else { $e=$Failure }
+        if ($x.Status -eq 'Unreadable') { $unreadable=$true }
+        $typeObserved=$false; $hresultObserved=$false
+        if ($null -ne $e) {
+            $name=$e.GetType().Name
+            if ($name -cmatch '^[A-Za-z][A-Za-z0-9_.]{0,79}$') { $d.ExceptionType=$name; $typeObserved=$true }
+            $h=Get-CimOnceHttpSafeProperty $e 'HResult'
+            if ($h.Status -eq 'Observed' -and $h.Value -is [int]) { $d.HResult=[long]$h.Value; $hresultObserved=$true } elseif ($h.Status -eq 'Unreadable') { $unreadable=$true }
+            $i=Get-CimOnceHttpSafeProperty $e 'InnerException'
+            if ($i.Status -eq 'Observed') {
+                $name=$i.Value.GetType().Name
+                if ($name -cmatch '^[A-Za-z][A-Za-z0-9_.]{0,79}$') { $d.InnerExceptionType=$name }
+                $ih=Get-CimOnceHttpSafeProperty $i.Value 'HResult'
+                if ($ih.Status -eq 'Observed' -and $ih.Value -is [int]) { $d.InnerHResult=[long]$ih.Value } elseif ($ih.Status -eq 'Unreadable') { $unreadable=$true }
+            } elseif ($i.Status -eq 'Unreadable') { $unreadable=$true }
+            $st=Get-CimOnceHttpSafeProperty $e 'StatusCode'
+            if ($st.Status -eq 'Observed' -and $st.Value -is [enum]) { $v=[int]$st.Value; if ($v -ge 100 -and $v -le 599) { $d.HttpStatusCode=$v } } elseif ($st.Status -eq 'Unreadable') { $unreadable=$true }
+            if ($d.HttpStatusCode -eq 'NotObserved') {
+                $rp=Get-CimOnceHttpSafeProperty $e 'Response'
+                if ($rp.Status -eq 'Observed') { $st=Get-CimOnceHttpSafeProperty $rp.Value 'StatusCode'; if ($st.Status -eq 'Observed' -and $st.Value -is [enum]) { $v=[int]$st.Value; if ($v -ge 100 -and $v -le 599) { $d.HttpStatusCode=$v } } elseif ($st.Status -eq 'Unreadable') { $unreadable=$true } } elseif ($rp.Status -eq 'Unreadable') { $unreadable=$true }
+            }
+            $r=Get-CimOnceHttpSafeProperty $e 'HttpRequestError'
+            if ($r.Status -eq 'Observed') {
+                $httpRequestErrorType=[type]::GetType('System.Net.Http.HttpRequestError, System.Net.Http', $false)
+                if ($null -ne $httpRequestErrorType -and $r.Value.GetType() -eq $httpRequestErrorType -and [Enum]::IsDefined($httpRequestErrorType,$r.Value)) { $name=$r.Value.ToString(); if ($name -cmatch '^[A-Za-z][A-Za-z0-9_]{0,63}$') { $d.HttpRequestError=$name } }
+            } elseif ($r.Status -eq 'Unreadable') { $unreadable=$true }
+        }
+        if ($unreadable) { $d.EvidenceStatus='Unreadable' }
+        elseif ($typeObserved -and $hresultObserved -and ($d.HttpStatusCode -ne 'NotObserved' -or $d.HttpRequestError -ne 'NotObserved')) { $d.EvidenceStatus='Observed' }
+        elseif ($typeObserved -or $hresultObserved -or $d.HttpStatusCode -ne 'NotObserved' -or $d.HttpRequestError -ne 'NotObserved') { $d.EvidenceStatus='PartiallyObserved' }
+        else { $d.EvidenceStatus='NotObserved' }
+        return ConvertTo-CimOnceBoundedHttpDiagnostic -Candidate ([pscustomobject]$d)
+    } catch {
+        $d.EvidenceStatus='Unreadable'
+        return ConvertTo-CimOnceBoundedHttpDiagnostic -Candidate ([pscustomobject]$d)
+    }
+}function Read-CimOnceGitHubJson {
     param([string]$Uri, [string]$HttpRequestStage = 'OwnerCommentGet', [string]$ApprovalPhase = 'Initial', [int]$Page = 0, [scriptblock]$Fetch = {
         param($Address)
         Invoke-WebRequest -Uri $Address -Method Get -Headers @{ Accept = 'application/vnd.github+json'; 'User-Agent' = 'Rigarus-CimOneQuery' } -TimeoutSec 5 -ErrorAction Stop

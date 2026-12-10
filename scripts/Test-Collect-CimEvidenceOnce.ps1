@@ -450,7 +450,25 @@ try {
         $json = ConvertTo-Json -InputObject $d -Depth 4 -Compress
         Check-One ($json -notmatch 'Bearer|ghp_|Users|hunter2|Private|file\.json|eyJsecret')
     }
-    Case-One 'initial approval HTTP failure never reserves or queries' {
+    Case-One 'diagnostic extraction failure still blocks before reserve and query' {
+        $f=New-OneFixture
+        $f.Adapters.ReadApproval={
+            param($id,$phase)
+            $ex=[System.Net.Http.HttpRequestException]::new('synthetic')
+            $ex|Add-Member -MemberType ScriptProperty -Name HttpRequestError -Value { throw 'secret extraction fault' } -Force
+            $fetch={ param($address) throw $ex }.GetNewClosure()
+            try { Read-CimOnceGitHubJson -Uri 'https://api.github.com/repos/Winfred01/rigarus-offline-dispatch-scheduler/issues/169' -ApprovalPhase Initial -HttpRequestStage OwnerCommentGet -Fetch $fetch } catch { throw }
+        }
+        $r=Run-OneMock $f
+        Check-One ($r.Status -eq 'Blocked' -and $r.HttpDiagnostic.EvidenceStatus -eq 'Unreadable' -and $f.Data.QueryCalls -eq 0 -and $f.Data.ReserveCalls -eq 0)
+    }
+    Case-One 'HTTP diagnostic extraction preserves original exception object' {
+        $original=[System.Net.Http.HttpRequestException]::new('synthetic primary')
+        $fetch={ param($address) throw $original }.GetNewClosure()
+        $caught=$null
+        try { Read-CimOnceGitHubJson -Uri 'https://api.github.com/repos/Winfred01/rigarus-offline-dispatch-scheduler/issues/169' -ApprovalPhase Initial -HttpRequestStage OwnerCommentGet -Fetch $fetch } catch { $caught=$_.Exception }
+        Check-One ([object]::ReferenceEquals($caught,$original) -and $script:CimOnceHttpDiagnostic.ExceptionType -eq 'HttpRequestException')
+    }    Case-One 'initial approval HTTP failure never reserves or queries' {
         $f = New-OneFixture; $f.Data.ReadApprovalFault = $true; $r = Run-OneMock $f
         Check-One ($r.Status -eq 'Blocked' -and $f.Data.QueryCalls -eq 0 -and $f.Data.ReserveCalls -eq 0)
     }
@@ -478,6 +496,67 @@ try {
         }
         $r = Run-OneMock $f
         Check-One ($r.Status -eq 'Blocked' -and $r.QueryAttempts -eq 0 -and $r.HttpDiagnostic.HttpStatusCode -eq 'NotObserved' -and $r.HttpDiagnostic.ApprovalPhase -eq 'Revalidate')
+    }
+    Case-One 'HTTP diagnostic EvidenceStatus is Observed for complete exception identity' {
+        $d = New-CimOnceHttpDiagnostic -Failure ([System.Net.Http.HttpRequestException]::new('synthetic')) -HttpRequestStage OwnerCommentGet -ApprovalPhase Initial -Page 0 -ElapsedMilliseconds 2
+        Check-One ($d.EvidenceStatus -eq 'Observed' -and $d.ExceptionType -eq 'HttpRequestException' -and $d.HResult -is [long])
+    }
+    Case-One 'HTTP diagnostic EvidenceStatus is PartiallyObserved when core identity is incomplete' {
+        $fake = [pscustomobject]@{ HResult = 123 }
+        $d = New-CimOnceHttpDiagnostic -Failure $fake -HttpRequestStage OwnerCommentGet -ApprovalPhase Initial -Page 0 -ElapsedMilliseconds 2
+        Check-One ($d.EvidenceStatus -eq 'PartiallyObserved')
+    }
+    Case-One 'HTTP diagnostic EvidenceStatus is NotObserved when no failure evidence exists' {
+        $d = New-CimOnceHttpDiagnostic -Failure $null -HttpRequestStage OwnerCommentGet -ApprovalPhase Initial -Page 0 -ElapsedMilliseconds 2
+        Check-One ($d.EvidenceStatus -eq 'NotObserved')
+    }
+    Case-One 'HTTP diagnostic property failure remains Unreadable' {
+        $fake = [pscustomobject]@{}
+        $fake | Add-Member -MemberType ScriptProperty -Name Exception -Value { throw 'sensitive extraction failure' }
+        $d = New-CimOnceHttpDiagnostic -Failure $fake -HttpRequestStage OwnerCommentGet -ApprovalPhase Initial -Page 0 -ElapsedMilliseconds 2
+        Check-One ($d.EvidenceStatus -eq 'Unreadable')
+    }
+    Case-One 'oversize HTTP diagnostic returns fixed bounded safe fallback' {
+        $candidate = [pscustomobject]@{ HttpRequestStage = 'secret-token-and-path' }
+        $d = ConvertTo-CimOnceBoundedHttpDiagnostic -Candidate $candidate -MaxBytes 128
+        $json = ConvertTo-Json -InputObject $d -Compress -Depth 2
+        Check-One ([Text.Encoding]::UTF8.GetByteCount($json) -le 2048 -and $json -notmatch 'secret|token|path' -and $d.EvidenceStatus -eq 'Unreadable')
+    }
+    Case-One 'HTTP diagnostic serialization failure returns safe fallback' {
+        $candidate = [pscustomobject]@{ HttpRequestStage = 'secret-token-and-path' }
+        $serializer = { param($value) throw 'sensitive serialization failure' }
+        $d = ConvertTo-CimOnceBoundedHttpDiagnostic -Candidate $candidate -Serializer $serializer
+        $json = ConvertTo-Json -InputObject $d -Compress -Depth 2
+        Check-One ([Text.Encoding]::UTF8.GetByteCount($json) -le 2048 -and $json -notmatch 'secret|token|path' -and $d.EvidenceStatus -eq 'Unreadable')
+    }
+    Case-One 'defined exact HttpRequestError enum is recorded when runtime supports it' {
+        $enumType=[type]::GetType('System.Net.Http.HttpRequestError, System.Net.Http', $false)
+        if ($null -eq $enumType) {
+            $fake=[pscustomobject]@{ HttpRequestError='NameResolutionError' }
+            $d=New-CimOnceHttpDiagnostic -Failure $fake -HttpRequestStage OwnerCommentGet -ApprovalPhase Initial -Page 0 -ElapsedMilliseconds 2
+            Check-One ($d.HttpRequestError -eq 'NotObserved')
+        } else {
+            $value=[Enum]::GetValues($enumType)[0]
+            $fake=[pscustomobject]@{ HttpRequestError=$value }
+            $d=New-CimOnceHttpDiagnostic -Failure $fake -HttpRequestStage OwnerCommentGet -ApprovalPhase Initial -Page 0 -ElapsedMilliseconds 2
+            Check-One ($d.HttpRequestError -eq $value.ToString())
+        }
+    }
+    Case-One 'undefined exact HttpRequestError enum value is rejected' {
+        $enumType=[type]::GetType('System.Net.Http.HttpRequestError, System.Net.Http', $false)
+        if ($null -ne $enumType) {
+            $value=[Enum]::ToObject($enumType, 2147483647)
+            if (-not [Enum]::IsDefined($enumType,$value)) {
+                $fake=[pscustomobject]@{ HttpRequestError=$value }
+                $d=New-CimOnceHttpDiagnostic -Failure $fake -HttpRequestStage OwnerCommentGet -ApprovalPhase Initial -Page 0 -ElapsedMilliseconds 2
+                Check-One ($d.HttpRequestError -eq 'NotObserved')
+            }
+        }
+    }
+    Case-One 'arbitrary enum is not reported as HttpRequestError' {
+        $fake = [pscustomobject]@{ HttpRequestError = [Net.HttpStatusCode]::Forbidden }
+        $d = New-CimOnceHttpDiagnostic -Failure $fake -HttpRequestStage OwnerCommentGet -ApprovalPhase Initial -Page 0 -ElapsedMilliseconds 2
+        Check-One ($d.HttpRequestError -eq 'NotObserved')
     }
     Case-One 'consumed collector SHA cannot authorize modified collector bytes' {
         $newCollectorSha = 'd' * 64
