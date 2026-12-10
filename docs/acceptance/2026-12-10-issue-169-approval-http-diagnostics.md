@@ -56,9 +56,23 @@ Worker, SQLite, DDL or Construct calls. The AST check retained exactly one
 module-qualified CIM call site, unchanged and unreachable from tests.
 
 ## Verification limits and delivery state
-Windows GUI, offline installation, packaging, full repository build, SafeEvidence
-disk tests and Actions CI were not run in this bounded slice. CI status will be
-recorded after the Draft PR is created and checks finish. No release or merge.
+No GUI, offline installation/UAT or SafeEvidence disk scenario was run. The
+Draft PR's standard Windows CI run is
+[48521555432](https://github.com/Winfred01/rigarus-offline-dispatch-scheduler/actions/runs/48521555432),
+at implementation commit `cbbae2daa8196afd293025cacfc232c63b89677f`:
+.NET restore/format/build/test **PASS**; Tauri build and startup checks **PASS**;
+Python backend job **FAIL** (1,375 tests, 1 failure). The failing test was
+`test_full_pipe_deadline_cancels_only_own_io_and_cannot_retry`; its close
+cancellation returned 1168 instead of expected 0. This PR changes only the
+Collector PowerShell, its tests and Markdown; the failing pipe test's code was
+not changed, and the failure is not attributed to this slice. No rerun was made.
+The preceding main run on the same base, [48467632964](https://github.com/Winfred01/rigarus-offline-dispatch-scheduler/actions/runs/48467632964),
+completed all 3 jobs successfully with 1,375 Python tests. That is comparison
+evidence, not proof of the failure's cause.
+
+The standard PR workflow also built its Windows installer and uploaded a
+private offline acceptance-kit artifact. No portable ZIP release asset, GitHub
+Release or merge was created.
 
 ```text
 migration_allowed=false
