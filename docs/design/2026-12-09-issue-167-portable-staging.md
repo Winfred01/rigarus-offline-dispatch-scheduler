@@ -33,6 +33,12 @@ BLOCKED. Current S3 lab Sidecars must not substitute for a matched desktop pair.
 No new PR, dependency/workflow change, general test discovery or real runtime
 experiment. Existing frozen7bfed63 and evidence are never written.
 
+Observed additional integration failure: the unchanged staged privacy scanner
+rejects scripts/new_rigarus_portable_zip.py as an unexpected path. Add only the
+two reviewed Python filenames to its path allowlist, not a generic scripts/*.py
+exception. Preserve every existing secret/path rule and run negative regex probes
+plus the actual staged scanner. No workflow or other execution gate changes.
+
 ## Current inspected baseline and decision authority
 - Owner request (December9): continue toward **first unpack-and-run Windows x64 ZIP** for Rigarus. This is **engineering preparation**, not permission to ship unfinished product or publish any asset.
 - Starting fetched main: `09330b9f71fc41d665ef93ed8a383a4aa1532273` (PR #215/#217/#218 have merged). Use isolated `codex/issue-167-portable-staging` branch; don't change main, user worktrees or frozen 7bfed63b S3 artifacts.
