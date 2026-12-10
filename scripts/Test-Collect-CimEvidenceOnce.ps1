@@ -36,7 +36,7 @@ function New-OneFixture {
         Now = [DateTimeOffset]'2026-12-09T12:00:00Z'; SecondNow = $null
         QueryResult = [pscustomobject]@{ Outcome = 'Succeeded'; Count = 0 }; ThrowQuery = $false
         FailWrite = ''; JsonFault = $false; XmlFault = $false; CleanupFault = $false; OutcomeFault = $false; BeforeFault = $false
-        ReadApprovalFault = $false; LastRecord = $null; LastContext = $null; ReserveAfterCreateFault = $false; SecondSource = $null; OverrideCritical = ''
+        ReadApprovalFault = $false; ReadApprovalFaultAt = 0; ReserveCalls = 0; LastRecord = $null; LastContext = $null; ReserveAfterCreateFault = $false; SecondSource = $null; OverrideCritical = ''
     }
     $definitions = $script:safeDefinitions
     $fakeWrite = {
@@ -51,7 +51,7 @@ function New-OneFixture {
         ReadApproval = {
             param($id)
             $data.OwnerReads++; $data.Events.Add('Owner')
-            if ($data.ReadApprovalFault) { throw 'Synthetic GitHub unavailable' }
+            if ($data.ReadApprovalFault -or $data.ReadApprovalFaultAt -eq $data.OwnerReads) { throw 'Synthetic GitHub unavailable' }
             if ($data.OwnerReads -gt 1 -and $null -ne $data.SecondGrant) { return $data.SecondGrant }
             return $data.Grant
         }.GetNewClosure()
@@ -59,7 +59,7 @@ function New-OneFixture {
         Observe = { $data.ObserveCalls++; $data.Events.Add('Context'); return $data.Context }.GetNewClosure()
         Reserve = {
             param($slot)
-            $data.Events.Add('Reserve')
+            $data.Events.Add('Reserve'); $data.ReserveCalls++
             if ($data.RootExists) { throw 'Synthetic existing root' }
             $data.RootExists = $true
             $slot.Created = $true
@@ -388,6 +388,103 @@ try {
         Check-One ($bad.Count -eq 0)
         $text = [IO.File]::ReadAllText($collectorPath, [Text.UTF8Encoding]::new($false, $true))
         Check-One ($text -notmatch 'Popen|sqlite3|ConstructDescriptor|rehearse|BEGIN IMMEDIATE')
+    }
+
+    function Invoke-OneHttpFault {
+        param($Exception, [string]$Stage = 'OwnerCommentGet', [string]$Phase = 'Initial', [int]$Page = 0)
+        $script:CimOnceHttpDiagnostic = 'NotObserved'
+        $fetch = { param($address) throw $Exception }.GetNewClosure()
+        try { $null = Read-CimOnceGitHubJson -Uri 'https://api.github.com/repos/Winfred01/rigarus-offline-dispatch-scheduler/issues/169' -ApprovalPhase $Phase -HttpRequestStage $Stage -Page $Page -Fetch $fetch } catch { }
+        return $script:CimOnceHttpDiagnostic
+    }
+    Case-One 'owner comment GET failure records stage and Initial phase' {
+        $d = Invoke-OneHttpFault ([System.Net.Http.HttpRequestException]::new('synthetic'))
+        Check-One ($d.HttpRequestStage -eq 'OwnerCommentGet' -and $d.ApprovalPhase -eq 'Initial' -and $d.EvidenceStatus -ne 'NotObserved')
+    }
+    Case-One 'comments list GET failure records page stage' {
+        $d = Invoke-OneHttpFault ([System.Net.Http.HttpRequestException]::new('synthetic')) 'IssueCommentsPageGet' 'Initial' 1
+        Check-One ($d.HttpRequestStage -eq 'IssueCommentsPageGet' -and $d.Page -eq 1)
+    }
+    Case-One 'pagination GET failure records requested page' {
+        $d = Invoke-OneHttpFault ([System.Net.Http.HttpRequestException]::new('synthetic')) 'IssueCommentsPageGet' 'Revalidate' 2
+        Check-One ($d.ApprovalPhase -eq 'Revalidate' -and $d.Page -eq 2)
+    }
+    foreach ($code in @(401, 403, 404, 429, 500)) {
+        Case-One "HTTP $code status is safely recorded" {
+            $ex = [System.Net.Http.HttpRequestException]::new('synthetic', $null, [Net.HttpStatusCode]$code)
+            $d = Invoke-OneHttpFault $ex
+            Check-One ($d.HttpStatusCode -eq $code)
+        }
+    }
+    Case-One 'statusless HttpRequestException remains explicitly NotObserved' {
+        $d = Invoke-OneHttpFault ([System.Net.Http.HttpRequestException]::new('synthetic'))
+        Check-One ($d.HttpStatusCode -eq 'NotObserved' -and $d.ExceptionType -eq 'HttpRequestException')
+    }
+    Case-One 'timeout exception type recorded without message' {
+        $d = Invoke-OneHttpFault ([TimeoutException]::new('synthetic timeout'))
+        Check-One ($d.ExceptionType -eq 'TimeoutException' -and $d.HttpStatusCode -eq 'NotObserved')
+    }
+    foreach ($kind in @('DNS', 'TLS', 'Connect')) {
+        Case-One "$kind transport cause is bounded to inner exception type" {
+            $inner = switch ($kind) {
+                DNS { [Net.Sockets.SocketException]::new([int][Net.Sockets.SocketError]::HostNotFound) }
+                TLS { [Security.Authentication.AuthenticationException]::new('synthetic') }
+                Connect { [Net.Sockets.SocketException]::new([int][Net.Sockets.SocketError]::ConnectionRefused) }
+            }
+            $ex = [System.Net.Http.HttpRequestException]::new('synthetic', $inner)
+            $d = Invoke-OneHttpFault $ex
+            Check-One ($d.InnerExceptionType -eq $inner.GetType().Name -and $d.HttpStatusCode -eq 'NotObserved')
+        }
+    }
+    Case-One 'throwing diagnostic property extraction stays Unreadable' {
+        $fake = [pscustomobject]@{}
+        $fake | Add-Member -MemberType ScriptProperty -Name HResult -Value { throw 'secret token=abc' }
+        $fake | Add-Member -MemberType ScriptProperty -Name InnerException -Value { throw 'secret token=abc' }
+        $d = Get-CimOnceHttpSafeProperty -Object $fake -Name InnerException
+        $h = Get-CimOnceHttpSafeProperty -Object $fake -Name HResult
+        Check-One ($d.Status -eq 'Unreadable' -and $null -eq $d.Value -and $h.Status -eq 'Unreadable')
+    }
+    Case-One 'diagnostic output excludes credential message and path' {
+        $ex = [System.Net.Http.HttpRequestException]::new('Bearer eyJsecret ghp_abcd C:\Users\Private\file.json token=hunter2')
+        $d = Invoke-OneHttpFault $ex
+        $json = ConvertTo-Json -InputObject $d -Depth 4 -Compress
+        Check-One ($json -notmatch 'Bearer|ghp_|Users|hunter2|Private|file\.json|eyJsecret')
+    }
+    Case-One 'initial approval HTTP failure never reserves or queries' {
+        $f = New-OneFixture; $f.Data.ReadApprovalFault = $true; $r = Run-OneMock $f
+        Check-One ($r.Status -eq 'Blocked' -and $f.Data.QueryCalls -eq 0 -and $f.Data.ReserveCalls -eq 0)
+    }
+    Case-One 'revalidation HTTP failure never queries' {
+        $f = New-OneFixture; $f.Data.ReadApprovalFaultAt = 2; $r = Run-OneMock $f
+        Check-One ($r.Status -eq 'Blocked' -and $f.Data.QueryCalls -eq 0 -and $f.Data.ReserveCalls -eq 1)
+    }
+    Case-One 'initial HTTP failure diagnostic reaches blocked result' {
+        $f = New-OneFixture
+        $f.Adapters.ReadApproval = {
+            param($id, $phase)
+            $script:CimOnceHttpDiagnostic = [pscustomobject]@{ ApprovalPhase='Initial'; HttpRequestStage='OwnerCommentGet'; Page='NotObserved'; HttpStatusCode=403; HttpRequestError='NotObserved'; ExceptionType='HttpRequestException'; HResult=-1; InnerExceptionType='NotObserved'; InnerHResult='NotObserved'; ElapsedMilliseconds=3; EvidenceStatus='PartiallyObserved' }
+            throw [System.Net.Http.HttpRequestException]::new('synthetic')
+        }
+        $r = Run-OneMock $f
+        Check-One ($r.Status -eq 'Blocked' -and $r.QueryAttempts -eq 0 -and $r.HttpDiagnostic.HttpStatusCode -eq 403 -and $r.HttpDiagnostic.ApprovalPhase -eq 'Initial')
+    }
+    Case-One 'revalidation HTTP failure diagnostic reaches blocked result' {
+        $f = New-OneFixture; $script:RevalidateTestGrant = $f.Data.Grant
+        $f.Adapters.ReadApproval = {
+            param($id, $phase)
+            if ($phase -eq 'Initial') { return $script:RevalidateTestGrant }
+            $fetch = { param($address) throw [System.Net.Http.HttpRequestException]::new('synthetic') }
+            try { Read-CimOnceGitHubJson -Uri 'https://api.github.com/repos/Winfred01/rigarus-offline-dispatch-scheduler/issues/169/7576457508' -ApprovalPhase Revalidate -HttpRequestStage OwnerCommentGet -Fetch $fetch } catch { throw }
+        }
+        $r = Run-OneMock $f
+        Check-One ($r.Status -eq 'Blocked' -and $r.QueryAttempts -eq 0 -and $r.HttpDiagnostic.HttpStatusCode -eq 'NotObserved' -and $r.HttpDiagnostic.ApprovalPhase -eq 'Revalidate')
+    }
+    Case-One 'consumed collector SHA cannot authorize modified collector bytes' {
+        $newCollectorSha = 'd' * 64
+        $packet = [ordered]@{ source_commit='14eaf049cb93c6e0c38a82aa8d58141d043d06f3'; collector_sha256='25124c7b1fc9a88660378a798c3c7b897bc954756aab9eb02ccefc1fb4626ec9'; safe_evidence_sha256='057cc74c1131284976c1d3dfbcc3945488d8f7c941c5797910b8c350ead6dccb'; source_root_sha256=('c' * 64) }
+        $source = [pscustomobject]@{ VerifiedRemoteBlobs=$true; Commit=$packet.source_commit; CollectorSHA256=$newCollectorSha; SafeSHA256=$packet.safe_evidence_sha256; RootSHA256=$packet.source_root_sha256 }
+        $blocked = $false; try { Assert-CimOnceSource $source $packet } catch { $blocked = $true }
+        Check-One ($newCollectorSha -cne $packet.collector_sha256 -and $blocked)
     }
     Case-One 'no real adapter was reached by any pure test' { Check-One ($script:forbidden -eq 0) }
 } finally { if ($breakpoints.Count) { Remove-PSBreakpoint -Breakpoint $breakpoints } }

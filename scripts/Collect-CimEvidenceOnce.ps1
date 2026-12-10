@@ -76,7 +76,7 @@ function Invoke-CimOnceCore {
     param([switch]$Admit, [string]$ApprovalId, [Collections.IDictionary]$Adapters)
     $state = [ordered]@{
         Format = 'rigarus-cim-onequery-result-v1'; Plan = 'AM1-CIM-ONEQUERY-v1'
-        Status = 'Blocked'; QueryAttempts = 0; QueryOutcome = 'NotRun'; ResultCount = 'NotObserved'
+        Status = 'Blocked'; HttpDiagnostic = 'NotObserved'; QueryAttempts = 0; QueryOutcome = 'NotRun'; ResultCount = 'NotObserved'
         AttemptReserved = $false; PreContextSaved = $false; ErrorPersistence = 'NotRun'; Critical = 'NotObserved'
         FirstFailureStage = 'Admission'; FirstFailureType = 'NotAuthorized'
         SecondaryFailures = [Collections.Generic.List[object]]::new(); SourceHandlesClosed = 'NotObserved'; OutcomeSaved = $false
@@ -85,6 +85,7 @@ function Invoke-CimOnceCore {
     }
     # No adapter, filesystem, HTTP or Host observation when default-closed.
     if (-not $Admit -or [string]::IsNullOrWhiteSpace($ApprovalId) -or $ApprovalId -cnotmatch '^[1-9][0-9]{9,19}$' -or $ApprovalId -in @('7533974554', '7530720655', '7506863376', '7500593368', '7478868548')) { return [pscustomobject]$state }
+    $script:CimOnceHttpDiagnostic='NotObserved'
     $phase = 'Approval'; $reservation = $null; $lastNow = $null
     try {
         foreach ($name in @('Now', 'ReadApproval', 'VerifySource', 'Observe', 'Reserve', 'SaveBefore', 'Query', 'SaveError', 'SaveOutcome', 'Cleanup')) {
@@ -92,7 +93,7 @@ function Invoke-CimOnceCore {
         }
         $now = & $Adapters.Now
         if ($now -isnot [DateTimeOffset]) { throw 'CLOCK_TYPE' }; $lastNow = $now
-        $grant = & $Adapters.ReadApproval $ApprovalId
+        $grant = & $Adapters.ReadApproval $ApprovalId 'Initial'
         $packet = Assert-CimOnceApproval $grant $ApprovalId $now
         $phase = 'Source'
         Assert-CimOnceSource (& $Adapters.VerifySource $packet) $packet
@@ -110,7 +111,7 @@ function Invoke-CimOnceCore {
         $phase = 'SourceRecheck'
         Assert-CimOnceSource (& $Adapters.VerifySource $packet) $packet
         $phase = 'Revalidate'
-        $again = & $Adapters.ReadApproval $ApprovalId
+        $again = & $Adapters.ReadApproval $ApprovalId 'Revalidate'
         $now = & $Adapters.Now
         if ($now -isnot [DateTimeOffset] -or $now -lt $lastNow) { throw 'CLOCK_ROLLBACK' }
         $null = Assert-CimOnceApproval $again $ApprovalId $now
@@ -139,6 +140,8 @@ function Invoke-CimOnceCore {
         } else { throw 'QUERY_RESULT_UNKNOWN' }
         if ($context.SessionId -isnot [int] -or $context.HostName -in @('NotObserved', 'Unreadable', '') -or $null -eq $context.HostName) { $state.Status = 'Incomplete' }
     } catch {
+        $diagnosticPhase = if ($phase -ceq 'Approval') { 'Initial' } else { $phase }
+        if ($script:CimOnceHttpDiagnostic -is [psobject] -and $script:CimOnceHttpDiagnostic.ApprovalPhase -ceq $diagnosticPhase) { $state.HttpDiagnostic=$script:CimOnceHttpDiagnostic }
         if ($state.FirstFailureStage -in @('Admission', '')) { $state.FirstFailureStage = $phase; $state.FirstFailureType = $_.Exception.GetType().FullName }
         else { $state.SecondaryFailures.Add([pscustomobject]@{ Stage = $phase; Type = $_.Exception.GetType().FullName }) }
         if ($state.QueryAttempts -eq 0) { $state.Status = 'Blocked' }
@@ -173,12 +176,51 @@ function Invoke-CimOnceCore {
     return [pscustomobject]$state
 }
 
+function Get-CimOnceHttpSafeProperty {
+    param($Object, [string]$Name)
+    if ($Name -cnotin @('Exception','StatusCode','HttpRequestError','HResult','InnerException','Response')) { return [pscustomobject]@{ Status='Unreadable'; Value=$null } }
+    try {
+        if ($null -eq $Object) { return [pscustomobject]@{ Status='NotObserved'; Value=$null } }
+        $p=$Object.PSObject.Properties[$Name]
+        if ($null -eq $p) { return [pscustomobject]@{ Status='NotObserved'; Value=$null } }
+        if ($p.MemberType -eq 'ScriptProperty') { return [pscustomobject]@{ Status='Unreadable'; Value=$null } }
+        $cp=$Object.GetType().GetProperty($Name)
+        $v=if ($null -ne $cp) { $cp.GetValue($Object) } else { $p.Value }
+        if ($null -eq $v) { return [pscustomobject]@{ Status='NotObserved'; Value=$null } }
+        return [pscustomobject]@{ Status='Observed'; Value=$v }
+    } catch { return [pscustomobject]@{ Status='Unreadable'; Value=$null } }
+}
+function New-CimOnceHttpDiagnostic {
+param($Failure,[string]$HttpRequestStage,[string]$ApprovalPhase,[int]$Page,[long]$ElapsedMilliseconds)
+$d=[ordered]@{HttpRequestStage='NotObserved';ApprovalPhase='NotObserved';Page='NotObserved';HttpStatusCode='NotObserved';HttpRequestError='NotObserved';ExceptionType='NotObserved';HResult='NotObserved';InnerExceptionType='NotObserved';InnerHResult='NotObserved';ElapsedMilliseconds='NotObserved';EvidenceStatus='Unreadable'}
+try {
+if ($HttpRequestStage -notin @('OwnerCommentGet','IssueCommentsPageGet') -or $ApprovalPhase -notin @('Initial','Revalidate')) {return [pscustomobject]$d}
+$d.HttpRequestStage=$HttpRequestStage;$d.ApprovalPhase=$ApprovalPhase
+if ($HttpRequestStage -eq 'IssueCommentsPageGet' -and $Page -ge 1 -and $Page -le 5) {$d.Page=$Page}
+$d.ElapsedMilliseconds=[Math]::Min([Math]::Max(0,$ElapsedMilliseconds),60000)
+$x=Get-CimOnceHttpSafeProperty $Failure 'Exception';$e=if($x.Status -eq 'Observed'){$x.Value}else{$Failure}
+if($x.Status -eq 'Unreadable'){$d.EvidenceStatus='Unreadable'}
+if($null -ne $e){
+$n=$e.GetType().Name;if($n -cmatch '^[A-Za-z][A-Za-z0-9_.]{0,79}$'){$d.ExceptionType=$n}
+$h=Get-CimOnceHttpSafeProperty $e 'HResult';if($h.Status -eq 'Observed' -and $h.Value -is [int]){$d.HResult=[long]$h.Value}elseif($h.Status -eq 'Unreadable'){$d.EvidenceStatus='Unreadable'}
+$i=Get-CimOnceHttpSafeProperty $e 'InnerException'
+if($i.Status -eq 'Observed'){$n=$i.Value.GetType().Name;if($n -cmatch '^[A-Za-z][A-Za-z0-9_.]{0,79}$'){$d.InnerExceptionType=$n};$ih=Get-CimOnceHttpSafeProperty $i.Value 'HResult';if($ih.Status -eq 'Observed' -and $ih.Value -is [int]){$d.InnerHResult=[long]$ih.Value}elseif($ih.Status -eq 'Unreadable'){$d.EvidenceStatus='Unreadable'}}elseif($i.Status -eq 'Unreadable'){$d.EvidenceStatus='Unreadable'}
+$st=Get-CimOnceHttpSafeProperty $e 'StatusCode';if($st.Status -eq 'Observed' -and $st.Value -is [enum]){$v=[int]$st.Value;if($v -ge 100 -and $v -le 599){$d.HttpStatusCode=$v}}elseif($st.Status -eq 'Unreadable'){$d.EvidenceStatus='Unreadable'}
+if($d.HttpStatusCode -eq 'NotObserved'){$rp=Get-CimOnceHttpSafeProperty $e 'Response';if($rp.Status -eq 'Observed'){$st=Get-CimOnceHttpSafeProperty $rp.Value 'StatusCode';if($st.Status -eq 'Observed' -and $st.Value -is [enum]){$v=[int]$st.Value;if($v -ge 100 -and $v -le 599){$d.HttpStatusCode=$v}}elseif($st.Status -eq 'Unreadable'){$d.EvidenceStatus='Unreadable'}}elseif($rp.Status -eq 'Unreadable'){$d.EvidenceStatus='Unreadable'}}
+$r=Get-CimOnceHttpSafeProperty $e 'HttpRequestError';if($r.Status -eq 'Observed' -and $r.Value -is [enum]){$n=$r.Value.ToString();if($n -cmatch '^[A-Za-z][A-Za-z0-9_]{0,63}$'){$d.HttpRequestError=$n}}elseif($r.Status -eq 'Unreadable'){$d.EvidenceStatus='Unreadable'}
+}
+if($d.EvidenceStatus -ne 'Unreadable'){$d.EvidenceStatus=if($d.ExceptionType -ne 'NotObserved'){'PartiallyObserved'}else{'NotObserved'}}
+$o=[pscustomobject]$d;if([Text.UTF8Encoding]::new($false,$true).GetByteCount((ConvertTo-Json -InputObject $o -Depth 2 -Compress -ErrorAction Stop))-gt 2048){return [pscustomobject]$d};return $o
+}catch{return [pscustomobject]$d}
+}
 function Read-CimOnceGitHubJson {
-    param([string]$Uri, [scriptblock]$Fetch = {
+    param([string]$Uri, [string]$HttpRequestStage = 'OwnerCommentGet', [string]$ApprovalPhase = 'Initial', [int]$Page = 0, [scriptblock]$Fetch = {
         param($Address)
         Invoke-WebRequest -Uri $Address -Method Get -Headers @{ Accept = 'application/vnd.github+json'; 'User-Agent' = 'Rigarus-CimOneQuery' } -TimeoutSec 5 -ErrorAction Stop
     })
     if ($Uri -cnotmatch '^https://api\.github\.com/repos/Winfred01/rigarus-offline-dispatch-scheduler/') { throw 'GITHUB_SCOPE' }
+    $script:CimOnceHttpDiagnostic = 'NotObserved'
+    $timer = [Diagnostics.Stopwatch]::StartNew()
     $response = $null; $stream = $null; $memory = $null; $primary = $null; $decoded = $null
     try {
         $response = & $Fetch $Uri
@@ -201,18 +243,20 @@ function Read-CimOnceGitHubJson {
             try { $response.BaseResponse.Dispose() } catch { if ($null -eq $primary) { $primary = $_ } }
         }
     }
-    if ($null -ne $primary) { throw $primary }
+    if ($null -ne $primary) { $timer.Stop(); $script:CimOnceHttpDiagnostic=New-CimOnceHttpDiagnostic -Failure $primary -HttpRequestStage $HttpRequestStage -ApprovalPhase $ApprovalPhase -Page $Page -ElapsedMilliseconds $timer.ElapsedMilliseconds; throw $primary }
+    $timer.Stop()
     return $decoded
 }
 
 function Get-CimOnceLiveApproval {
-    param([string]$Id)
+    param([string]$Id, [ValidateSet('Initial','Revalidate')][string]$ApprovalPhase='Initial', [scriptblock]$Fetch)
     if ($Id -cnotmatch '^[1-9][0-9]{9,19}$') { throw 'OWNER_COMMENT_ID' }
     $base = 'https://api.github.com/repos/Winfred01/rigarus-offline-dispatch-scheduler'
-    $comment = Read-CimOnceGitHubJson "$base/issues/comments/$Id"
+    if ($null -eq $Fetch) { $Fetch={ param($Address,$Stage,$Phase,$Index) Read-CimOnceGitHubJson -Uri $Address -HttpRequestStage $Stage -ApprovalPhase $Phase -Page $Index } }
+    $comment = & $Fetch "$base/issues/comments/$Id" 'OwnerCommentGet' $ApprovalPhase 0
     $latest = $null
     for ($page = 1; $page -le 5; $page++) {
-        $items = @(Read-CimOnceGitHubJson "$base/issues/169/comments?per_page=100&page=$page")
+        $items = @(& $Fetch "$base/issues/169/comments?per_page=100&page=$page" 'IssueCommentsPageGet' $ApprovalPhase $page)
         foreach ($item in $items) { $latest = $item }
         if ($items.Count -lt 100) { break }
         if ($page -eq 5) { throw 'OWNER_COMMENT_PAGINATION_LIMIT' }
@@ -341,7 +385,7 @@ function New-CimOnceRealAdapters {
         return $true
     }.GetNewClosure()
     $cleanup = { $complete = $true; foreach ($pin in $pins.Values) { try { $pin.Stream.Dispose() } catch { $complete = $false } }; return $complete }.GetNewClosure()
-    return [ordered]@{ Now = { [DateTimeOffset]::UtcNow }; ReadApproval = ${function:Get-CimOnceLiveApproval}; VerifySource = $sourceLoader; Observe = ${function:Get-CimOnceOwnContext}; Reserve = $reserve; SaveBefore = $before; Query = ${function:Invoke-CimOnceFixedQuery}; SaveError = $saveError; SaveOutcome = $outcome; Cleanup = $cleanup }
+    return [ordered]@{ Now = { [DateTimeOffset]::UtcNow }; ReadApproval = { param($id,$approvalPhase) Get-CimOnceLiveApproval -Id $id -ApprovalPhase $approvalPhase }; VerifySource = $sourceLoader; Observe = ${function:Get-CimOnceOwnContext}; Reserve = $reserve; SaveBefore = $before; Query = ${function:Invoke-CimOnceFixedQuery}; SaveError = $saveError; SaveOutcome = $outcome; Cleanup = $cleanup }
 }
 
 if ($MyInvocation.InvocationName -eq '.') { return }
