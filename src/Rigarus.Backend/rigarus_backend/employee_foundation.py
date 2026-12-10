@@ -77,8 +77,11 @@ def apply_preset(
 ) -> tuple[int, ...]:
     """Copy union, never bind an employee to mutable preset membership."""
     known = {tag.id for tag in catalogue if tag.active}
-    merged = tuple(dict.fromkeys((*selected, *preset.tag_ids)))
-    if len(merged) > 50 or any(not positive_id(i) or i not in known for i in merged):
+    members = (*selected, *preset.tag_ids)
+    if any(not positive_id(i) or i not in known for i in members):
+        raise ValueError("Select up to 50 existing active skills.")
+    merged = tuple(dict.fromkeys(members))
+    if len(merged) > 50:
         raise ValueError("Select up to 50 existing active skills.")
     if not positive_id(preset.id) or not positive_id(preset.revision):
         raise ValueError("Reload the skill preset before applying it.")
