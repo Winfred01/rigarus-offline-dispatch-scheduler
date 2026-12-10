@@ -34,12 +34,31 @@ class OutputTests(unittest.TestCase):
         self.assertTrue(output.poisoned, output.observation)
         self.assertTrue(output.close(), output.observation)
         self.assertLess(time.monotonic() - started, 1.5, output.observation)
-        self.assertEqual(output.cancel_result, 0, output.observation)
-        self.assertEqual(
-            output.last_error, 995, output.observation
-        )  # Actual ERROR_OPERATION_ABORTED.
+
+        observation = output.observation
+        self.assertFalse(observation["observation_lost"], observation)
+        self.assertEqual(observation["cancellation_overflow"], 0, observation)
+        attempts = observation["cancellations"]
+        self.assertTrue(attempts, observation)
+        self.assertTrue(
+            any(item["origin"] == "send" and item["attempted"] for item in attempts),
+            observation,
+        )
+        attempted = [item for item in attempts if item["attempted"]]
+        self.assertTrue(attempted, observation)
+        self.assertEqual(output.cancel_result, attempted[-1]["error"], observation)
+        self.assertEqual(observation["io"], dict(state="ReturnedError", error=995))
+        self.assertEqual(observation["ticket"], dict(completed=False, error=995))
+        self.assertTrue(observation["thread_exited"], observation)
+        self.assertTrue(observation["cleanup"]["thread_exited"], observation)
+        self.assertTrue(observation["cleanup"]["handle_close_succeeded"], observation)
+        self.assertIsNone(observation["cleanup"]["handle_close_error"], observation)
+        self.assertEqual(output.last_error, 995)  # Actual ERROR_OPERATION_ABORTED.
+
+        before_retry = repr(observation)
         with self.assertRaisesRegex(Exception, "S2_OUTPUT_UNAVAILABLE"):
             output.send(b"no retry", time.monotonic() + 1)
+        self.assertEqual(repr(output.observation), before_retry, output.observation)
 
     def test_cancel_check_interrupts_real_pending_write(self):
         import ctypes

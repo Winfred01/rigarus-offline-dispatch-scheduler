@@ -384,7 +384,7 @@ class StrictIdentityTests(unittest.TestCase):
         original = Path(driver.__file__).with_name("test_offline_lab_output.py")
         self.assertEqual(
             hashlib.sha256(original.read_bytes().replace(b"\r\n", b"\n")).hexdigest(),
-            "fc16e28bf97b8988984bac23a27081533cedd7f362516f5e420d538ea488eae5",
+            "41c18b367b047f8e2b7997615d8941b7aa0950a588430275a653b88dbca94c9a",
         )
 
     def test_real_popen_anchor_direct_case_uses_same_retained_handle(self):
