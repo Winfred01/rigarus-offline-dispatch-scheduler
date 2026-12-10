@@ -6,7 +6,7 @@
 - Base `main`: `d0c66fe55d1de9dd8458d0011f88474de268ad08`; branch `codex/issue-169-pipe-cancellation-contract`.
 - #222 was merged at `d0c66fe55d1de9dd8458d0011f88474de268ad08`. Its latest recorded comment preserves the two earlier Windows CI failures. No changes were added to #222.
 - Production `offline_lab.py` is unchanged from main blob `a14e3f176f4a405c1b5931af030e887ace0dd868`.
-- Changed code files: `test_lab_output_observation.py` and `test_offline_lab_output.py`. The only other change is this acceptance record; the Design-First record is in the linked design file.
+- Changed test files: `test_lab_output_observation.py`, `test_offline_lab_output.py`, and the fixed source-hash assertion in `test_pipe_process_identity.py`. Production code is unchanged. The other changes are the Design-First and acceptance records.
 - Local isolated harness used CPython 3.13.7 on Windows (`os.name=nt`). The repository checkout was not present in the permitted local writable area; exact source/test files were fetched from the pinned GitHub main and exercised in an isolated temp harness. Import-only unrelated package modules were stubbed; no Worker, Sidecar or database was started.
 
 ## Contract correction
@@ -35,10 +35,10 @@ The first added test run's single failure was in test expectation shape, not sou
 
 ## Remaining verification
 
-- Full backend regression (1,375 tests): **pending the single standard Windows CI run for this Draft PR**. Local full-suite execution was not available because this workspace is the project-planning checkout, not the repository checkout; no dependencies or tests were installed into it.
-- Privacy scan: **PASS** for the changed paths. They contain only synthetic test payloads, API numeric status, and sanitized design/test facts; no credential, personal data, machine-specific path, network response or real customer data.
+- Full backend regression (1,379 tests) on Windows CI run [48600423243](https://github.com/Winfred01/rigarus-offline-dispatch-scheduler/actions/runs/48600423243): **1,378 passed / 1 failed**. The pipe cancellation test passed. The sole failure was `test_original_native_assertions_file_is_byte_preserved`, because it still pinned the prior test-file hash after this authorized assertion update. Current LF-normalized hash is `41c18b367b047f8e2b7997615d8941b7aa0950a588430275a653b88dbca94c9a`; the expected value will be updated without changing the test's exact-hash invariant. One final Windows CI run will validate the current head; no run will be repeated if the pipe test fails.
+- Privacy scan: **PASS** in the full Windows CI workflow on run 48600423243 and the local changed-path scan. The files contain only synthetic test payloads, API numeric status, and sanitized design/test facts; no credential, personal data, machine-specific path, network response or real customer data.
 - Actual Windows Worker/Sidecar/database behavior: **NOT RUN** and outside scope.
-- Latest CI for this PR: pending. The result, test count and workflow URL will be recorded on this PR once its single Windows CI run completes. Do not retry the run if it fails; preserve the failure and stop.
+- Latest CI at report update: run 48600423243 has Python regression 1,378/1,379, with the unrelated stale file-hash assertion above; the pipe cancellation case passed. Tauri and .NET jobs were still completing at this point. The next CI run will be the final acceptance run after updating the expected hash. Preserve all earlier CI results.
 
 ## Security and unresolved risk
 
