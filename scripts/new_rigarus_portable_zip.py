@@ -27,7 +27,7 @@ FORBIDDEN_PARTS = frozenset(
 FORBIDDEN_SUFFIXES = (
     ".db", ".db-wal", ".db-shm", ".sqlite", ".sqlite3", ".sqlite-wal",
     ".sqlite-shm", ".sqlite3-wal", ".sqlite3-shm", ".bak", ".log",
-    ".zip", ".7z", ".msi", ".msix", ".pfx", ".key", ".env",
+    ".zip", ".7z", ".msi", ".msix", ".pem", ".p12", ".pfx", ".key", ".env",
     ".docx", ".xlsx", ".xls", ".csv", ".tsv", ".pdf",
 )
 PAYLOAD_NAME = "Rigarus Dispatch"
