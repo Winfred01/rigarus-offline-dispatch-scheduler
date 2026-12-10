@@ -223,5 +223,56 @@ class ObservationTests(unittest.TestCase):
         self.assertEqual(output.observation["cancellations"][0]["origin"], "send")
 
 
+    def test_first_failure_then_close_success_keeps_both_raw_results(self):
+        output = self.output((False, True))
+        with patch.object(lab.ctypes, "get_last_error", side_effect=(1168, 0)):
+            output._cancel("send")
+            self.assertTrue(output.close())
+        attempts = output.observation["cancellations"]
+        self.assertEqual([item["error"] for item in attempts], [1168, 0])
+        self.assertEqual(
+            [item["api_succeeded"] for item in attempts], [False, True]
+        )
+        self.assertEqual(output.cancel_result, 0)
+        self.assertTrue(output.observation["cleanup"]["handle_close_succeeded"])
+
+    def test_both_cancel_calls_fail_and_latest_failure_is_preserved(self):
+        output = self.output((False, False))
+        with patch.object(lab.ctypes, "get_last_error", side_effect=(1168, 6)):
+            output._cancel("send")
+            self.assertTrue(output.close())
+        attempts = output.observation["cancellations"]
+        self.assertEqual([item["error"] for item in attempts], [1168, 6])
+        self.assertEqual(
+            [item["api_succeeded"] for item in attempts], [False, False]
+        )
+        self.assertEqual(output.cancel_result, 6)
+
+    def test_cancellation_targets_only_retained_own_thread_handle(self):
+        output = self.output((True,))
+        output._cancel("send")
+        self.assertEqual(self.calls, [("Cancel", 123)])
+
+    def test_cancel_result_never_overwrites_io_ticket_or_cleanup_evidence(self):
+        output = self.output((True, False))
+        io = dict(state="ReturnedError", error=995)
+        ticket = dict(completed=False, error=995)
+        cleanup = dict(thread_exited=True, handle_close_succeeded=True)
+        output._observe("io", **io)
+        output._observe("ticket", **ticket)
+        output._observe("cleanup", **cleanup)
+        output._observe("thread_exited", value=True)
+        with patch.object(lab.ctypes, "get_last_error", return_value=1168):
+            output._cancel("send")
+            self.assertTrue(output.close())
+        self.assertEqual(output.observation["io"], io)
+        self.assertEqual(output.observation["ticket"], ticket)
+        self.assertTrue(output.observation["cleanup"]["thread_exited"])
+        self.assertTrue(output.observation["cleanup"]["handle_close_succeeded"])
+        self.assertIsNone(output.observation["cleanup"]["handle_close_error"])
+        self.assertTrue(output.observation["thread_exited"])
+        self.assertEqual(output.cancel_result, 1168)
+
 if __name__ == "__main__":
     unittest.main()
+
