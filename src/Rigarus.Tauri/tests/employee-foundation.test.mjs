@@ -135,36 +135,94 @@ test("inactive missing or stale preset data refuses", () => {
 });
 
 test("preset rejects raw zero skill IDs even in an active catalogue", () => {
-  const catalogue = [{ id: 0, name: "Synthetic invalid zero", active: true }, ...tags];
-  for (const [selected, members] of [[[], [0]], [[0], []], [[1], [-0]]]) {
-    assert.throws(() => rules.applySkillPreset(selected,
-      { id: 8, name: "Synthetic", revision: 1, tag_ids: members }, catalogue));
+  const catalogue = [
+    { id: 0, name: "Synthetic invalid zero", active: true },
+    ...tags,
+  ];
+  for (const [selected, members] of [
+    [[], [0]],
+    [[0], []],
+    [[1], [-0]],
+  ]) {
+    assert.throws(() =>
+      rules.applySkillPreset(
+        selected,
+        { id: 8, name: "Synthetic", revision: 1, tag_ids: members },
+        catalogue,
+      ),
+    );
   }
 });
 
 test("preset rejects raw negative skill IDs even in an active catalogue", () => {
   for (const bad of [-1, -17, -Number.MAX_SAFE_INTEGER]) {
-    const catalogue = [{ id: bad, name: "Synthetic invalid negative", active: true }, ...tags];
-    for (const [selected, members] of [[[], [bad]], [[bad], []], [[1], [bad]]]) {
-      assert.throws(() => rules.applySkillPreset(selected,
-        { id: 8, name: "Synthetic", revision: 1, tag_ids: members }, catalogue));
+    const catalogue = [
+      { id: bad, name: "Synthetic invalid negative", active: true },
+      ...tags,
+    ];
+    for (const [selected, members] of [
+      [[], [bad]],
+      [[bad], []],
+      [[1], [bad]],
+    ]) {
+      assert.throws(() =>
+        rules.applySkillPreset(
+          selected,
+          { id: 8, name: "Synthetic", revision: 1, tag_ids: members },
+          catalogue,
+        ),
+      );
     }
   }
 });
 
 test("preset preserves rejection of noninteger unknown and inactive raw IDs", () => {
-  for (const bad of [true, false, null, undefined, NaN, Infinity, -Infinity,
-    1.5, Number.MAX_SAFE_INTEGER + 1, 1n, "1", {}, [], new Number(1), 3, 99]) {
-    for (const [selected, members] of [[[bad], [1]], [[1], [bad]]]) {
-      assert.throws(() => rules.applySkillPreset(selected,
-        { id: 8, name: "Synthetic", revision: 1, tag_ids: members }, tags));
+  for (const bad of [
+    true,
+    false,
+    null,
+    undefined,
+    NaN,
+    Infinity,
+    -Infinity,
+    1.5,
+    Number.MAX_SAFE_INTEGER + 1,
+    1n,
+    "1",
+    {},
+    [],
+    new Number(1),
+    3,
+    99,
+  ]) {
+    for (const [selected, members] of [
+      [[bad], [1]],
+      [[1], [bad]],
+    ]) {
+      assert.throws(() =>
+        rules.applySkillPreset(
+          selected,
+          { id: 8, name: "Synthetic", revision: 1, tag_ids: members },
+          tags,
+        ),
+      );
     }
   }
   for (const bad of [0, -1, true, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
     for (const patch of [{ id: bad }, { revision: bad }]) {
-      assert.throws(() => rules.applySkillPreset([], {
-        id: 8, name: "Synthetic", revision: 1, tag_ids: [1], ...patch,
-      }, tags));
+      assert.throws(() =>
+        rules.applySkillPreset(
+          [],
+          {
+            id: 8,
+            name: "Synthetic",
+            revision: 1,
+            tag_ids: [1],
+            ...patch,
+          },
+          tags,
+        ),
+      );
     }
   }
 });
@@ -176,30 +234,65 @@ test("preset accepts safe positive boundaries and counts unique skills only", ()
     { id: maximum, name: "Synthetic maximum", active: true },
   ];
   const preset = { id: maximum, revision: maximum, tag_ids: [maximum] };
-  assert.deepEqual(rules.applySkillPreset([1], preset, catalogue), [1, maximum]);
-  assert.deepEqual(rules.applySkillPreset(Array(100).fill(1),
-    { ...preset, tag_ids: Array(100).fill(maximum) }, catalogue), [1, maximum]);
+  assert.deepEqual(rules.applySkillPreset([1], preset, catalogue), [
+    1,
+    maximum,
+  ]);
+  assert.deepEqual(
+    rules.applySkillPreset(
+      Array(100).fill(1),
+      { ...preset, tag_ids: Array(100).fill(maximum) },
+      catalogue,
+    ),
+    [1, maximum],
+  );
   const all = Array.from({ length: 51 }, (_, i) => ({
-    id: i + 1, name: `Synthetic ${i + 1}`, active: true,
+    id: i + 1,
+    name: `Synthetic ${i + 1}`,
+    active: true,
   }));
   for (const count of [49, 50]) {
-    const ids = all.slice(0, count).map(t => t.id);
-    assert.deepEqual(rules.applySkillPreset(ids.slice(0, 20),
-      { id: 8, revision: 1, tag_ids: ids.slice(20) }, all), ids);
+    const ids = all.slice(0, count).map((t) => t.id);
+    assert.deepEqual(
+      rules.applySkillPreset(
+        ids.slice(0, 20),
+        { id: 8, revision: 1, tag_ids: ids.slice(20) },
+        all,
+      ),
+      ids,
+    );
   }
-  assert.throws(() => rules.applySkillPreset(all.slice(0, 50).map(t => t.id),
-    { id: 8, revision: 1, tag_ids: [51] }, all));
+  assert.throws(() =>
+    rules.applySkillPreset(
+      all.slice(0, 50).map((t) => t.id),
+      { id: 8, revision: 1, tag_ids: [51] },
+      all,
+    ),
+  );
 });
 
 test("seeded preset union matches independent oracle and preserves frozen inputs", () => {
-  const catalogue = Object.freeze(Array.from({ length: 50 }, (_, i) => Object.freeze({
-    id: i + 1, name: `Synthetic ${i + 1}`, active: true,
-  })));
+  const catalogue = Object.freeze(
+    Array.from({ length: 50 }, (_, i) =>
+      Object.freeze({
+        id: i + 1,
+        name: `Synthetic ${i + 1}`,
+        active: true,
+      }),
+    ),
+  );
   for (let seed = 1; seed <= 256; seed++) {
     let state = seed;
-    const next = () => { state = (Math.imul(state, 1664525) + 1013904223) >>> 0; return state; };
-    const selected = Object.freeze(Array.from({ length: next() % 40 }, () => next() % 50 + 1));
-    const members = Object.freeze(Array.from({ length: next() % 40 }, () => next() % 50 + 1));
+    const next = () => {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+      return state;
+    };
+    const selected = Object.freeze(
+      Array.from({ length: next() % 40 }, () => (next() % 50) + 1),
+    );
+    const members = Object.freeze(
+      Array.from({ length: next() % 40 }, () => (next() % 50) + 1),
+    );
     const preset = Object.freeze({ id: 8, revision: 1, tag_ids: members });
     const before = JSON.stringify({ selected, preset, catalogue });
     const expected = [];
@@ -207,10 +300,18 @@ test("seeded preset union matches independent oracle and preserves frozen inputs
     for (const id of members) if (!expected.includes(id)) expected.push(id);
     const actual = rules.applySkillPreset(selected, preset, catalogue);
     assert.deepEqual(actual, expected, `seed=${seed}`);
-    assert.deepEqual(rules.applySkillPreset(actual, preset, catalogue), actual, `seed=${seed}`);
+    assert.deepEqual(
+      rules.applySkillPreset(actual, preset, catalogue),
+      actual,
+      `seed=${seed}`,
+    );
     assert.notEqual(actual, selected);
     assert.notEqual(actual, members);
-    assert.equal(JSON.stringify({ selected, preset, catalogue }), before, `seed=${seed}`);
+    assert.equal(
+      JSON.stringify({ selected, preset, catalogue }),
+      before,
+      `seed=${seed}`,
+    );
   }
 });
 test("skills search is literal, NFC/case aware and excludes inactive entries", () => {
