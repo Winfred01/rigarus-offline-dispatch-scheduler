@@ -220,19 +220,14 @@ class ObservationTests(unittest.TestCase):
         self.assertTrue(output.poisoned)
         self.assertTrue(output.queue.empty())
         self.assertEqual(self.calls, [("Cancel", 123)])
-        self.assertEqual(output.observation["cancellations"][0]["origin"], "send")
-
-
-    def test_first_failure_then_close_success_keeps_both_raw_results(self):
+        self.assertEqual(output.observation["cancellations"][0]["origin"], "send")\n\n    def test_first_failure_then_close_success_keeps_both_raw_results(self):
         output = self.output((False, True))
         with patch.object(lab.ctypes, "get_last_error", side_effect=(1168, 0)):
             output._cancel("send")
             self.assertTrue(output.close())
         attempts = output.observation["cancellations"]
         self.assertEqual([item["error"] for item in attempts], [1168, 0])
-        self.assertEqual(
-            [item["api_succeeded"] for item in attempts], [False, True]
-        )
+        self.assertEqual([item["api_succeeded"] for item in attempts], [False, True])
         self.assertEqual(output.cancel_result, 0)
         self.assertTrue(output.observation["cleanup"]["handle_close_succeeded"])
 
@@ -243,9 +238,7 @@ class ObservationTests(unittest.TestCase):
             self.assertTrue(output.close())
         attempts = output.observation["cancellations"]
         self.assertEqual([item["error"] for item in attempts], [1168, 6])
-        self.assertEqual(
-            [item["api_succeeded"] for item in attempts], [False, False]
-        )
+        self.assertEqual([item["api_succeeded"] for item in attempts], [False, False])
         self.assertEqual(output.cancel_result, 6)
 
     def test_cancellation_targets_only_retained_own_thread_handle(self):
@@ -271,8 +264,5 @@ class ObservationTests(unittest.TestCase):
         self.assertTrue(output.observation["cleanup"]["handle_close_succeeded"])
         self.assertIsNone(output.observation["cleanup"]["handle_close_error"])
         self.assertTrue(output.observation["thread_exited"])
-        self.assertEqual(output.cancel_result, 1168)
-
-if __name__ == "__main__":
+        self.assertEqual(output.cancel_result, 1168)\n\n\nif __name__ == "__main__":
     unittest.main()
-
