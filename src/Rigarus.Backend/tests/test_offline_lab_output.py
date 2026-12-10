@@ -155,5 +155,8 @@ class OutputTests(unittest.TestCase):
                 lab.next("Inspected")
         lab.lines.put(dict(kind="Inspected", lab_evidence_held=True))
         with self.assertRaisesRegex(AssertionError, "S2_STALE_HELD_RESPONSE"):
-            lab.next("Inspected")\n\n\nif __name__ == "__main__":
+            lab.next("Inspected")
+
+
+if __name__ == "__main__":
     unittest.main()
