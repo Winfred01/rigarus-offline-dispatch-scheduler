@@ -32,7 +32,7 @@ This is proven in pure code, not evidence of corrupted persisted employee data.
 | Merged218 P06 pure regressions |15 PASS/0 FAIL/0 ERROR, exit0 |
 | Strict pure-module TypeScript noEmit |PASS |
 | Exact changed TS/MJS Prettier check |PASS |
-| Staged privacy |795 indexed paths PASS |
+| Staged privacy |795 before acceptance file; final796 indexed paths PASS |
 | Full API/DB/component SSR/GUI/Native/CI |NOT RUN in this slice |
 
 **46 passing methods total** across the three explicitly selected pure modules.
@@ -121,4 +121,4 @@ CIM/experimental Worker/SQLite connection/Backup/DDL/Construct/Guard/Request/Lab
 product EXE build or launch counts all0. Existing root changes and219 retained.
 Old221 private evidence not rehashed here, so no fresh221/221 claim.
 migration_allowed=false; preparation_allowed=false; Verified Quiescent=false.
-Descriptor NOT GENERATED; S3-A NOT RUN; A04 FAIL/B19-B22 BLOCKED unchanged.
+Descriptor NOT GENERATED; S3-A NOT RUN; A04 FAIL, B19/B22 BLOCKED unchanged.
