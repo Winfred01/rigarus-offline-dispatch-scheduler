@@ -148,8 +148,12 @@ class PortableZipSynthetic(unittest.TestCase):
         self.assertFalse((self.repo / "release-public").exists())
 
     def test_case_collision_rejected(self):
-        (self.internal / "TOOLS.DLL").write_bytes(b"A")
-        (self.internal / "tools.dll").write_bytes(b"B")
+        a = self.internal / "TOOLS.DLL"
+        b = self.internal / "tools.dll"
+        a.write_bytes(b"A")
+        b.write_bytes(b"B")
+        if a.samefile(b):
+            self.skipTest("Host filesystem cannot represent case-colliding files")
         with self.assertRaisesRegex(ValueError, "CASE_COLLISION"):
             self.run_packager()
         self.assertFalse(self.out.exists())
