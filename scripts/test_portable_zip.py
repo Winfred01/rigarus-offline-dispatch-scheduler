@@ -210,6 +210,25 @@ class PortableZipSynthetic(unittest.TestCase):
             ):
                 portable.no_case_collisions(names)
 
+    def test_raw_archive_component_aliases_refused(self):
+        for name in ("A//file.dll", "A/./file.dll", "A/../file.dll", "A\\file.dll"):
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "FORBIDDEN_PAYLOAD_PATH"):
+                portable.no_case_collisions([name])
+
+    def test_build_stamp_drift_before_snapshot_refused(self):
+        original = portable.digest
+
+        def change_stamp(path):
+            if Path(path).name == "rigarus-build.json":
+                Path(path).write_text(json.dumps({"application_version": "0.1.0",
+                    "build_commit": "b" * 40}), encoding="utf-8")
+            return original(path)
+
+        with patch.object(portable, "digest", side_effect=change_stamp):
+            with self.assertRaisesRegex(ValueError, "INPUT_CONTENT_CHANGED"):
+                self.run_packager()
+        self.assertFalse(self.out.exists())
+
     def test_zip_readback_refuses_even_extra_directory_entries(self):
         result = self.run_packager()
         archive = self.out / result["zip"]
