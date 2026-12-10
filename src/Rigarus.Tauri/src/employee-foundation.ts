@@ -125,15 +125,19 @@ export function applySkillPreset(
   tags: SkillTag[],
 ) {
   const active = new Set(tags.filter((t) => t.active).map((t) => t.id));
-  const result = [...new Set([...selected, ...preset.tag_ids])];
+  const members = [...selected, ...preset.tag_ids];
   if (
     !Number.isSafeInteger(preset.id) ||
     preset.id <= 0 ||
     !Number.isSafeInteger(preset.revision) ||
     preset.revision <= 0 ||
-    result.length > 50 ||
-    result.some((id) => !Number.isSafeInteger(id) || !active.has(id))
+    members.some(
+      (id) => !Number.isSafeInteger(id) || id <= 0 || !active.has(id),
+    )
   )
+    throw Error("Reload the preset and select up to 50 active skills.");
+  const result = [...new Set(members)];
+  if (result.length > 50)
     throw Error("Reload the preset and select up to 50 active skills.");
   return result;
 }
