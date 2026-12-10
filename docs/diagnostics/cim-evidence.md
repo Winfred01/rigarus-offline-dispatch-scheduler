@@ -5,6 +5,8 @@ not wired into any real CIM or Construct entry. No query or native observation i
 performed when SafeEvidence.ps1 is dot-sourced.
 
 - `SafeEvidence.ps1`: typed bounded serialization and independent save-only APIs.
+- `Collect-CimEvidenceOnce.ps1`: separate default-closed one-query entry, requiring a NEW independently verified owner grant; no run is authorized by its existence.
+- `Test-Collect-CimEvidenceOnce.ps1`: pure Mock tests for admission, context/error saves and one-attempt safety; no real CIM/HTTP/Token/disk observation.
 - `Test-SafeEvidence.ps1`: the full original 52-case pure Mock suite, unchanged.
 - `Test-SafeEvidenceDiskDriver.ps1`: eight pure driver-helper checks, no disk writes.
 - `Test-SafeEvidenceDisk.ps1`: explicit opt-in disk qualification, synthetic records
@@ -34,7 +36,9 @@ authorization record. Do not reuse any historical experiment directory.
 `Save-CimErrorEvidence` accepts an already obtained ErrorRecord and supplied
 original context, plus a writer. A future separately approved real capture should
 bind the writer to `Write-CimEvidenceNew` and its new owned directory. Never invoke
-the historic RunOnce merely to try this helper. No real capture entry is included.
+the historic RunOnce merely to try this helper. The separate new collector remains
+closed until its exact source and single root receive a new genuine owner grant.
+See [the unsigned one-query application](../design/2026-12-09-issue-169-cim-onequery-owner-request.md).
 
 `SavedWithinPolicy` means the sanitized bounded artifact saves returned success.
 Missing/unreadable observations and projection limits remain explicit; this is
