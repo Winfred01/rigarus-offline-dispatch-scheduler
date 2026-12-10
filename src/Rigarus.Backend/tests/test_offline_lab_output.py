@@ -48,14 +48,10 @@ class OutputTests(unittest.TestCase):
         self.assertTrue(attempted, observation)
         self.assertEqual(output.cancel_result, attempted[-1]["error"], observation)
         self.assertEqual(observation["io"], dict(state="ReturnedError", error=995))
-        self.assertEqual(
-            observation["ticket"], dict(completed=False, error=995)
-        )
+        self.assertEqual(observation["ticket"], dict(completed=False, error=995))
         self.assertTrue(observation["thread_exited"], observation)
         self.assertTrue(observation["cleanup"]["thread_exited"], observation)
-        self.assertTrue(
-            observation["cleanup"]["handle_close_succeeded"], observation
-        )
+        self.assertTrue(observation["cleanup"]["handle_close_succeeded"], observation)
         self.assertIsNone(observation["cleanup"]["handle_close_error"], observation)
         self.assertEqual(output.last_error, 995)  # Actual ERROR_OPERATION_ABORTED.
 
@@ -159,9 +155,5 @@ class OutputTests(unittest.TestCase):
                 lab.next("Inspected")
         lab.lines.put(dict(kind="Inspected", lab_evidence_held=True))
         with self.assertRaisesRegex(AssertionError, "S2_STALE_HELD_RESPONSE"):
-            lab.next("Inspected")
-
-
-if __name__ == "__main__":
+            lab.next("Inspected")\n\n\nif __name__ == "__main__":
     unittest.main()
-
