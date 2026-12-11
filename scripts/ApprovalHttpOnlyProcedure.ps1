@@ -6,10 +6,18 @@ function Get-HttpOnlyTransportParameters {
 }
 function Invoke-HttpOnlyTransport {
     [CmdletBinding()]
-    param([string]$Address,[scriptblock]$Command={param($Parameters) Microsoft.PowerShell.Utility\Invoke-WebRequest @Parameters})
+    param([string]$Address,[scriptblock]$Command)
+    if($null -eq $Command){throw 'HTTP_ONLY_FAKE_REQUIRED'}
     $parameters=Get-HttpOnlyTransportParameters -Address $Address
     # No WebSession, credential, proxy, TLS override, retry loop or redirect path.
     return &$Command $parameters
+}
+function Invoke-HttpOnlyLiveTransport {
+    [CmdletBinding()]
+    param([string]$Address)
+    # This explicit live adapter is excluded from the pure-test projection.
+    # Only the separately Owner-approved operator selects it.
+    return Invoke-HttpOnlyTransport -Address $Address -Command {param($Parameters) Microsoft.PowerShell.Utility\Invoke-WebRequest @Parameters}
 }
 function Get-HttpOnlyExpectedPacket {
     param([Collections.IDictionary]$Expected)
@@ -192,7 +200,7 @@ function Invoke-ApprovalHttpOnly {
             return $created
         }.GetNewClosure()
         Write={param($name,$payload) Write-HttpOnlyEvidence -Store $disk.Store -Name $name -Payload $payload}.GetNewClosure()
-        Get={param($address,$stage,$phase,$page) Read-CimOnceGitHubJson -Uri $address -HttpRequestStage $stage -ApprovalPhase $phase -Page $page -Fetch ${function:Invoke-HttpOnlyTransport}}
+        Get={param($address,$stage,$phase,$page) Read-CimOnceGitHubJson -Uri $address -HttpRequestStage $stage -ApprovalPhase $phase -Page $page -Fetch ${function:Invoke-HttpOnlyLiveTransport}}
         Now={[DateTimeOffset]::UtcNow}
         Elapsed={return [long]$clock.ElapsedMilliseconds}.GetNewClosure()
         Cleanup={$ok=$true;foreach($pin in $pins){try{$pin.Dispose()}catch{$ok=$false}};$clock.Stop();return $ok}.GetNewClosure()

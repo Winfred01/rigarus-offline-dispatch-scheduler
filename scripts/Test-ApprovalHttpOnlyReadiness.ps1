@@ -1,14 +1,20 @@
+# Reviewed cases run only in the capability-reduced test controller.
+function Invoke-HttpOnlyReadinessCases {
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version 3
-$script:HForbidden=0
-$httpGuards=@(Set-PSBreakpoint -Command @('Invoke-WebRequest','Microsoft.PowerShell.Utility\Invoke-WebRequest','Invoke-RestMethod','Microsoft.PowerShell.Utility\Invoke-RestMethod','Get-CimInstance','CimCmdlets\Get-CimInstance','Get-WmiObject','Get-Process','Start-Process') -Action {[Environment]::Exit(98)})
+function Assert-HIsolation {
+    if($PSModuleAutoLoadingPreference -cne 'None'){throw 'PURE_AUTOLOAD_CHANGED'}
+    if($ExecutionContext.SessionState.Applications.Count -or $ExecutionContext.SessionState.Scripts.Count){throw 'PURE_EXTERNAL_COMMAND_ACCESS'}
+    foreach($name in @('Invoke-WebRequest','Microsoft.PowerShell.Utility\Invoke-WebRequest','Invoke-RestMethod','Microsoft.PowerShell.Utility\Invoke-RestMethod','Get-CimInstance','CimCmdlets\Get-CimInstance','Get-WmiObject','Get-Process','Start-Process','Import-Module','Add-Type','Invoke-Expression','Invoke-ApprovalHttpOnly','Invoke-HttpOnlyLiveTransport','Read-CimOnceGitHubJson','Invoke-CimOnceCore','New-CimOnceRealAdapters','Reserve-HttpOnlyEvidenceDirectory','New-HttpOnlyDiskIO')){
+        if($null -ne $ExecutionContext.InvokeCommand.GetCommand($name,[Management.Automation.CommandTypes]::All)){throw 'PURE_CAPABILITY_PRESENT'}
+    }
+}
 $cases=[Collections.Generic.List[object]]::new()
 function Check-H {param([bool]$Value);if(-not $Value){throw 'SYNTHETIC_ASSERTION'}}
-function Case-H {param($Name,[scriptblock]$Body);try{&$Body;$cases.Add(@{Name=$Name;Result='PASS'})}catch{$cases.Add(@{Name=$Name;Result='FAIL';Type=$_.Exception.GetType().Name})}}
-$operator=Join-Path $PSScriptRoot 'ApprovalHttpOnlyProcedure.ps1'
-$writer=Join-Path $PSScriptRoot 'ApprovalHttpOnlyEvidence.ps1'
-foreach($path in @($operator,$writer)){if(Test-Path -LiteralPath $path){. $path}}
-. (Join-Path $PSScriptRoot 'Collect-CimEvidenceOnce.ps1')
+function Case-H {param($Name,[scriptblock]$Body);try{$script:HFallbackType='NotObserved';Assert-HIsolation;&$Body;Assert-HIsolation;$cases.Add(@{Name=$Name;Result='PASS'})}catch{if($_.Exception.Message -cmatch '^PURE_'){throw};$cases.Add(@{Name=$Name;Result='FAIL';Type=$_.Exception.GetType().Name;FallbackFailureType=$script:HFallbackType})}}
+$operator=$HSourceTexts['ApprovalHttpOnlyProcedure.ps1']
+$writer=$HSourceTexts['ApprovalHttpOnlyEvidence.ps1']
+Assert-HIsolation
 Case-H 'operator defines fixed HTTP configuration' {$p=Get-HttpOnlyTransportParameters -Address 'https://api.github.com/repos/Winfred01/rigarus-offline-dispatch-scheduler/issues/comments/999000000001';Check-H ($p.MaximumRetryCount -eq 0 -and $p.MaximumRedirection -eq 0 -and $p.ConnectionTimeoutSeconds -eq 5 -and $p.OperationTimeoutSeconds -eq 5)}
 Case-H 'actual transport command binds fixed flags without sending' {
     $fake={param($parameters) Check-H ($parameters.MaximumRetryCount -eq 0 -and $parameters.MaximumRedirection -eq 0 -and $parameters.ConnectionTimeoutSeconds -eq 5 -and $parameters.OperationTimeoutSeconds -eq 5 -and $parameters.Method -ceq 'Get');return 'MEMORY_ONLY'}
@@ -17,10 +23,10 @@ Case-H 'actual transport command binds fixed flags without sending' {
 Case-H 'writer has bounded fixed schemas' {$bytes=ConvertTo-HttpOnlyEvidenceBytes -Name context.json -Payload @{Format='http-only-context-v1';Environment='Windows11-x64-build26200-PowerShell7.6.9-Core-FullLanguage-.NET10.0.14-NonAdmin-workspace';OverridesAbsent=$true;PathChecks=$true};Check-H ($bytes.Length -le 4096)}
 Case-H 'writer rejects secret extra fields' {Check-H ($null -ne (Get-Command ConvertTo-HttpOnlyEvidenceBytes -ErrorAction SilentlyContinue));$blocked=$false;try{$null=ConvertTo-HttpOnlyEvidenceBytes -Name context.json -Payload @{Token='SECRET'}}catch{$blocked=$true};Check-H $blocked}
 Case-H 'default admission performs no adapter work' {$r=Invoke-HttpOnlyCore;Check-H ($r.Status -ceq 'Blocked' -and $r.RequestCount -eq 0 -and -not $r.AttemptConsumed)}
-Case-H 'operator direct entry is closed' {$blocked=$false;try{&$operator}catch{$blocked=$_.Exception.Message -ceq 'HTTP_ONLY_DEFINITIONS_REQUIRE_OWNER_PROCEDURE'};Check-H $blocked}
-Case-H 'fixed evidence directory reserve is exclusive by source contract' {$text=[IO.File]::ReadAllText($writer);Check-H ($text.Contains('CreateDirectoryW') -and $text.Contains('[IO.FileMode]::CreateNew') -and $text.Contains('.Flush($true)'))}
+Case-H 'operator direct entry is closed' {Check-H ($operator.Contains("if(`$MyInvocation.InvocationName -ne '.')") -and $operator.Contains("throw 'HTTP_ONLY_DEFINITIONS_REQUIRE_OWNER_PROCEDURE'"))}
+Case-H 'fixed evidence directory reserve is exclusive by source contract' {$text=$writer;Check-H ($text.Contains('CreateDirectoryW') -and $text.Contains('[IO.FileMode]::CreateNew') -and $text.Contains('.Flush($true)'))}
 Case-H 'operator and writer AST parse and exclude product execution' {
-    foreach($path in @($operator,$writer)){$tokens=$null;$errors=$null;$ast=[Management.Automation.Language.Parser]::ParseFile($path,[ref]$tokens,[ref]$errors);Check-H ($errors.Count -eq 0);$bad=@($ast.FindAll({param($n)$n -is [Management.Automation.Language.CommandAst] -and $n.GetCommandName() -in @('Invoke-CimOnceCore','New-CimOnceRealAdapters','Get-CimInstance','CimCmdlets\Get-CimInstance','Get-WmiObject','Get-Process','Start-Process','Build-RigarusSidecar.ps1')},$true));Check-H ($bad.Count -eq 0)}
+    foreach($path in @($operator,$writer)){$tokens=$null;$errors=$null;$ast=[Management.Automation.Language.Parser]::ParseInput($path,[ref]$tokens,[ref]$errors);Check-H ($errors.Count -eq 0);$bad=@($ast.FindAll({param($n)$n -is [Management.Automation.Language.CommandAst] -and $n.GetCommandName() -in @('Invoke-CimOnceCore','New-CimOnceRealAdapters','Get-CimInstance','CimCmdlets\Get-CimInstance','Get-WmiObject','Get-Process','Start-Process','Build-RigarusSidecar.ps1')},$true));Check-H ($bad.Count -eq 0)}
 }
     function New-HFixture {
         $expected=@{source_commit=('a'*40);checkout_commit=('a'*40);collector_sha256=('b'*64);safe_evidence_sha256=('c'*64);operator_sha256=('d'*64);evidence_sha256=('e'*64);source_root_sha256=('f'*64);utility_sha256=('1'*64)}
@@ -64,7 +70,7 @@ Case-H 'operator and writer AST parse and exclude product execution' {
     Case-H 'post-call budget overrun remains incomplete even if parsed' {$f=New-HFixture;$data=$f.Data;$get=$f.IO.Get;$f.IO.Get={param($a,$s,$p,$i) $v=&$get $a $s $p $i;$data.Elapsed=[long]90001;return $v}.GetNewClosure();$r=Run-H $f;Check-H ($r.Status -ceq 'Incomplete' -and $r.RequestCount -eq 1)}
     Case-H 'failed GET preserves measured elapsed rather than invented zero' {$f=New-HFixture;$data=$f.Data;$f.IO.Get={param($a,$s,$p,$i) $data.Elapsed=[long]75;throw [Net.Http.HttpRequestException]::new('SECRET')}.GetNewClosure();$r=Run-H $f;Check-H ($r.Diagnostic.ElapsedMilliseconds -eq 75);$event=@($f.Data.Events|Where-Object Name -ceq 'get-01.json')[0].Value;Check-H ($event.ElapsedMilliseconds -eq 75)}
     Case-H 'partial reservation creation consumes attempt even if setup fails' {$f=New-HFixture;$data=$f.Data;$f.IO.Reserve={param($slot) $data.Consumed=$true;$slot.Created=$true;throw [IO.IOException]::new('SECRET')}.GetNewClosure();$r=Run-H $f;Check-H ($r.AttemptConsumed -and $r.RequestCount -eq 0 -and $r.Status -cne 'Completed')}
-    Case-H 'actual transport uses module-qualified cmdlet' {$text=[IO.File]::ReadAllText($operator);Check-H ($text.Contains('Microsoft.PowerShell.Utility\Invoke-WebRequest @Parameters'))}
+    Case-H 'actual transport uses module-qualified cmdlet' {$text=$operator;Check-H ($text.Contains('Microsoft.PowerShell.Utility\Invoke-WebRequest @Parameters'))}
     Case-H 'unknown transport parameter is rejected before fake command admission' {$blocked=$false;$called=[pscustomobject]@{Count=0};$fake={param($p)$called.Count++;return $null}.GetNewClosure();try{$null=Invoke-HttpOnlyTransport -Address 'https://api.github.com/repos/Winfred01/rigarus-offline-dispatch-scheduler/issues/comments/999000000001' -Command $fake -UnapprovedParameter 1}catch{$blocked=$_.Exception -is [Management.Automation.ParameterBindingException]};Check-H ($blocked -and $called.Count -eq 0)}
     Case-H 'transport scope refuses another endpoint without invoking command' {$called=[pscustomobject]@{Count=0};$fake={param($p)$called.Count++}.GetNewClosure();$blocked=$false;try{$null=Invoke-HttpOnlyTransport -Address 'https://example.invalid/secret' -Command $fake}catch{$blocked=$true};Check-H ($blocked -and $called.Count -eq 0)}
     Case-H 'HTTP primary and failed per-GET save remain separate' {$f=New-HFixture;$f.Data.FailCall=1;$f.Data.FailWrite='get-01.json';$r=Run-H $f;Check-H ($r.Status -ceq 'Incomplete' -and $r.PrimaryExceptionType -ceq 'HttpRequestException' -and $r.SecondaryTypes.Count -ge 1 -and -not $r.FinalSaved)}
@@ -82,8 +88,75 @@ Case-H 'operator and writer AST parse and exclude product execution' {
         foreach($variant in @('duplicate','extra','expired')){$f=New-HFixture;$body=$f.Comment.body;switch($variant){duplicate {$body=$body.Replace('"format":','"format":"DUPLICATE","format":')}extra {$body=$body.Replace('"format":','"Token":"SECRET","format":')}expired {$body=$body.Replace('2026-12-10T12:00:00Z','2026-12-10T10:01:00Z')}};$f.Comment.body=$body;$r=Run-H $f;Check-H ($r.Status -ceq 'Blocked' -and $r.RequestCount -eq 1)}
     }
     Case-H 'safe fallback survives exact per-request evidence projection' {$fallback=New-CimOnceHttpDiagnosticFallback;$p=@{Sequence=1;HttpRequestStage='OwnerCommentGet';ApprovalPhase='Initial';Page='NotObserved';Outcome='Failed';HttpStatusCode='NotObserved';Diagnostic=$fallback;ElapsedMilliseconds=[long]1};$b=ConvertTo-HttpOnlyEvidenceBytes get-01.json $p;$record=[Text.Encoding]::UTF8.GetString($b)|ConvertFrom-Json;Check-H ((ConvertTo-Json $record.Diagnostic -Compress) -ceq (ConvertTo-Json $fallback -Compress))}
-Case-H 'HTTP and provider pre-invocation guards remain installed and untriggered' {Check-H ($httpGuards.Count -eq 9 -and $script:HForbidden -eq 0)}
-if($httpGuards.Count){Remove-PSBreakpoint -Breakpoint $httpGuards}
+Case-H 'HTTP and provider capabilities remain absent after failures and cleanup' {Assert-HIsolation}
+Case-H 'missing Fake is denied before default transport selection' {
+    $reason='';try{$null=Invoke-HttpOnlyTransport -Address 'https://api.github.com/repos/Winfred01/rigarus-offline-dispatch-scheduler/issues/comments/999000000001'}catch{$reason=$_.Exception.Message;$script:HFallbackType=$_.Exception.GetType().Name}
+    Check-H ($reason -ceq 'HTTP_ONLY_FAKE_REQUIRED')
+}
+Case-H 'explicit null Fake is denied before default transport selection' {
+    $reason='';try{$null=Invoke-HttpOnlyTransport -Address 'https://api.github.com/repos/Winfred01/rigarus-offline-dispatch-scheduler/issues/comments/999000000001' -Command $null}catch{$reason=$_.Exception.Message;$script:HFallbackType=$_.Exception.GetType().Name}
+    Check-H ($reason -ceq 'HTTP_ONLY_FAKE_REQUIRED')
+}
+Case-H 'all missing adapter contracts deny without a GET' {
+    foreach($key in @('Preflight','Reserve','Write','Get','Now','Elapsed','Cleanup','Finish')){$f=New-HFixture;$f.IO.Remove($key);$r=Run-H $f;Check-H ($r.Status -ceq 'Blocked' -and $f.Data.Calls -eq 0 -and -not $r.AttemptConsumed)}
+}
+Case-H 'historical simple-function binding is reproduced with a memory-only canary' {
+    function Invoke-HLegacyCanary {param([string]$Address)return @{Selected='MEMORY_DEFAULT';UnusedCount=$args.Count}}
+    $fake={throw 'FAKE_SHOULD_NOT_BE_BOUND'}
+    $result=Invoke-HLegacyCanary -Address 'SYNTHETIC' -Command $fake
+    Check-H ($result.Selected -ceq 'MEMORY_DEFAULT' -and $result.UnusedCount -eq 2)
+}
+Case-H 'HTTP status matrix preserves both stages and phases with no retry' {
+    foreach($code in @(401,403,404,429,500,502,503,504)){
+        foreach($call in @(1,2,3,4)){
+            $f=New-HFixture;$data=$f.Data;$get=$f.IO.Get
+            $f.IO.Get={param($a,$s,$p,$i)if($data.Calls+1 -eq $call){$data.Calls++;throw [Net.Http.HttpRequestException]::new('Bearer SECRET C:\Private\secret',$null,[Net.HttpStatusCode]$code)};return &$get $a $s $p $i}.GetNewClosure()
+            $r=Run-H $f
+            Check-H ($r.Status -ceq 'Blocked' -and $r.RequestCount -eq $call -and $data.Calls -eq $call -and $r.Diagnostic.HttpStatusCode -eq $code -and $r.Diagnostic.ApprovalPhase -ceq $(if($call -le 2){'Initial'}else{'Revalidate'}) -and $r.Diagnostic.HttpRequestStage -ceq $(if($call%2){'OwnerCommentGet'}else{'IssueCommentsPageGet'}))
+        }
+    }
+}
+Case-H 'synthetic DNS TCP TLS types do not infer real network causes' {
+    foreach($kind in @('DNS','TCP','TLS')){
+        $inner=switch($kind){DNS {[Net.Sockets.SocketException]::new([int][Net.Sockets.SocketError]::HostNotFound)} TCP {[Net.Sockets.SocketException]::new([int][Net.Sockets.SocketError]::ConnectionRefused)} TLS {[Security.Authentication.AuthenticationException]::new('SECRET')}}
+        $e=[Net.Http.HttpRequestException]::new('SECRET',$inner)
+        $d=New-CimOnceHttpDiagnostic -Failure $e -HttpRequestStage OwnerCommentGet -ApprovalPhase Initial -ElapsedMilliseconds 12
+        Check-H ($d.InnerExceptionType -ceq $inner.GetType().Name -and $d.HttpStatusCode -ceq 'NotObserved')
+    }
+}
+Case-H 'timeout and task cancellation remain distinct synthetic types' {
+    foreach($e in @([TimeoutException]::new('SECRET'),[Threading.Tasks.TaskCanceledException]::new('SECRET'))){$d=New-CimOnceHttpDiagnostic -Failure $e -HttpRequestStage IssueCommentsPageGet -ApprovalPhase Revalidate -Page 2 -ElapsedMilliseconds 5000;Check-H ($d.ExceptionType -ceq $e.GetType().Name -and $d.HttpStatusCode -ceq 'NotObserved')}
+}
+Case-H 'unreadable InnerException is not a successful normal value' {
+    $e=[pscustomobject]@{};$e|Add-Member -MemberType ScriptProperty -Name InnerException -Value {throw 'SECRET'}
+    $d=New-CimOnceHttpDiagnostic -Failure $e -HttpRequestStage OwnerCommentGet -ApprovalPhase Initial -ElapsedMilliseconds 1
+    Check-H ($d.InnerExceptionType -ceq 'Unreadable' -and $d.InnerHResult -ceq 'Unreadable' -and $d.EvidenceStatus -ceq 'Unreadable')
+}
+Case-H '2048 and 2049 UTF8 bytes use exact valid candidate boundaries' {
+    $valid=New-CimOnceHttpDiagnostic -Failure ([Net.Http.HttpRequestException]::new('SECRET',$null,[Net.HttpStatusCode]::Forbidden)) -HttpRequestStage OwnerCommentGet -ApprovalPhase Initial -ElapsedMilliseconds 1
+    foreach($size in @(2048,2049)){$seen=[pscustomobject]@{Count=0};$serializer={param($v)$seen.Count++;return ('x'*$size)}.GetNewClosure();$d=ConvertTo-CimOnceBoundedHttpDiagnostic -Candidate $valid -Serializer $serializer;Check-H ($seen.Count -eq 1 -and $d.EvidenceStatus -ceq $(if($size -eq 2048){'Observed'}else{'Unreadable'}))}
+}
+Case-H 'serialization failure retains the exact constant safe fallback' {
+    $valid=New-CimOnceHttpDiagnostic -Failure ([Net.Http.HttpRequestException]::new('SECRET')) -HttpRequestStage OwnerCommentGet -ApprovalPhase Initial -ElapsedMilliseconds 1
+    $d=ConvertTo-CimOnceBoundedHttpDiagnostic -Candidate $valid -Serializer {param($v)throw 'SECRET'}
+    Check-H ((ConvertTo-Json $d -Compress) -ceq (ConvertTo-Json (New-CimOnceHttpDiagnosticFallback) -Compress))
+}
+Case-H 'incomplete JSON projection and illegal enums cannot fabricate evidence' {
+    foreach($candidate in @((ConvertFrom-Json '{}'),(ConvertFrom-Json '{"Token":"SECRET"}'))){$d=ConvertTo-CimOnceBoundedHttpDiagnostic -Candidate $candidate;Check-H ($d.EvidenceStatus -ceq 'Unreadable')}
+    $d=New-CimOnceHttpDiagnostic -Failure ([Net.Http.HttpRequestException]::new('SECRET')) -HttpRequestStage OwnerCommentGet -ApprovalPhase Initial -ElapsedMilliseconds 1
+    $d.HttpRequestError='NotAnEnum';$d=ConvertTo-CimOnceBoundedHttpDiagnostic -Candidate $d;Check-H ($d.EvidenceStatus -ceq 'Unreadable' -and $d.HttpRequestError -ceq 'NotObserved')
+}
+Case-H 'original sensitive exception message never reaches returned evidence' {
+    $e=[Net.Http.HttpRequestException]::new('Authorization: Bearer SECRET https://private.invalid C:\Private\secret RESPONSE_BODY')
+    $d=New-CimOnceHttpDiagnostic -Failure $e -HttpRequestStage OwnerCommentGet -ApprovalPhase Initial -ElapsedMilliseconds 1
+    Check-H ((ConvertTo-Json $d -Compress) -notmatch 'Authorization|Bearer|SECRET|private|RESPONSE_BODY' -and $e.Message.Contains('SECRET'))
+}
 $fail=@($cases|Where-Object Result -eq FAIL)
-@{Suite='ApprovalHTTP-Only-Readiness-Pure';Tests=$cases.Count;PASS=$cases.Count-$fail.Count;FAIL=$fail.Count;SKIP=0;Cases=$cases.ToArray();RealHTTP=0;BlockedRealCommands=$script:HForbidden;RealExecuteOnce=0;CIM=0;Worker=0;SQLite=0;RealEvidenceDirectories=0}|ConvertTo-Json -Depth 7
-if($fail.Count){exit 1}
+return @{Suite='ApprovalHTTP-Only-Readiness-Isolated';Tests=$cases.Count;PASS=$cases.Count-$fail.Count;FAIL=$fail.Count;SKIP=0;Cases=$cases.ToArray();Isolation='EmptyInitialSessionState-ReviewedPureProjection';LiveDefinitionsLoaded=$false;RealHTTPAcceptance='NOT RUN';PhysicalRequests='NotObserved'}
+}
+if($MyInvocation.InvocationName -ne '.') {
+    . (Join-Path $PSScriptRoot 'HttpOnlyPureTestHarness.ps1')
+    $result=Invoke-HttpOnlyPureTests -SourceDirectory $PSScriptRoot
+    $result | ConvertTo-Json -Depth 8
+    if($result.FAIL){exit 1}
+}
