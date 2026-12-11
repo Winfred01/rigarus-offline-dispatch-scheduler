@@ -565,6 +565,163 @@ try {
         $blocked = $false; try { Assert-CimOnceSource $source $packet } catch { $blocked = $true }
         Check-One ($newCollectorSha -cne $packet.collector_sha256 -and $blocked)
     }
+    # HTTP qualification: valid candidates must reach the serializer, not schema rejection.
+    function New-OneQualDiagnostic {
+        return New-CimOnceHttpDiagnostic -Failure ([System.Net.Http.HttpRequestException]::new('synthetic', $null, [Net.HttpStatusCode]::Forbidden)) -HttpRequestStage OwnerCommentGet -ApprovalPhase Initial -Page 0 -ElapsedMilliseconds 2
+    }
+    foreach ($marker in @('NotObserved','Unreadable')) {
+        foreach ($field in @('HttpRequestStage','ApprovalPhase','Page','HttpStatusCode','HttpRequestError','ExceptionType','HResult','InnerExceptionType','InnerHResult','ElapsedMilliseconds','EvidenceStatus')) {
+            Case-One "qualification scalar $field accepts $marker without losing other fields" {
+                $candidate=New-OneQualDiagnostic
+                $candidate.$field=$marker
+                if ($field -cne 'EvidenceStatus') { $candidate.EvidenceStatus='Unreadable' }
+                $d=ConvertTo-CimOnceBoundedHttpDiagnostic -Candidate $candidate
+                Check-One ($d.$field -ceq $marker)
+                if ($field -cne 'HttpRequestStage') { Check-One ($d.HttpRequestStage -ceq 'OwnerCommentGet') }
+            }
+        }
+    }
+    Case-One 'unreadable exception identity is not replaced with the wrapper type' {
+        $fake=[pscustomobject]@{}
+        $fake|Add-Member -MemberType ScriptProperty -Name Exception -Value { throw 'synthetic secret' }
+        $d=New-CimOnceHttpDiagnostic -Failure $fake -HttpRequestStage OwnerCommentGet -ApprovalPhase Initial -Page 0 -ElapsedMilliseconds 2
+        Check-One ($d.ExceptionType -ceq 'Unreadable' -and $d.HResult -ceq 'Unreadable' -and $d.EvidenceStatus -ceq 'Unreadable')
+    }
+    foreach ($field in @('HResult','InnerException','StatusCode','HttpRequestError','Response')) {
+        Case-One "unreadable $field retains affected field sentinel" {
+            $fake=[pscustomobject]@{}
+            $fake|Add-Member -MemberType ScriptProperty -Name $field -Value { throw 'synthetic secret' }
+            $d=New-CimOnceHttpDiagnostic -Failure $fake -HttpRequestStage OwnerCommentGet -ApprovalPhase Initial -Page 0 -ElapsedMilliseconds 2
+            $target=switch($field){InnerException {'InnerExceptionType'} StatusCode {'HttpStatusCode'} Response {'HttpStatusCode'} default {$field}}
+            Check-One ($d.$target -ceq 'Unreadable' -and $d.EvidenceStatus -ceq 'Unreadable')
+            if ($field -ceq 'InnerException') { Check-One ($d.InnerHResult -ceq 'Unreadable') }
+        }
+    }
+    foreach ($phase in @('Initial','Revalidate')) {
+        Case-One "constant serialization fallback reaches $phase blocked result and cleanup" {
+            $f=New-OneFixture
+            $script:QualFailurePhase=$phase; $script:QualGrant=$f.Data.Grant
+            $script:QualOriginal=[System.Net.Http.HttpRequestException]::new('synthetic secret')
+            $f.Adapters.ReadApproval={
+                param($id,$actualPhase)
+                if ($actualPhase -cne $script:QualFailurePhase) { return $script:QualGrant }
+                $candidate=New-OneQualDiagnostic
+                $script:CimOnceHttpDiagnostic=ConvertTo-CimOnceBoundedHttpDiagnostic -Candidate $candidate -Serializer {param($value) throw 'synthetic serializer failure'}
+                throw $script:QualOriginal
+            }
+            $r=Run-OneMock $f
+            Check-One ($r.Status -ceq 'Blocked' -and $r.QueryAttempts -eq 0 -and $f.Data.QueryCalls -eq 0 -and $f.Data.CleanupCalls -eq 1)
+            Check-One ($r.FirstFailureType -ceq 'System.Net.Http.HttpRequestException')
+            Check-One ($r.HttpDiagnostic.EvidenceStatus -ceq 'Unreadable' -and $r.HttpDiagnostic.ApprovalPhase -ceq 'NotObserved')
+            Check-One ($f.Data.ReserveCalls -eq $(if($phase -ceq 'Initial'){0}else{1}))
+            Check-One (-not $r.migration_allowed -and -not $r.preparation_allowed -and -not $r.verified_quiescent)
+        }
+    }
+    Case-One 'valid candidate serializer throw is reached and yields exact constant fallback' {
+        $script:QualSerializerCalls=0
+        $d=ConvertTo-CimOnceBoundedHttpDiagnostic -Candidate (New-OneQualDiagnostic) -Serializer {param($value) $script:QualSerializerCalls++; throw 'secret serializer'}
+        Check-One ($script:QualSerializerCalls -eq 1 -and (ConvertTo-Json $d -Compress) -ceq (ConvertTo-Json (New-CimOnceHttpDiagnosticFallback) -Compress))
+    }
+    foreach ($byteLimit in @(2048,2049)) {
+        Case-One "valid full candidate reaches actual $byteLimit UTF8 byte boundary" {
+            $script:QualSerializerCalls=0; $script:QualByteLimit=$byteLimit
+            $serializer={param($value) $script:QualSerializerCalls++; $json=ConvertTo-Json $value -Compress; return $json+(' '*($script:QualByteLimit-[Text.Encoding]::UTF8.GetByteCount($json)))}
+            $d=ConvertTo-CimOnceBoundedHttpDiagnostic -Candidate (New-OneQualDiagnostic) -Serializer $serializer
+            Check-One ($script:QualSerializerCalls -eq 1)
+            Check-One ($d.EvidenceStatus -ceq $(if($byteLimit -eq 2048){'Observed'}else{'Unreadable'}))
+        }
+    }
+    Case-One 'UTF8 multibyte oversize is measured in bytes and returns fallback' {
+        $d=ConvertTo-CimOnceBoundedHttpDiagnostic -Candidate (New-OneQualDiagnostic) -Serializer {param($value) return ([string][char]0x00e9)*1025}
+        Check-One ($d.EvidenceStatus -ceq 'Unreadable' -and $d.HttpRequestStage -ceq 'NotObserved')
+    }
+    Case-One 'invalid Unicode size check and nonstring serialization return fixed fallback' {
+        foreach($serializer in @({param($value) return [string][char]0xd800},{param($value) return 123})) {
+            $d=ConvertTo-CimOnceBoundedHttpDiagnostic -Candidate (New-OneQualDiagnostic) -Serializer $serializer
+            Check-One ((ConvertTo-Json $d -Compress) -ceq (ConvertTo-Json (New-CimOnceHttpDiagnosticFallback) -Compress))
+        }
+    }
+    Case-One 'task cancellation differs from request timeout without inventing a cause' {
+        $timeout=[Threading.Tasks.TaskCanceledException]::new('synthetic', [TimeoutException]::new('synthetic'))
+        $cancel=[Threading.Tasks.TaskCanceledException]::new('synthetic')
+        $t=Invoke-OneHttpFault $timeout; $c=Invoke-OneHttpFault $cancel
+        Check-One ($t.ExceptionType -ceq 'TaskCanceledException' -and $t.InnerExceptionType -ceq 'TimeoutException')
+        Check-One ($c.ExceptionType -ceq 'TaskCanceledException' -and $c.InnerExceptionType -ceq 'NotObserved')
+        Check-One ($t.HttpStatusCode -ceq 'NotObserved' -and $c.HttpStatusCode -ceq 'NotObserved')
+    }
+    foreach($code in @(502,503,504)) {
+        Case-One "synthetic HTTP $code remains exact and never retries" {
+            $d=Invoke-OneHttpFault ([System.Net.Http.HttpRequestException]::new('synthetic', $null, [Net.HttpStatusCode]$code))
+            Check-One ($d.HttpStatusCode -eq $code -and $d.EvidenceStatus -ceq 'Observed')
+        }
+    }
+    foreach($phase in @('Initial','Revalidate')) {
+        Case-One "composed approval page2 $phase failure closes streams and blocks query" {
+            $f=New-OneFixture; $script:QualGrant=$f.Data.Grant; $script:QualFailurePhase=$phase
+            $script:QualFetchCalls=0; $script:QualStreams=[Collections.Generic.List[IO.Stream]]::new()
+            $f.Adapters.ReadApproval={
+                param($id,$actualPhase)
+                if ($actualPhase -cne $script:QualFailurePhase) { return $script:QualGrant }
+                Get-CimOnceLiveApproval -Id $id -ApprovalPhase $actualPhase -Fetch {
+                    param($address,$stage,$readPhase,$index)
+                    $script:QualWireIndex=$index; $script:QualWireStage=$stage
+                    $wire={param($uri)
+                        $script:QualFetchCalls++
+                        if ($script:QualWireIndex -eq 2) { throw [System.Net.Http.HttpRequestException]::new('synthetic', $null, [Net.HttpStatusCode]::Forbidden) }
+                        $text=if($script:QualWireStage -ceq 'OwnerCommentGet'){'{}'}else{ConvertTo-Json -InputObject @(1..100|ForEach-Object {@{id=$_}}) -Compress}
+                        $stream=[IO.MemoryStream]::new([Text.Encoding]::UTF8.GetBytes($text)); $script:QualStreams.Add($stream)
+                        return [pscustomobject]@{RawContentStream=$stream}
+                    }
+                    Read-CimOnceGitHubJson -Uri $address -HttpRequestStage $stage -ApprovalPhase $readPhase -Page $index -Fetch $wire
+                }
+            }
+            $r=Run-OneMock $f
+            Check-One ($r.Status -ceq 'Blocked' -and $r.QueryAttempts -eq 0 -and $f.Data.QueryCalls -eq 0 -and $f.Data.CleanupCalls -eq 1)
+            Check-One ($r.HttpDiagnostic.Page -eq 2 -and $r.HttpDiagnostic.HttpRequestStage -ceq 'IssueCommentsPageGet' -and $r.HttpDiagnostic.ApprovalPhase -ceq $phase)
+            Check-One ($script:QualFetchCalls -eq 3 -and $script:QualStreams.Count -eq 2)
+            foreach($stream in $script:QualStreams){Check-One (-not $stream.CanRead)}
+        }
+    }
+    Case-One 'malformed JSON remains read failure with closed stream and exact request phase' {
+        $stream=[IO.MemoryStream]::new([Text.Encoding]::UTF8.GetBytes('{"secret":'))
+        $fetch={param($uri) return [pscustomobject]@{RawContentStream=$stream}}.GetNewClosure(); $caught=$false
+        try{$null=Read-CimOnceGitHubJson -Uri 'https://api.github.com/repos/Winfred01/rigarus-offline-dispatch-scheduler/issues/169' -ApprovalPhase Revalidate -Fetch $fetch}catch{$caught=$true}
+        Check-One ($caught -and -not $stream.CanRead -and $script:CimOnceHttpDiagnostic.ApprovalPhase -ceq 'Revalidate')
+        Check-One ((ConvertTo-Json $script:CimOnceHttpDiagnostic -Compress) -notmatch 'secret')
+    }
+    Case-One 'incomplete GitHub field contract blocks without reservation or query' {
+        $f=New-OneFixture; $f.Adapters.ReadApproval={param($id,$phase) Get-CimOnceLiveApproval -Id $id -ApprovalPhase $phase -Fetch {param($uri,$stage,$readPhase,$index) return @{id=123}}}
+        $r=Run-OneMock $f
+        Check-One ($r.Status -ceq 'Blocked' -and $f.Data.ReserveCalls -eq 0 -and $f.Data.QueryCalls -eq 0 -and $f.Data.CleanupCalls -eq 1)
+    }
+    Case-One 'missing extra nested fields and illegal diagnostic enums yield only safe fallback' {
+        foreach($kind in @('missing','extra','nested','stage','phase','error','status')) {
+            $d=New-OneQualDiagnostic
+            switch($kind){
+                missing {$d.PSObject.Properties.Remove('HResult')}
+                extra {$d|Add-Member -NotePropertyName Token -NotePropertyValue 'synthetic-secret'}
+                nested {$d.HResult=@{secret='synthetic-secret'}}
+                stage {$d.HttpRequestStage='InventedStage'}
+                phase {$d.ApprovalPhase='InventedPhase'}
+                error {$d.HttpRequestError='InventedError'}
+                status {$d.EvidenceStatus='Success'}
+            }
+            $safe=ConvertTo-CimOnceBoundedHttpDiagnostic -Candidate $d
+            Check-One ((ConvertTo-Json $safe -Compress) -ceq (ConvertTo-Json (New-CimOnceHttpDiagnosticFallback) -Compress))
+        }
+    }
+    Case-One 'sensitive message headers body URL and private path getters are never projected' {
+        $fake=[pscustomobject]@{HResult=-1;InnerException=$null;StatusCode=[Net.HttpStatusCode]::Forbidden}
+        $script:QualSensitiveReads=0
+        foreach($name in @('Message','Headers','Body','Url','Path')) {$fake|Add-Member -MemberType ScriptProperty -Name $name -Value {$script:QualSensitiveReads++;return 'Bearer SYNTHETIC_TOKEN C:\Private\secret https://private.invalid/body'}}
+        $d=New-CimOnceHttpDiagnostic -Failure $fake -HttpRequestStage OwnerCommentGet -ApprovalPhase Initial -Page 0 -ElapsedMilliseconds 2
+        Check-One ($script:QualSensitiveReads -eq 0 -and (ConvertTo-Json $d -Compress) -notmatch 'SYNTHETIC_TOKEN|Private|private.invalid|Bearer')
+    }
+    Case-One 'new core failure never reuses a prior fallback diagnostic' {
+        $script:CimOnceHttpDiagnostic=New-CimOnceHttpDiagnosticFallback
+        $f=New-OneFixture; $f.Data.ReadApprovalFault=$true; $r=Run-OneMock $f
+        Check-One ($r.HttpDiagnostic -ceq 'NotObserved' -and $r.QueryAttempts -eq 0 -and $f.Data.ReserveCalls -eq 0)
+    }
     Case-One 'no real adapter was reached by any pure test' { Check-One ($script:forbidden -eq 0) }
 } finally { if ($breakpoints.Count) { Remove-PSBreakpoint -Breakpoint $breakpoints } }
 $failures = @($script:cases | Where-Object Result -eq FAIL)
