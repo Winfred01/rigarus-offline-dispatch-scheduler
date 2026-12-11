@@ -1,14 +1,16 @@
 # A-M1-ApprovalHTTP-Only - precise unsigned execution request
 
 **REQUEST ONLY / NOT APPROVED / NOT EXECUTED AS AN AUTHORIZED DIAGNOSTIC.**
-Overall readiness remains **INCOMPLETE** pending independent review, including
-the two unintended test Web-cmdlet attempts in the companion acceptance record.
+Original PR225 readiness was **INCOMPLETE**, including two unintended Web Cmdlet
+attempts. The new [incident review](../acceptance/2026-12-11-issue-169-http-only-incident-review.md)
+is **PASS — Review Qualified** for the reviewed procedure and isolated tests only.
+This does not authorize execution or erase the two historical incidents.
 This request neither supplies a real Owner comment ID nor a valid UTC window.
 
 ## Fixed candidate identity
 
-Code source: `d7c9cd7181e048fa2a76d348e2a3d8b990f99641`, based on freshly
-fetched main `d355b625e9fa28192703bd5c26aa7b4b8e3c9c15` (224 merged).
+Code source: `87455eaf02abb6609bcfffb112f44ac37abaf474`, based on freshly
+fetched main `92b9593b38a7744b7f897e2d3500fd4d6f1ea52c` (225 merged).
 `checkout_commit` must be the exact clean final handoff HEAD named in169's
 readiness receipt. It is separately pinned because documentation may follow the
 code commit; no merge/main SHA can silently replace either value. All four
@@ -18,16 +20,17 @@ participating script bytes must equal the named code source's Git blobs.
 | --- | --- |
 | scripts/Collect-CimEvidenceOnce.ps1, unchanged | 45ef6969c9a181b1c2077a584396c96e222447700d9002577eb6f5bce619747a |
 | scripts/SafeEvidence.ps1, unchanged; hash only, not invoked | 057cc74c1131284976c1d3dfbcc3945488d8f7c941c5797910b8c350ead6dccb |
-| scripts/ApprovalHttpOnlyProcedure.ps1 | e3ee5e0830df5977d761942911887a73a1f20497dd1df63fda52f525723e0344 |
+| scripts/ApprovalHttpOnlyProcedure.ps1 | f70f750c831b095820ee97e0821990a475a400466d50f8590dc472e61a5faa2a |
 | scripts/ApprovalHttpOnlyEvidence.ps1 | 485873d82ba4ef0d32f50e64a573ac277bc5483f4a3843e4eb306214f8778a66 |
 | Existing PowerShell Utility web-cmdlet assembly | 6cfb73421e9760d77068dc7fd462fcd4cdf75a54adebe87191792c52c0822127 |
 
 Proposed new source-root digest:
-`be9caafc67dffe3e6dfd76293aae3bcf8d6f9461cf0834f6a8c4e2ca8ce32cb6`.
+`9f8fcbcbe57702dd186bc3deef66ab59c7010eaaf5f949f25c7adcd1b33d9479`.
 Its actual private path is retained locally. Digest calculation is SHA256 of
 strict UTF8 canonical absolute directory, invariant uppercase, no trailing slash.
-The previous224 proposal's root digest067c731f... was remeasured and unchanged;
-the new operator does not exist in that old source. This request explicitly asks
+The old224 root067c731f... and225 rootbe9caafc... remain historical identities;
+this review did not edit them or their evidence. The revised operator is in the
+new incident-review root and cannot silently inherit either old authorization. This request explicitly asks
 the Owner to choose this new reviewed root, not to reuse the old root/authority.
 If the Owner requires the exact old failing root/context instead, STOP and review
 that separate preparation/identity without editing frozen source or old evidence.
@@ -37,6 +40,30 @@ Exact environment: Windows11 x64/build26200; PowerShell7.6.9/Core/FullLanguage;
 tool permission profile, network/security/TLS/proxy/certificate/policy change or
 identity substitution. Same labels alone do not prove identical historical
 network policy; any context difference must be disclosed before approval.
+
+## Review-only artifacts and assembly identity
+
+These test files participate in this review, not the future HTTP execution. Their
+final bytes are pinned to the complete review checkout named in the Issue receipt;
+the executable source commit above pins the four runtime scripts separately.
+
+| Review artifact | Actual SHA256 |
+| --- | --- |
+| scripts/Test-ApprovalHttpOnlyReadiness.ps1 | 219b784ca63c2dc0da50510c4bcab57fbbb924fc9cc0a35b7674a374d471568f |
+| scripts/HttpOnlyPureTestHarness.ps1 | df9da5caccade071fec16642e8e185b0ba290979d0d2e105868f686f2e77c0fc |
+| scripts/Test-HttpOnlyPureIsolation.ps1 | ba6d7b29680439b15fd0ccbca756f039df5d99afe3a3260c1ab7f73407a614f8 |
+
+Observed System.Management.Automation assembly SHA256:
+`e767f5c26347b254dd06fa0b65e18424cc4eb93fc3102c5a8fdd9dd88355db97`.
+The Utility assembly hash is in the runtime table and strict packet. Owner must
+also review this engine identity as part of the exact PowerShell context; it is
+not an extra JSON field (the strict25-field parser rejects unknown fields).
+
+Current local metadata matches Win11 x64/build26200, PS7.6.9/Core/FullLanguage,
+.NET10.0.14, non-admin/:workspace. The diagnostic target does not exist. No real
+preflight/reserve/HTTP/CIM was invoked. Recheck source cleanliness, Git blobs,
+all hashes, assembly/context/path/ACL/override/unused-directory conditions in the
+future approved run; do not turn this snapshot into an admission result.
 
 ## Exact future operator sequence
 
@@ -68,7 +95,8 @@ the exact pinned files, not merely the prose budget:
    write ACL checks, unused output, exact clean checkout and all four Git blobs/
    real hashes. Source streams remain pinned until cleanup. Failure consumes no
    directory and makes no HTTP call. Recheck actual conditions at run time;
-   the readiness metadata check is not a future reservation or formal quiescence.
+   this round's metadata snapshot is not an execution-time ACL/eligibility PASS,
+   future reservation or formal quiescence.
 5. Exclusively reserve only `.local/approval-http-only-v1` under the approved
    root, using native CreateDirectoryW. Existing/partial root refuses, no retry,
    repair, overwrite, deletion or alternate root. Successful creation consumes
@@ -101,12 +129,16 @@ Each Initial/Revalidate phase: one owner GET plus up to five pages; <=6 admissio
 per phase and <=12 total. A short page stops; a full page5 blocks without a second
 phase. No `/contents` or other API; source proof uses fetched local Git objects.
 
-Actual operator parameters explicitly bind module-qualified Invoke-WebRequest,
+The real operator explicitly selects Invoke-HttpOnlyLiveTransport, which is
+excluded from the pure runspace. Invoke-HttpOnlyTransport has no live default and
+requires an explicit Command. Actual live adapter parameters bind module-qualified Invoke-WebRequest,
 Method Get, original fixed Accept/User-Agent, MaximumRedirection0,
 MaximumRetryCount0, ConnectionTimeoutSeconds5, OperationTimeoutSeconds5 and
 ErrorAction Stop. No reused WebSession, token, credential, proxy, TLS/certificate
 override or application retry loop. Pure tests execute this parameter-binding
-path only with an explicit fake command. Real wire/default transport after
+path only with an explicit fake command, in the reviewed empty-state runspace.
+They never load the live adapter.11 adversarial source injections are rejected
+before execution; a breakpoint callback is not the test boundary. Real wire/default transport after
 containment remains NOT RUN; cmdlet settings are not a physical packet capture.
 
 The12 bound is on operator/cmdlet GET admissions. Pure tests do not certify lower
@@ -161,13 +193,13 @@ markers. The real new comment ID is supplied separately; none is allocated here.
   "format": "rigarus-approval-http-only-owner-v1",
   "decision": "OWNER_MUST_DECIDE_IN_NEW_GENUINE_COMMENT",
   "plan": "AM1-APPROVAL-HTTP-ONLY-v1",
-  "source_commit": "d7c9cd7181e048fa2a76d348e2a3d8b990f99641",
+  "source_commit": "87455eaf02abb6609bcfffb112f44ac37abaf474",
   "checkout_commit": "OWNER_MUST_PIN_EXACT_FINAL_CLEAN_HANDOFF_HEAD",
   "collector_sha256": "45ef6969c9a181b1c2077a584396c96e222447700d9002577eb6f5bce619747a",
   "safe_evidence_sha256": "057cc74c1131284976c1d3dfbcc3945488d8f7c941c5797910b8c350ead6dccb",
-  "operator_sha256": "e3ee5e0830df5977d761942911887a73a1f20497dd1df63fda52f525723e0344",
+  "operator_sha256": "f70f750c831b095820ee97e0821990a475a400466d50f8590dc472e61a5faa2a",
   "evidence_sha256": "485873d82ba4ef0d32f50e64a573ac277bc5483f4a3843e4eb306214f8778a66",
-  "source_root_sha256": "be9caafc67dffe3e6dfd76293aae3bcf8d6f9461cf0834f6a8c4e2ca8ce32cb6",
+  "source_root_sha256": "9f8fcbcbe57702dd186bc3deef66ab59c7010eaaf5f949f25c7adcd1b33d9479",
   "utility_sha256": "6cfb73421e9760d77068dc7fd462fcd4cdf75a54adebe87191792c52c0822127",
   "environment": "Windows11-x64-build26200-PowerShell7.6.9-Core-FullLanguage-.NET10.0.14-NonAdmin-workspace",
   "not_before": "OWNER_MUST_SET_NEW_UTC_SECONDS_Z",
@@ -192,11 +224,13 @@ This intentionally invalid template is not a signed approval or local grant file
 
 ## Remaining decisions and next safe step
 
-Independent human review must resolve the development incident and approve the
+The independent engineering incident review is complete and qualifies an
+application for one future attempt. Owner human review must still approve the
+incident disposition and the
 exact procedure/writer, new source-root/context identity, interpretation and
 limitations of transport/time budgets, exclusive evidence creation/storage,
 retention/stop/consumption rules, exact code/checkout hashes and a fresh window.
-No unconditional execution-readiness PASS is asserted. No default transport,
+Review Qualified is not execution authority. No execution-readiness PASS is asserted. No default transport,
 native disk or approved HTTP-only acceptance has been completed.
 
 Only a separately approved single HTTP-only result can show the failing GET,

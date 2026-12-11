@@ -62,3 +62,23 @@ Unrelated root AGENTS/README/untracked documents and old worktrees stay intact.
 No change to business rules, APIs, persistence, migrations or runtime gates.
 `migration_allowed=false`; `preparation_allowed=false`; `Verified Quiescent=false`.
 Descriptor NOT GENERATED; S3-A NOT RUN. ZIP remains paused.
+
+## Actual implementation and source references
+
+The [incident acceptance record](../acceptance/2026-12-11-issue-169-http-only-incident-review.md)
+records both preserved event chains,51-case RED/GREEN and final61+11 pure tests.
+Only the operator's implicit fallback and test isolation changed; the evidence
+writer, Collector and SafeEvidence are unchanged. The final controller additionally
+rejects Web Cmdlet syntax anywhere in the projected source before runspace open.
+Attempting to qualify the old default under that final controller was refused
+at source inspection, not rerun as a real command. Early local registration-scope
+fixture failures are distinguished from the two demonstrated fallback defects.
+
+Existing dependencies provide the required ability: .NET runspaces/AST/session
+state, PowerShell JSON and BCL hashing/collections. No new modular product or
+third-party library is needed; there is no dependency/license/packaging change.
+The relevant primary contracts inspected are
+[InitialSessionState.Create](https://learn.microsoft.com/en-us/dotnet/api/system.management.automation.runspaces.initialsessionstate),
+[module autoload preferences](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_preference_variables?view=powershell-7.6#psmoduleautoloadingpreference)
+and [PowerShell7.6.9 Breakpoint.Trigger](https://github.com/PowerShell/PowerShell/blob/v7.6.9/src/System.Management.Automation/engine/debugger/Breakpoint.cs#L95-L118).
+No Star count is used as a safety decision or reason to introduce a dependency.

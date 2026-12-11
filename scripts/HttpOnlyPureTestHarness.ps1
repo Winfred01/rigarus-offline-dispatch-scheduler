@@ -32,12 +32,12 @@ function Invoke-HttpOnlyPureTests {
         if($node.InvocationOperator -eq [Management.Automation.Language.TokenKind]::Dot){throw 'PURE_DOT_SOURCE_REFUSED'}
         if($null -eq $name -and $node.CommandElements[0].Extent.Text -cnotin @('$Command','$Body','$get','$a.Get','$a.Now','$a.Elapsed','$a.Write','$Adapters.Preflight','$Adapters.Reserve','$Adapters.Write','$Adapters.Now','$Adapters.Cleanup','$Adapters.Finish','$Store.IO.WriteNew','$Store.IO.Read','$Fetch','$Serializer')){throw 'PURE_DYNAMIC_COMMAND_REFUSED'}
         if($null -ne $name -and $name -cnotin $allowed){
-            # Missing real commands in old default parameter blocks are inspected
-            # but never admitted. Safe RED exercises that old fallback only after
-            # independent command absence checks; no live definition is loaded.
+            # Collector pagination has a legacy null-Fetch branch. Its reader
+            # is not projected, and operator tests always supply an explicit fake.
+            # No Web Cmdlet expression is allowed anywhere in this projection.
             $scope=$node.Parent
             while($null -ne $scope -and $scope -isnot [Management.Automation.Language.FunctionDefinitionAst]){$scope=$scope.Parent}
-            $legacyFallback=$null -ne $scope -and (($name -ceq 'Read-CimOnceGitHubJson' -and $scope.Name -ceq 'Get-CimOnceLiveApproval') -or ($name -ceq 'Microsoft.PowerShell.Utility\Invoke-WebRequest' -and $scope.Name -ceq 'Invoke-HttpOnlyTransport' -and $node.Extent.StartOffset -lt $scope.Body.EndBlock.Extent.StartOffset))
+            $legacyFallback=$null -ne $scope -and $name -ceq 'Read-CimOnceGitHubJson' -and $scope.Name -ceq 'Get-CimOnceLiveApproval'
             if(-not $legacyFallback){throw "PURE_COMMAND_REFUSED:$name"}
         }
     }
