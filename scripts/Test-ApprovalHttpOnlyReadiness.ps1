@@ -1,0 +1,89 @@
+$ErrorActionPreference='Stop'
+Set-StrictMode -Version 3
+$script:HForbidden=0
+$httpGuards=@(Set-PSBreakpoint -Command @('Invoke-WebRequest','Microsoft.PowerShell.Utility\Invoke-WebRequest','Invoke-RestMethod','Microsoft.PowerShell.Utility\Invoke-RestMethod','Get-CimInstance','CimCmdlets\Get-CimInstance','Get-WmiObject','Get-Process','Start-Process') -Action {[Environment]::Exit(98)})
+$cases=[Collections.Generic.List[object]]::new()
+function Check-H {param([bool]$Value);if(-not $Value){throw 'SYNTHETIC_ASSERTION'}}
+function Case-H {param($Name,[scriptblock]$Body);try{&$Body;$cases.Add(@{Name=$Name;Result='PASS'})}catch{$cases.Add(@{Name=$Name;Result='FAIL';Type=$_.Exception.GetType().Name})}}
+$operator=Join-Path $PSScriptRoot 'ApprovalHttpOnlyProcedure.ps1'
+$writer=Join-Path $PSScriptRoot 'ApprovalHttpOnlyEvidence.ps1'
+foreach($path in @($operator,$writer)){if(Test-Path -LiteralPath $path){. $path}}
+. (Join-Path $PSScriptRoot 'Collect-CimEvidenceOnce.ps1')
+Case-H 'operator defines fixed HTTP configuration' {$p=Get-HttpOnlyTransportParameters -Address 'https://api.github.com/repos/Winfred01/rigarus-offline-dispatch-scheduler/issues/comments/999000000001';Check-H ($p.MaximumRetryCount -eq 0 -and $p.MaximumRedirection -eq 0 -and $p.ConnectionTimeoutSeconds -eq 5 -and $p.OperationTimeoutSeconds -eq 5)}
+Case-H 'actual transport command binds fixed flags without sending' {
+    $fake={param($parameters) Check-H ($parameters.MaximumRetryCount -eq 0 -and $parameters.MaximumRedirection -eq 0 -and $parameters.ConnectionTimeoutSeconds -eq 5 -and $parameters.OperationTimeoutSeconds -eq 5 -and $parameters.Method -ceq 'Get');return 'MEMORY_ONLY'}
+    Check-H ((Invoke-HttpOnlyTransport -Address 'https://api.github.com/repos/Winfred01/rigarus-offline-dispatch-scheduler/issues/comments/999000000001' -Command $fake) -ceq 'MEMORY_ONLY')
+}
+Case-H 'writer has bounded fixed schemas' {$bytes=ConvertTo-HttpOnlyEvidenceBytes -Name context.json -Payload @{Format='http-only-context-v1';Environment='Windows11-x64-build26200-PowerShell7.6.9-Core-FullLanguage-.NET10.0.14-NonAdmin-workspace';OverridesAbsent=$true;PathChecks=$true};Check-H ($bytes.Length -le 4096)}
+Case-H 'writer rejects secret extra fields' {Check-H ($null -ne (Get-Command ConvertTo-HttpOnlyEvidenceBytes -ErrorAction SilentlyContinue));$blocked=$false;try{$null=ConvertTo-HttpOnlyEvidenceBytes -Name context.json -Payload @{Token='SECRET'}}catch{$blocked=$true};Check-H $blocked}
+Case-H 'default admission performs no adapter work' {$r=Invoke-HttpOnlyCore;Check-H ($r.Status -ceq 'Blocked' -and $r.RequestCount -eq 0 -and -not $r.AttemptConsumed)}
+Case-H 'operator direct entry is closed' {$blocked=$false;try{&$operator}catch{$blocked=$_.Exception.Message -ceq 'HTTP_ONLY_DEFINITIONS_REQUIRE_OWNER_PROCEDURE'};Check-H $blocked}
+Case-H 'fixed evidence directory reserve is exclusive by source contract' {$text=[IO.File]::ReadAllText($writer);Check-H ($text.Contains('CreateDirectoryW') -and $text.Contains('[IO.FileMode]::CreateNew') -and $text.Contains('.Flush($true)'))}
+Case-H 'operator and writer AST parse and exclude product execution' {
+    foreach($path in @($operator,$writer)){$tokens=$null;$errors=$null;$ast=[Management.Automation.Language.Parser]::ParseFile($path,[ref]$tokens,[ref]$errors);Check-H ($errors.Count -eq 0);$bad=@($ast.FindAll({param($n)$n -is [Management.Automation.Language.CommandAst] -and $n.GetCommandName() -in @('Invoke-CimOnceCore','New-CimOnceRealAdapters','Get-CimInstance','CimCmdlets\Get-CimInstance','Get-WmiObject','Get-Process','Start-Process','Build-RigarusSidecar.ps1')},$true));Check-H ($bad.Count -eq 0)}
+}
+    function New-HFixture {
+        $expected=@{source_commit=('a'*40);checkout_commit=('a'*40);collector_sha256=('b'*64);safe_evidence_sha256=('c'*64);operator_sha256=('d'*64);evidence_sha256=('e'*64);source_root_sha256=('f'*64);utility_sha256=('1'*64)}
+        $packet=Get-HttpOnlyExpectedPacket -Expected $expected
+        $packet.not_before='2026-12-10T10:00:00Z';$packet.expires_at='2026-12-10T12:00:00Z'
+        $body="<!-- RIGARUS-APPROVAL-HTTP-ONLY -->`n"+(ConvertTo-Json $packet -Compress)+"`n<!-- END-RIGARUS-APPROVAL-HTTP-ONLY -->"
+        $comment=@{id='999000000001';user=@{login='Winfred01'};author_association='OWNER';issue_url=(Get-CimOncePolicy).IssueUrl;body=$body;created_at='2026-12-10T10:00:00Z';updated_at='2026-12-10T10:00:00Z'}
+        $data=[pscustomobject]@{Calls=0;Writes=[Collections.Generic.List[string]]::new();Events=[Collections.Generic.List[object]]::new();Consumed=$false;Cleanup=0;FailCall=0;FailWrite='';CleanupFail=$false;Elapsed=[long]0;FullPages=0;ChangeBody=$false;Invalid=$false}
+        $io=@{
+            Preflight={param($e) if($data.Invalid){throw 'SYNTHETIC_PREFLIGHT'};return @{Format='http-only-context-v1';Environment=$packet.environment;OverridesAbsent=$true;PathChecks=$true}}.GetNewClosure()
+            Reserve={if($data.Consumed){throw 'SYNTHETIC_DUPLICATE'};$data.Consumed=$true;return $true}.GetNewClosure()
+            Write={param($name,$value) if($data.Writes.Contains($name)){throw 'SYNTHETIC_COLLISION'};$data.Writes.Add($name);if($data.FailWrite -ceq $name){throw [IO.IOException]::new('SECRET')};$data.Events.Add(@{Name=$name;Value=$value});return $true}.GetNewClosure()
+            Get={param($address,$stage,$phase,$page)
+                $data.Calls++
+                if($data.FailCall -eq $data.Calls){throw [Net.Http.HttpRequestException]::new('Bearer SECRET C:\Private\secret',$null,[Net.HttpStatusCode]::Forbidden)}
+                if($stage -ceq 'OwnerCommentGet'){$copy=$comment.Clone();if($data.ChangeBody -and $phase -ceq 'Revalidate'){$copy.body+=' '};return $copy}
+                if($page -le $data.FullPages){return @(1..100|ForEach-Object {@{id=$_}})}
+                return @(@{id='999000000001'})
+            }.GetNewClosure()
+            Now={return [DateTimeOffset]'2026-12-10T11:00:00Z'}
+            Elapsed={return $data.Elapsed}.GetNewClosure()
+            Cleanup={$data.Cleanup++;return (-not $data.CleanupFail)}.GetNewClosure()
+            Finish={param($state) if($data.FailWrite -ceq 'hashes.json'){throw [IO.IOException]::new('SECRET')};return $true}.GetNewClosure()
+        }
+        return @{Expected=$expected;Packet=$packet;Comment=$comment;Data=$data;IO=$io}
+    }
+    function Run-H {param($f);Invoke-HttpOnlyCore -Admit -ExternalOwnerReview -ApprovalId '999000000001' -Expected $f.Expected -Adapters $f.IO}
+    Case-H 'two short phases perform four GETs with per-GET records and terminal cleanup' {$f=New-HFixture;$r=Run-H $f;Check-H ($r.Status -ceq 'Completed' -and $r.RequestCount -eq 4 -and $f.Data.Calls -eq 4 -and $f.Data.Cleanup -eq 1 -and $r.FinalSaved);Check-H (@($f.Data.Events|Where-Object Name -like 'get-*').Count -eq 4)}
+    Case-H 'four full pages and a short fifth bind maximum12 GETs' {$f=New-HFixture;$f.Data.FullPages=4;$r=Run-H $f;Check-H ($r.Status -ceq 'Completed' -and $r.RequestCount -eq 12)}
+    Case-H 'full fifth page stops after six without starting Revalidate' {$f=New-HFixture;$f.Data.FullPages=5;$r=Run-H $f;Check-H ($r.Status -ceq 'Blocked' -and $r.RequestCount -eq 6 -and $r.PhaseCounts.Revalidate -eq 0)}
+    foreach($call in @(1,2,3,4)){Case-H "failure at call$call stops, retains safe stage and cleans once" {$f=New-HFixture;$f.Data.FailCall=$call;$r=Run-H $f;Check-H ($r.Status -ceq 'Blocked' -and $r.RequestCount -eq $call -and $f.Data.Calls -eq $call -and $f.Data.Cleanup -eq 1 -and $r.Diagnostic.HttpStatusCode -eq 403);Check-H ((ConvertTo-Json $r -Depth 8 -Compress) -notmatch 'SECRET|Private|Bearer')}}
+    foreach($fileName in @('eligibility.json','context.json','get-01.json','result.json','hashes.json')){Case-H "partial evidence failure $fileName cannot report complete" {$f=New-HFixture;$f.Data.FailWrite=$fileName;$r=Run-H $f;Check-H ($r.Status -cne 'Completed' -and -not $r.FinalSaved);if($fileName -in @('eligibility.json','context.json')){Check-H ($r.RequestCount -eq 0)}}}
+    Case-H 'cleanup uncertainty never reports complete' {$f=New-HFixture;$f.Data.CleanupFail=$true;$r=Run-H $f;Check-H ($r.Status -ceq 'Incomplete' -and $r.CleanupComplete -ceq 'Unreadable')}
+    Case-H 'existing consumed attempt never sends or overwrites' {$f=New-HFixture;$f.Data.Consumed=$true;$r=Run-H $f;Check-H ($r.Status -ceq 'Blocked' -and $r.RequestCount -eq 0 -and $f.Data.Writes.Count -eq 0)}
+    Case-H '90-second soft budget prevents any later request' {$f=New-HFixture;$f.Data.Elapsed=90000;$r=Run-H $f;Check-H ($r.RequestCount -eq 0 -and $r.Status -cne 'Completed')}
+    Case-H 'changed grant at Revalidate stops on its owner GET' {$f=New-HFixture;$f.Data.ChangeBody=$true;$r=Run-H $f;Check-H ($r.Status -ceq 'Blocked' -and $r.RequestCount -eq 3)}
+    Case-H 'failed local preflight does not consume or request' {$f=New-HFixture;$f.Data.Invalid=$true;$r=Run-H $f;Check-H (-not $r.AttemptConsumed -and $r.RequestCount -eq 0)}
+    foreach($field in @('source_commit','collector_sha256','safe_evidence_sha256','operator_sha256','evidence_sha256','source_root_sha256','utility_sha256')){Case-H "owner binding $field drift denies" {$f=New-HFixture;$f.Expected[$field]='0'*$f.Expected[$field].Length;$r=Run-H $f;Check-H ($r.Status -ceq 'Blocked' -and $r.RequestCount -eq 1)}}
+    Case-H 'old CIM Grant cannot admit HTTP-only' {$f=New-HFixture;$f.Comment.body='<!-- RIGARUS-CIM-ONEQUERY-APPROVAL -->{}<!-- END-RIGARUS-CIM-ONEQUERY-APPROVAL -->';$r=Run-H $f;Check-H ($r.Status -ceq 'Blocked' -and $r.RequestCount -eq 1)}
+    Case-H 'no external review admits no adapter' {$f=New-HFixture;$r=Invoke-HttpOnlyCore -Admit -ApprovalId '999000000001' -Expected $f.Expected -Adapters $f.IO;Check-H ($r.RequestCount -eq 0 -and -not $r.AttemptConsumed)}
+    Case-H 'post-call budget overrun remains incomplete even if parsed' {$f=New-HFixture;$data=$f.Data;$get=$f.IO.Get;$f.IO.Get={param($a,$s,$p,$i) $v=&$get $a $s $p $i;$data.Elapsed=[long]90001;return $v}.GetNewClosure();$r=Run-H $f;Check-H ($r.Status -ceq 'Incomplete' -and $r.RequestCount -eq 1)}
+    Case-H 'failed GET preserves measured elapsed rather than invented zero' {$f=New-HFixture;$data=$f.Data;$f.IO.Get={param($a,$s,$p,$i) $data.Elapsed=[long]75;throw [Net.Http.HttpRequestException]::new('SECRET')}.GetNewClosure();$r=Run-H $f;Check-H ($r.Diagnostic.ElapsedMilliseconds -eq 75);$event=@($f.Data.Events|Where-Object Name -ceq 'get-01.json')[0].Value;Check-H ($event.ElapsedMilliseconds -eq 75)}
+    Case-H 'partial reservation creation consumes attempt even if setup fails' {$f=New-HFixture;$data=$f.Data;$f.IO.Reserve={param($slot) $data.Consumed=$true;$slot.Created=$true;throw [IO.IOException]::new('SECRET')}.GetNewClosure();$r=Run-H $f;Check-H ($r.AttemptConsumed -and $r.RequestCount -eq 0 -and $r.Status -cne 'Completed')}
+    Case-H 'actual transport uses module-qualified cmdlet' {$text=[IO.File]::ReadAllText($operator);Check-H ($text.Contains('Microsoft.PowerShell.Utility\Invoke-WebRequest @Parameters'))}
+    Case-H 'unknown transport parameter is rejected before fake command admission' {$blocked=$false;$called=[pscustomobject]@{Count=0};$fake={param($p)$called.Count++;return $null}.GetNewClosure();try{$null=Invoke-HttpOnlyTransport -Address 'https://api.github.com/repos/Winfred01/rigarus-offline-dispatch-scheduler/issues/comments/999000000001' -Command $fake -UnapprovedParameter 1}catch{$blocked=$_.Exception -is [Management.Automation.ParameterBindingException]};Check-H ($blocked -and $called.Count -eq 0)}
+    Case-H 'transport scope refuses another endpoint without invoking command' {$called=[pscustomobject]@{Count=0};$fake={param($p)$called.Count++}.GetNewClosure();$blocked=$false;try{$null=Invoke-HttpOnlyTransport -Address 'https://example.invalid/secret' -Command $fake}catch{$blocked=$true};Check-H ($blocked -and $called.Count -eq 0)}
+    Case-H 'HTTP primary and failed per-GET save remain separate' {$f=New-HFixture;$f.Data.FailCall=1;$f.Data.FailWrite='get-01.json';$r=Run-H $f;Check-H ($r.Status -ceq 'Incomplete' -and $r.PrimaryExceptionType -ceq 'HttpRequestException' -and $r.SecondaryTypes.Count -ge 1 -and -not $r.FinalSaved)}
+    function New-HMemoryStore {
+        $files=[Collections.Generic.Dictionary[string,byte[]]]::new([StringComparer]::Ordinal)
+        $io=@{WriteNew={param($name,[byte[]]$bytes)if($files.ContainsKey($name)){throw 'MEMORY_CREATE_NEW_COLLISION'};$files.Add($name,[byte[]]$bytes.Clone());return $true}.GetNewClosure();Read={param($name)return ,$files[$name]}.GetNewClosure()}
+        return @{Store=(New-HttpOnlyEvidenceStore $io);Files=$files}
+    }
+    Case-H 'actual evidence writer integrates with core using only memory CreateNew/readback' {$f=New-HFixture;$m=New-HMemoryStore;$store=$m.Store;$f.IO.Write={param($n,$p)Write-HttpOnlyEvidence -Store $store -Name $n -Payload $p}.GetNewClosure();$f.IO.Finish={param($s)Complete-HttpOnlyEvidence $store}.GetNewClosure();$r=Run-H $f;Check-H ($r.Status -ceq 'Completed' -and $r.FinalSaved -and $m.Files.Count -eq 8);$manifest=[Text.Encoding]::UTF8.GetString($m.Files['hashes.json'])|ConvertFrom-Json -AsHashtable;Check-H ($manifest.Files.Count -eq 7);foreach($entry in $manifest.Files.GetEnumerator()){Check-H ($entry.Value -ceq [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($m.Files[$entry.Key])).ToLowerInvariant())}}
+    Case-H 'duplicate evidence file is never overwritten or retried' {$m=New-HMemoryStore;$p=@{Format='http-only-context-v1';Environment='Windows11-x64-build26200-PowerShell7.6.9-Core-FullLanguage-.NET10.0.14-NonAdmin-workspace';OverridesAbsent=$true;PathChecks=$true};$null=Write-HttpOnlyEvidence $m.Store context.json $p;$original=[byte[]]$m.Files['context.json'].Clone();$blocked=$false;try{$null=Write-HttpOnlyEvidence $m.Store context.json $p}catch{$blocked=$true};Check-H ($blocked -and $m.Store.Failed -and [Linq.Enumerable]::SequenceEqual[byte]($original,$m.Files['context.json']))}
+    Case-H 'readback mismatch refuses successful evidence receipt' {$m=New-HMemoryStore;$m.Store.IO.Read={param($n)return ,[byte[]]@(0)};$p=@{Format='http-only-context-v1';Environment='Windows11-x64-build26200-PowerShell7.6.9-Core-FullLanguage-.NET10.0.14-NonAdmin-workspace';OverridesAbsent=$true;PathChecks=$true};$blocked=$false;try{$null=Write-HttpOnlyEvidence $m.Store context.json $p}catch{$blocked=$true};Check-H ($blocked -and $m.Store.Failed -and $m.Store.Hashes.Count -eq 0)}
+    Case-H 'missing terminal files cannot produce manifest' {$m=New-HMemoryStore;$blocked=$false;try{$null=Complete-HttpOnlyEvidence $m.Store}catch{$blocked=$true};Check-H ($blocked -and -not $m.Files.ContainsKey('hashes.json'))}
+    Case-H 'writer normalizes malformed sensitive diagnostic to constant safe fallback' {$p=@{Sequence=1;HttpRequestStage='OwnerCommentGet';ApprovalPhase='Initial';Page='NotObserved';Outcome='Failed';HttpStatusCode='NotObserved';Diagnostic=[pscustomobject]@{Token='SECRET'};ElapsedMilliseconds=[long]1};$b=ConvertTo-HttpOnlyEvidenceBytes get-01.json $p;$j=[Text.Encoding]::UTF8.GetString($b);Check-H ($j -notmatch 'SECRET|Token' -and ($j|ConvertFrom-Json).Diagnostic.EvidenceStatus -ceq 'Unreadable')}
+    Case-H 'strict HTTP-only packet refuses duplicates, unknown fields and expired window' {
+        foreach($variant in @('duplicate','extra','expired')){$f=New-HFixture;$body=$f.Comment.body;switch($variant){duplicate {$body=$body.Replace('"format":','"format":"DUPLICATE","format":')}extra {$body=$body.Replace('"format":','"Token":"SECRET","format":')}expired {$body=$body.Replace('2026-12-10T12:00:00Z','2026-12-10T10:01:00Z')}};$f.Comment.body=$body;$r=Run-H $f;Check-H ($r.Status -ceq 'Blocked' -and $r.RequestCount -eq 1)}
+    }
+    Case-H 'safe fallback survives exact per-request evidence projection' {$fallback=New-CimOnceHttpDiagnosticFallback;$p=@{Sequence=1;HttpRequestStage='OwnerCommentGet';ApprovalPhase='Initial';Page='NotObserved';Outcome='Failed';HttpStatusCode='NotObserved';Diagnostic=$fallback;ElapsedMilliseconds=[long]1};$b=ConvertTo-HttpOnlyEvidenceBytes get-01.json $p;$record=[Text.Encoding]::UTF8.GetString($b)|ConvertFrom-Json;Check-H ((ConvertTo-Json $record.Diagnostic -Compress) -ceq (ConvertTo-Json $fallback -Compress))}
+Case-H 'HTTP and provider pre-invocation guards remain installed and untriggered' {Check-H ($httpGuards.Count -eq 9 -and $script:HForbidden -eq 0)}
+if($httpGuards.Count){Remove-PSBreakpoint -Breakpoint $httpGuards}
+$fail=@($cases|Where-Object Result -eq FAIL)
+@{Suite='ApprovalHTTP-Only-Readiness-Pure';Tests=$cases.Count;PASS=$cases.Count-$fail.Count;FAIL=$fail.Count;SKIP=0;Cases=$cases.ToArray();RealHTTP=0;BlockedRealCommands=$script:HForbidden;RealExecuteOnce=0;CIM=0;Worker=0;SQLite=0;RealEvidenceDirectories=0}|ConvertTo-Json -Depth 7
+if($fail.Count){exit 1}
