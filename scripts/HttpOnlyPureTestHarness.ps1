@@ -6,7 +6,7 @@ function Invoke-HttpOnlyPureTests {
     $texts=@{};$definitions=[Collections.Generic.List[string]]::new()
     $projection=[ordered]@{
         'Collect-CimEvidenceOnce.ps1'=@('Get-CimOncePolicy','ConvertFrom-CimOnceUtc','Get-CimOnceHttpSafeProperty','New-CimOnceHttpDiagnosticFallback','ConvertTo-CimOnceBoundedHttpDiagnostic','New-CimOnceHttpDiagnostic','Get-CimOnceLiveApproval')
-        'ApprovalHttpOnlyProcedure.ps1'=@('Get-HttpOnlyTransportParameters','Invoke-HttpOnlyTransport','Get-HttpOnlyExpectedPacket','Assert-HttpOnlyGrant','Invoke-HttpOnlyCore')
+        'ApprovalHttpOnlyProcedure.ps1'=@('Get-HttpOnlyTransportParameters','Invoke-HttpOnlyTransport','Get-HttpOnlyExpectedPacket','Assert-HttpOnlyRuntimeIdentity','Assert-HttpOnlyGrant','Invoke-HttpOnlyCore')
         'ApprovalHttpOnlyEvidence.ps1'=@('ConvertTo-HttpOnlyEvidenceBytes','New-HttpOnlyEvidenceStore','Write-HttpOnlyEvidence','Complete-HttpOnlyEvidence')
         'Test-ApprovalHttpOnlyReadiness.ps1'=@('Invoke-HttpOnlyReadinessCases')
     }

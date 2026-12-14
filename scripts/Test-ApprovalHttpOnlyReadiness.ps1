@@ -15,12 +15,37 @@ function Case-H {param($Name,[scriptblock]$Body);try{$script:HFallbackType='NotO
 $operator=$HSourceTexts['ApprovalHttpOnlyProcedure.ps1']
 $writer=$HSourceTexts['ApprovalHttpOnlyEvidence.ps1']
 Assert-HIsolation
+Case-H 'exact PowerShell 7.7 runtime identity is accepted' {
+    $approved=@{PowerShellVersion='7.7.0';PSEdition='Core';LanguageMode='FullLanguage';FrameworkDescription='.NET 11.0.0';UtilityAssemblySha256='3bafe535f394213a451abbc37499d80fdf0530c762cae50147eafe114f9ef569';AutomationAssemblySha256='59dff4693dda77f09166bf2bf1dd982f8c6c826fa1e7379990ce985e9e8d2e4d'}
+    $expected=@{utility_sha256='3bafe535f394213a451abbc37499d80fdf0530c762cae50147eafe114f9ef569'}
+    Check-H (Assert-HttpOnlyRuntimeIdentity -Observed $approved -Expected $expected)
+}
+Case-H 'old PowerShell 7.6.9 runtime identity is denied' {
+    $old=@{PowerShellVersion='7.6.9';PSEdition='Core';LanguageMode='FullLanguage';FrameworkDescription='.NET 10.0.14';UtilityAssemblySha256='6cfb73421e9760d77068dc7fd462fcd4cdf75a54adebe87191792c52c0822127';AutomationAssemblySha256='e767f5c26347b254dd06fa0b65e18424cc4eb93fc3102c5a8fdd9dd88355db97'}
+    $expected=@{utility_sha256='3bafe535f394213a451abbc37499d80fdf0530c762cae50147eafe114f9ef569'}
+    $denied=$false;try{$null=Assert-HttpOnlyRuntimeIdentity -Observed $old -Expected $expected}catch{$denied=$_.Exception.Message -ceq 'HTTP_ONLY_RUNTIME_IDENTITY'};Check-H $denied
+}
+Case-H 'Utility and Automation identity drift is denied' {
+    $base=@{PowerShellVersion='7.7.0';PSEdition='Core';LanguageMode='FullLanguage';FrameworkDescription='.NET 11.0.0';UtilityAssemblySha256='3bafe535f394213a451abbc37499d80fdf0530c762cae50147eafe114f9ef569';AutomationAssemblySha256='59dff4693dda77f09166bf2bf1dd982f8c6c826fa1e7379990ce985e9e8d2e4d'}
+    $expected=@{utility_sha256='3bafe535f394213a451abbc37499d80fdf0530c762cae50147eafe114f9ef569'}
+    foreach($field in @('UtilityAssemblySha256','AutomationAssemblySha256')){$candidate=$base.Clone();$candidate[$field]='0'*64;$denied=$false;try{$null=Assert-HttpOnlyRuntimeIdentity -Observed $candidate -Expected $expected}catch{$denied=$_.Exception.Message -ceq 'HTTP_ONLY_RUNTIME_IDENTITY'};Check-H $denied}
+}
+Case-H 'Grant packet carries the exact candidate environment and Utility hash' {
+    $expected=@{source_commit=('a'*40);checkout_commit=('a'*40);collector_sha256=('b'*64);safe_evidence_sha256=('c'*64);operator_sha256=('d'*64);evidence_sha256=('e'*64);source_root_sha256=('f'*64);utility_sha256='3bafe535f394213a451abbc37499d80fdf0530c762cae50147eafe114f9ef569'};$packet=Get-HttpOnlyExpectedPacket $expected
+    $expectedEnvironment='Windows11-x64-build26200-PowerShell7.7.0-Core-FullLanguage-.NET11.0.0-NonAdmin-workspace'
+    Check-H ($packet.environment -ceq $expectedEnvironment -and $packet.utility_sha256 -ceq $expected.utility_sha256 -and $packet.Count -eq 25 -and $operator.Contains($expectedEnvironment) -and $writer.Contains($expectedEnvironment))
+}
+Case-H 'Writer accepts the exact candidate environment' {
+    $expectedEnvironment='Windows11-x64-build26200-PowerShell7.7.0-Core-FullLanguage-.NET11.0.0-NonAdmin-workspace'
+    $payload=@{Format='http-only-context-v1';Environment=$expectedEnvironment;OverridesAbsent=$true;PathChecks=$true}
+    $bytes=ConvertTo-HttpOnlyEvidenceBytes -Name context.json -Payload $payload;Check-H ($bytes.Length -le 4096)
+}
 Case-H 'operator defines fixed HTTP configuration' {$p=Get-HttpOnlyTransportParameters -Address 'https://api.github.com/repos/Winfred01/rigarus-offline-dispatch-scheduler/issues/comments/999000000001';Check-H ($p.MaximumRetryCount -eq 0 -and $p.MaximumRedirection -eq 0 -and $p.ConnectionTimeoutSeconds -eq 5 -and $p.OperationTimeoutSeconds -eq 5)}
 Case-H 'actual transport command binds fixed flags without sending' {
     $fake={param($parameters) Check-H ($parameters.MaximumRetryCount -eq 0 -and $parameters.MaximumRedirection -eq 0 -and $parameters.ConnectionTimeoutSeconds -eq 5 -and $parameters.OperationTimeoutSeconds -eq 5 -and $parameters.Method -ceq 'Get');return 'MEMORY_ONLY'}
     Check-H ((Invoke-HttpOnlyTransport -Address 'https://api.github.com/repos/Winfred01/rigarus-offline-dispatch-scheduler/issues/comments/999000000001' -Command $fake) -ceq 'MEMORY_ONLY')
 }
-Case-H 'writer has bounded fixed schemas' {$bytes=ConvertTo-HttpOnlyEvidenceBytes -Name context.json -Payload @{Format='http-only-context-v1';Environment='Windows11-x64-build26200-PowerShell7.6.9-Core-FullLanguage-.NET10.0.14-NonAdmin-workspace';OverridesAbsent=$true;PathChecks=$true};Check-H ($bytes.Length -le 4096)}
+Case-H 'writer has bounded fixed schemas' {$bytes=ConvertTo-HttpOnlyEvidenceBytes -Name context.json -Payload @{Format='http-only-context-v1';Environment='Windows11-x64-build26200-PowerShell7.7.0-Core-FullLanguage-.NET11.0.0-NonAdmin-workspace';OverridesAbsent=$true;PathChecks=$true};Check-H ($bytes.Length -le 4096)}
 Case-H 'writer rejects secret extra fields' {Check-H ($null -ne (Get-Command ConvertTo-HttpOnlyEvidenceBytes -ErrorAction SilentlyContinue));$blocked=$false;try{$null=ConvertTo-HttpOnlyEvidenceBytes -Name context.json -Payload @{Token='SECRET'}}catch{$blocked=$true};Check-H $blocked}
 Case-H 'default admission performs no adapter work' {$r=Invoke-HttpOnlyCore;Check-H ($r.Status -ceq 'Blocked' -and $r.RequestCount -eq 0 -and -not $r.AttemptConsumed)}
 Case-H 'operator direct entry is closed' {Check-H ($operator.Contains("if(`$MyInvocation.InvocationName -ne '.')") -and $operator.Contains("throw 'HTTP_ONLY_DEFINITIONS_REQUIRE_OWNER_PROCEDURE'"))}
@@ -80,8 +105,8 @@ Case-H 'operator and writer AST parse and exclude product execution' {
         return @{Store=(New-HttpOnlyEvidenceStore $io);Files=$files}
     }
     Case-H 'actual evidence writer integrates with core using only memory CreateNew/readback' {$f=New-HFixture;$m=New-HMemoryStore;$store=$m.Store;$f.IO.Write={param($n,$p)Write-HttpOnlyEvidence -Store $store -Name $n -Payload $p}.GetNewClosure();$f.IO.Finish={param($s)Complete-HttpOnlyEvidence $store}.GetNewClosure();$r=Run-H $f;Check-H ($r.Status -ceq 'Completed' -and $r.FinalSaved -and $m.Files.Count -eq 8);$manifest=[Text.Encoding]::UTF8.GetString($m.Files['hashes.json'])|ConvertFrom-Json -AsHashtable;Check-H ($manifest.Files.Count -eq 7);foreach($entry in $manifest.Files.GetEnumerator()){Check-H ($entry.Value -ceq [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($m.Files[$entry.Key])).ToLowerInvariant())}}
-    Case-H 'duplicate evidence file is never overwritten or retried' {$m=New-HMemoryStore;$p=@{Format='http-only-context-v1';Environment='Windows11-x64-build26200-PowerShell7.6.9-Core-FullLanguage-.NET10.0.14-NonAdmin-workspace';OverridesAbsent=$true;PathChecks=$true};$null=Write-HttpOnlyEvidence $m.Store context.json $p;$original=[byte[]]$m.Files['context.json'].Clone();$blocked=$false;try{$null=Write-HttpOnlyEvidence $m.Store context.json $p}catch{$blocked=$true};Check-H ($blocked -and $m.Store.Failed -and [Linq.Enumerable]::SequenceEqual[byte]($original,$m.Files['context.json']))}
-    Case-H 'readback mismatch refuses successful evidence receipt' {$m=New-HMemoryStore;$m.Store.IO.Read={param($n)return ,[byte[]]@(0)};$p=@{Format='http-only-context-v1';Environment='Windows11-x64-build26200-PowerShell7.6.9-Core-FullLanguage-.NET10.0.14-NonAdmin-workspace';OverridesAbsent=$true;PathChecks=$true};$blocked=$false;try{$null=Write-HttpOnlyEvidence $m.Store context.json $p}catch{$blocked=$true};Check-H ($blocked -and $m.Store.Failed -and $m.Store.Hashes.Count -eq 0)}
+    Case-H 'duplicate evidence file is never overwritten or retried' {$m=New-HMemoryStore;$p=@{Format='http-only-context-v1';Environment='Windows11-x64-build26200-PowerShell7.7.0-Core-FullLanguage-.NET11.0.0-NonAdmin-workspace';OverridesAbsent=$true;PathChecks=$true};$null=Write-HttpOnlyEvidence $m.Store context.json $p;$original=[byte[]]$m.Files['context.json'].Clone();$blocked=$false;try{$null=Write-HttpOnlyEvidence $m.Store context.json $p}catch{$blocked=$true};Check-H ($blocked -and $m.Store.Failed -and [Linq.Enumerable]::SequenceEqual[byte]($original,$m.Files['context.json']))}
+    Case-H 'readback mismatch refuses successful evidence receipt' {$m=New-HMemoryStore;$m.Store.IO.Read={param($n)return ,[byte[]]@(0)};$p=@{Format='http-only-context-v1';Environment='Windows11-x64-build26200-PowerShell7.7.0-Core-FullLanguage-.NET11.0.0-NonAdmin-workspace';OverridesAbsent=$true;PathChecks=$true};$blocked=$false;try{$null=Write-HttpOnlyEvidence $m.Store context.json $p}catch{$blocked=$true};Check-H ($blocked -and $m.Store.Failed -and $m.Store.Hashes.Count -eq 0)}
     Case-H 'missing terminal files cannot produce manifest' {$m=New-HMemoryStore;$blocked=$false;try{$null=Complete-HttpOnlyEvidence $m.Store}catch{$blocked=$true};Check-H ($blocked -and -not $m.Files.ContainsKey('hashes.json'))}
     Case-H 'writer normalizes malformed sensitive diagnostic to constant safe fallback' {$p=@{Sequence=1;HttpRequestStage='OwnerCommentGet';ApprovalPhase='Initial';Page='NotObserved';Outcome='Failed';HttpStatusCode='NotObserved';Diagnostic=[pscustomobject]@{Token='SECRET'};ElapsedMilliseconds=[long]1};$b=ConvertTo-HttpOnlyEvidenceBytes get-01.json $p;$j=[Text.Encoding]::UTF8.GetString($b);Check-H ($j -notmatch 'SECRET|Token' -and ($j|ConvertFrom-Json).Diagnostic.EvidenceStatus -ceq 'Unreadable')}
     Case-H 'strict HTTP-only packet refuses duplicates, unknown fields and expired window' {

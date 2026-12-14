@@ -11,7 +11,7 @@ function ConvertTo-HttpOnlyEvidenceBytes {
     if($null -eq $Payload -or $Payload.Count -ne $allowed.Count){throw 'HTTP_EVIDENCE_FIELDS'}
     foreach($key in $Payload.Keys){if($key -isnot [string] -or $key -cnotin $allowed){throw 'HTTP_EVIDENCE_FIELDS'}}
     if($Name -ceq 'context.json'){
-        if($Payload.Format -cne 'http-only-context-v1' -or $Payload.Environment -cne 'Windows11-x64-build26200-PowerShell7.6.9-Core-FullLanguage-.NET10.0.14-NonAdmin-workspace' -or $Payload.OverridesAbsent -cne $true -or $Payload.PathChecks -cne $true){throw 'HTTP_EVIDENCE_CONTEXT'}
+        if($Payload.Format -cne 'http-only-context-v1' -or $Payload.Environment -cne 'Windows11-x64-build26200-PowerShell7.7.0-Core-FullLanguage-.NET11.0.0-NonAdmin-workspace' -or $Payload.OverridesAbsent -cne $true -or $Payload.PathChecks -cne $true){throw 'HTTP_EVIDENCE_CONTEXT'}
     }elseif($Name -ceq 'eligibility.json'){
         if($Payload.Format -cne 'http-only-eligibility-v1' -or $Payload.Qualified -cne $true -or $Payload.SourceCommit -cnotmatch '^[a-f0-9]{40}$' -or $Payload.CheckoutCommit -cnotmatch '^[a-f0-9]{40}$' -or $Payload.OwnerApprovalId -cnotmatch '^[1-9][0-9]{9,19}$'){throw 'HTTP_EVIDENCE_IDENTITY'}
         foreach($key in @('SourceRootHash','CollectorHash','SafeHash','OperatorHash','EvidenceHash','UtilityHash')){if($Payload[$key] -cnotmatch '^[a-f0-9]{64}$'){throw 'HTTP_EVIDENCE_HASH'}}
