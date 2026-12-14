@@ -53,6 +53,7 @@ The process exposed no `CODEX_PERMISSION_PROFILE` marker, so the existing requir
 
 - The Operator pins exact PowerShell edition/version, language mode, .NET description, Utility SHA-256, and Automation SHA-256 through fixed approved constants. The preflight hashes the currently loaded Utility and Automation assembly files and rejects drift.
 - The Utility SHA remains in the existing dedicated Grant field. The Automation SHA is an explicit approved Operator constant, bound by the existing `source_commit` and `operator_sha256` fields. It is not generated at execution time and is not encoded into `environment`.
+- Historical real-execution preparation already performed an outer Automation assembly SHA check. This change does not claim that prior verification was absent; it adds the fixed Automation identity check to the candidate Operator's own preflight path.
 - The packet remains exactly 25 fields. Owner/latest/unmodified/window/source identity checks are unchanged.
 - The Writer's fixed context label matches the Operator and Grant packet label.
 - Collector, SafeEvidence, workflows, product code, proxy rules, and network library behavior are unchanged.
