@@ -34,9 +34,11 @@ Measured in the current PowerShell process on 2026-12-14; prior observations wer
 | Administrator | false |
 | Utility assembly | 7.7.0.500; SHA-256 `3bafe535f394213a451abbc37499d80fdf0530c762cae50147eafe114f9ef569` |
 | Automation assembly | 7.7.0.500; SHA-256 `59dff4693dda77f09166bf2bf1dd982f8c6c826fa1e7379990ce985e9e8d2e4d` |
-| Tool context | Current workspace shell; exact historical `:workspace` identity is not claimed |
+| Tool context | Current workspace shell; `CODEX_PERMISSION_PROFILE` is absent, so the existing `:workspace` process-marker check does not match in this shell |
 
 The four requested proxy-variable groups were absent in the current process at measurement time. This does not measure effective system proxy routing. Existing environment rejection behavior remains unchanged.
+
+The current PowerShell process does not expose CODEX_PERMISSION_PROFILE; the current platform context is a workspace shell, but PowerShell cannot independently attest the host permission label. This PR will keep the existing :workspace marker requirement fail-closed rather than inventing or injecting a marker. Therefore this shell's full local eligibility is not established and remains blocked/unknown even after version compatibility changes.
 
 ## Requirements → implementation → acceptance
 
