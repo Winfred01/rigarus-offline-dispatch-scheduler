@@ -45,7 +45,7 @@ Values were measured in the current process, not copied from the earlier observa
 | Pure-test harness | `b4c224fa8fb91882c70cf4d89851b050c780aa8f6372941ecb6e8d8382609a9f` |
 | Readiness tests | `7b8b87292d5679cee376fc638973808cedaefafa20cd1f6eb120bf61fceb9141` |
 
-Each changed file's SHA-256 was checked against its checked-in Git tree entry after normalization; each tree entry matched `git hash-object` for the file. Collector and SafeEvidence remain unchanged from the latest main source.
+The acceptance table lists exact SHA-256 values for the four changed source files; the design and acceptance records are included in the clean handoff tree. Collector and SafeEvidence remain unchanged from the latest main source.
 
 The process exposed no `CODEX_PERMISSION_PROFILE` marker, so the existing required `:workspace` marker gate remains unsatisfied in this shell. The implementation deliberately did not set or weaken that check. The four requested proxy-variable groups were absent at measurement time; no proxy evaluation or effective system-proxy test was done.
 
