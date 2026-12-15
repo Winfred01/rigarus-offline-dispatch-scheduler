@@ -19,11 +19,26 @@ function Invoke-HttpOnlyLiveTransport {
     # Only the separately Owner-approved operator selects it.
     return Invoke-HttpOnlyTransport -Address $Address -Command {param($Parameters) Microsoft.PowerShell.Utility\Invoke-WebRequest @Parameters}
 }
+function Assert-HttpOnlyRuntimeIdentity {
+    param($Observed,$Expected)
+    $approved=[ordered]@{
+        PowerShellVersion='7.7.0'
+        PSEdition='Core'
+        LanguageMode='FullLanguage'
+        FrameworkDescription='.NET 11.0.0'
+        UtilityAssemblySha256='3bafe535f394213a451abbc37499d80fdf0530c762cae50147eafe114f9ef569'
+        AutomationAssemblySha256='59dff4693dda77f09166bf2bf1dd982f8c6c826fa1e7379990ce985e9e8d2e4d'
+    }
+    if($null -eq $Observed -or $Observed.Count -ne $approved.Count){throw 'HTTP_ONLY_RUNTIME_IDENTITY'}
+    foreach($key in $approved.Keys){if(-not $Observed.Contains($key) -or $Observed[$key] -cne $approved[$key]){throw 'HTTP_ONLY_RUNTIME_IDENTITY'}}
+    if($null -eq $Expected -or $Expected.utility_sha256 -cne $approved.UtilityAssemblySha256){throw 'HTTP_ONLY_RUNTIME_IDENTITY'}
+    return $true
+}
 function Get-HttpOnlyExpectedPacket {
     param([Collections.IDictionary]$Expected)
     $p=[ordered]@{format='rigarus-approval-http-only-owner-v1';decision='APPROVED';plan='AM1-APPROVAL-HTTP-ONLY-v1'}
     foreach($key in @('source_commit','checkout_commit','collector_sha256','safe_evidence_sha256','operator_sha256','evidence_sha256','source_root_sha256','utility_sha256')){$p[$key]=$Expected[$key]}
-    $p.environment='Windows11-x64-build26200-PowerShell7.6.9-Core-FullLanguage-.NET10.0.14-NonAdmin-workspace'
+    $p.environment='Windows11-x64-build26200-PowerShell7.7.0-Core-FullLanguage-.NET11.0.0-NonAdmin-workspace'
     $p.not_before='OWNER_MUST_SET';$p.expires_at='OWNER_MUST_SET';$p.output_directory='.local/approval-http-only-v1'
     $p.initial_max_gets=6;$p.revalidate_max_gets=6;$p.total_max_gets=12;$p.max_pages=5;$p.per_page=100
     $p.request_timeout_sec=5;$p.soft_budget_sec=90;$p.automatic_redirects=$false;$p.automatic_retries=$false
@@ -136,10 +151,10 @@ function Assert-HttpOnlyNormalPath {
 }
 function Get-HttpOnlyLocalEligibility {
     param([string]$Root,[Collections.IDictionary]$Expected,$Pins)
-    $environment='Windows11-x64-build26200-PowerShell7.6.9-Core-FullLanguage-.NET10.0.14-NonAdmin-workspace'
+    $environment='Windows11-x64-build26200-PowerShell7.7.0-Core-FullLanguage-.NET11.0.0-NonAdmin-workspace'
     foreach($key in @('source_commit','checkout_commit')){if($Expected[$key] -cnotmatch '^[a-f0-9]{40}$'){throw 'HTTP_ONLY_EXPECTED_COMMIT'}}
     foreach($key in @('collector_sha256','safe_evidence_sha256','operator_sha256','evidence_sha256','source_root_sha256','utility_sha256')){if($Expected[$key] -cnotmatch '^[a-f0-9]{64}$'){throw 'HTTP_ONLY_EXPECTED_HASH'}}
-    if(-not $IsWindows -or [Environment]::OSVersion.Version.Build -ne 26200 -or [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture -ne [Runtime.InteropServices.Architecture]::X64 -or $PSVersionTable.PSVersion.ToString() -cne '7.6.9' -or $PSVersionTable.PSEdition -cne 'Core' -or $ExecutionContext.SessionState.LanguageMode.ToString() -cne 'FullLanguage' -or [Runtime.InteropServices.RuntimeInformation]::FrameworkDescription -cne '.NET 10.0.14' -or $env:CODEX_PERMISSION_PROFILE -cne ':workspace'){throw 'HTTP_ONLY_ENVIRONMENT'}
+    if(-not $IsWindows -or [Environment]::OSVersion.Version.Build -ne 26200 -or [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture -ne [Runtime.InteropServices.Architecture]::X64 -or $PSVersionTable.PSVersion.ToString() -cne '7.7.0' -or $PSVersionTable.PSEdition -cne 'Core' -or $ExecutionContext.SessionState.LanguageMode.ToString() -cne 'FullLanguage' -or [Runtime.InteropServices.RuntimeInformation]::FrameworkDescription -cne '.NET 11.0.0' -or $env:CODEX_PERMISSION_PROFILE -cne ':workspace'){throw 'HTTP_ONLY_ENVIRONMENT'}
     foreach($name in @('HTTP_PROXY','HTTPS_PROXY','ALL_PROXY','NO_PROXY','DOTNET_STARTUP_HOOKS','DOTNET_ADDITIONAL_DEPS','DOTNET_SHARED_STORE','PSModulePath_OVERRIDE','SSL_CERT_FILE','SSL_CERT_DIR','REQUESTS_CA_BUNDLE','CURL_CA_BUNDLE','GH_TOKEN','GITHUB_TOKEN','PSExecutionPolicyPreference')){if(-not [string]::IsNullOrEmpty([Environment]::GetEnvironmentVariable($name))){throw 'HTTP_ONLY_ENV_OVERRIDE'}}
     foreach($name in [Environment]::GetEnvironmentVariables().Keys){if([string]$name -match '^DOTNET_SYSTEM_NET_HTTP_'){throw 'HTTP_ONLY_ENV_OVERRIDE'}}
     if($PSDefaultParameterValues.Count -ne 0){throw 'HTTP_ONLY_PARAMETER_OVERRIDE'}
@@ -178,7 +193,17 @@ function Get-HttpOnlyLocalEligibility {
         if([Convert]::ToHexString([Security.Cryptography.SHA1]::HashData([byte[]]($header+$bytes))).ToLowerInvariant() -cne $blob){throw 'HTTP_ONLY_GIT_BLOB'}
     }
     $command=Get-Command Microsoft.PowerShell.Utility\Invoke-WebRequest -ErrorAction Stop
-    if($command.CommandType -ne 'Cmdlet' -or (Get-FileHash -LiteralPath $command.ImplementingType.Assembly.Location -Algorithm SHA256).Hash.ToLowerInvariant() -cne $Expected.utility_sha256){throw 'HTTP_ONLY_COMMAND_IDENTITY'}
+    if($command.CommandType -ne 'Cmdlet'){throw 'HTTP_ONLY_COMMAND_IDENTITY'}
+    $automationAssembly=[System.Management.Automation.PSObject].Assembly
+    $observed=[ordered]@{
+        PowerShellVersion=$PSVersionTable.PSVersion.ToString()
+        PSEdition=$PSVersionTable.PSEdition
+        LanguageMode=$ExecutionContext.SessionState.LanguageMode.ToString()
+        FrameworkDescription=[Runtime.InteropServices.RuntimeInformation]::FrameworkDescription
+        UtilityAssemblySha256=(Get-FileHash -LiteralPath $command.ImplementingType.Assembly.Location -Algorithm SHA256).Hash.ToLowerInvariant()
+        AutomationAssemblySha256=(Get-FileHash -LiteralPath $automationAssembly.Location -Algorithm SHA256).Hash.ToLowerInvariant()
+    }
+    $null=Assert-HttpOnlyRuntimeIdentity -Observed $observed -Expected $Expected
     foreach($name in @('MaximumRetryCount','MaximumRedirection','ConnectionTimeoutSeconds','OperationTimeoutSeconds')){if(-not $command.Parameters.ContainsKey($name)){throw 'HTTP_ONLY_COMMAND_PARAMETERS'}}
     return @{Format='http-only-context-v1';Environment=$environment;OverridesAbsent=$true;PathChecks=$true}
 }
