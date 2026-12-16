@@ -127,6 +127,63 @@ def prepare_skills(
     }
 
 
+def preset_name(value: str) -> tuple[str, str]:
+    display = clean_text(value, "Preset name", 64, collapse=True)
+    if "|" in display:
+        raise ValueError("Preset name cannot contain the import separator |.")
+    return display, unicodedata.normalize("NFC", display.casefold())
+
+
+@dataclass(frozen=True)
+class SkillPresetPlan:
+    preset_id: int | None
+    expected_revision: int | None
+    name: str
+    name_key: str
+    tag_ids: tuple[int, ...]
+
+
+def prepare_skill_preset(
+    name: str,
+    selected: tuple[int, ...],
+    tags: tuple[SkillTag, ...],
+    presets: tuple[SkillPreset, ...],
+    *,
+    preset_id: int | None = None,
+    expected_revision: int | None = None,
+) -> SkillPresetPlan:
+    """Prepare an immutable change. Storage must recheck it in its transaction."""
+    display, key = preset_name(name)
+    if type(selected) is not tuple or any(not positive_id(i) for i in selected):
+        raise ValueError("Select up to 50 existing active skills.")
+    members = prepare_skills(selected, (), tags)["tag_ids"]
+    by_id = {}
+    by_key = {}
+    for preset in presets:
+        if type(preset) is not SkillPreset or not (
+            positive_id(preset.id) and positive_id(preset.revision)
+        ):
+            raise ValueError("The preset catalogue needs review. Reload it.")
+        _, existing_key = preset_name(preset.name)
+        if preset.id in by_id or existing_key in by_key:
+            raise ValueError("The preset catalogue needs review. Reload it.")
+        by_id[preset.id] = preset
+        by_key[existing_key] = preset.id
+    if preset_id is None:
+        if expected_revision is not None:
+            raise ValueError("A new preset cannot have an existing revision.")
+    elif (
+        not positive_id(preset_id)
+        or not positive_id(expected_revision)
+        or preset_id not in by_id
+        or by_id[preset_id].revision != expected_revision
+    ):
+        raise ValueError("This preset changed or is unavailable. Reload it.")
+    if key in by_key and by_key[key] != preset_id:
+        raise ValueError("A preset with this name already exists.")
+    return SkillPresetPlan(preset_id, expected_revision, display, key, tuple(members))
+
+
 def foundation_status() -> dict:
     # Only schema21 is registered. Do not infer permission from table presence.
     return {
