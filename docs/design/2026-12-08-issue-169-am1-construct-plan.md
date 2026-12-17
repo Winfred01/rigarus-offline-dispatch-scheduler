@@ -5,6 +5,15 @@ This document does not freeze a descriptor or approve S3-A, S3-B or migration.
 The companion [owner request](2026-12-08-issue-169-am1-construct-owner-request.md)
 requires a **new real GitHub owner decision**, never Build comment 7506863376.
 
+Forward-looking approval-channel note, December 17, 2026. The owner now permits
+explicit scoped human approvals in the current conversation. See the
+[decision register](../10-CLIENT-DECISIONS.md#conversation-based-owner-approvals-december-17-2026).
+This may satisfy human approval collection for a future request. It does not
+create a GitHub comment or grant execution. Preserve the original records and all
+other plan conditions. If the frozen executor requires an authenticated GitHub
+comment, that check remains closed until its actual requirements are met or a
+separately approved and reviewed change is made.
+
 ## Design Compliance Checklist and documentation implementation plan
 
 Reviewed December 8, 2026: fresh main

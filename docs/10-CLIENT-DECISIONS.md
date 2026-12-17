@@ -1,5 +1,23 @@
 # Decision register
 
+## Conversation-based owner approvals (December 17, 2026)
+
+The owner allows future explicit approvals to be given in the current conversation.
+Routine work already authorized by the project remains authorized without another
+request. For a separately gated action, present its scope and material limits and
+obtain an explicit decision before acting. Record the approved scope, actual
+conversation provenance and time when available, relevant frozen identities,
+one-shot or expiry limits, and stop conditions. Do not invent missing evidence or
+publish private conversation text. A general request to continue is insufficient
+for a separately gated action.
+
+This changes the human approval channel for future decisions. It does not renew
+expired or consumed grants, authorize a particular execution, or establish that
+an authenticated GitHub comment exists. Where a frozen program verifies a GitHub
+comment, it must continue to reject without that evidence. A change to its
+verification mechanism requires separate review and approval. All other runtime,
+identity, privacy and platform restrictions remain in effect.
+
 ## B-D1–B-D6 approved: synthetic FullDayCreate prototype only (December5,2026)
 
 [Owner7436062428](https://github.com/Winfred01/rigarus-offline-dispatch-scheduler/issues/169#issuecomment-7436062428)
