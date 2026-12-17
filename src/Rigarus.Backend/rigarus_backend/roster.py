@@ -41,6 +41,8 @@ class EmployeeDraft:
         name = self.name.strip()
         if not name or len(name) > 100 or "\x00" in name:
             raise ValueError("Employee name must contain 1 to 100 characters.")
+        if any(0xD800 <= ord(c) <= 0xDFFF for c in name):
+            raise ValueError("Employee name must contain valid Unicode.")
         if type(self.skill_level) is not int or not 1 <= self.skill_level <= 3:
             raise ValueError("Select a skill level from 1 to 3.")
         if self.home_crew_id is not None and (

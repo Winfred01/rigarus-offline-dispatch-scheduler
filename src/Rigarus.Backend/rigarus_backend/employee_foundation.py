@@ -16,6 +16,8 @@ def clean_text(value: str, label: str, limit: int, *, collapse=False) -> str:
         unicodedata.category(c) == "Cc" or c in BIDI for c in value
     ):
         raise ValueError(f"{label} cannot contain control or direction characters.")
+    if any(0xD800 <= ord(c) <= 0xDFFF for c in value):
+        raise ValueError(f"{label} must contain valid Unicode.")
     text = unicodedata.normalize("NFC", value).strip()
     if collapse:
         text = " ".join(text.split())
