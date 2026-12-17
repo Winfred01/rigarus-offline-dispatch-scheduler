@@ -4,6 +4,10 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from fastapi.routing import APIRoute
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from .roster import (
@@ -90,8 +94,32 @@ class EmployeePreviewInput(EmployeeInput):
     )
 
 
+class EmployeeValidationRoute(APIRoute):
+    def get_route_handler(self):
+        original = super().get_route_handler()
+
+        async def handle(request):
+            try:
+                return await original(request)
+            except RequestValidationError as error:
+                try:
+                    return JSONResponse(
+                        status_code=422,
+                        content={"detail": jsonable_encoder(error.errors())},
+                    )
+                except UnicodeEncodeError:
+                    return JSONResponse(
+                        status_code=422,
+                        content={
+                            "detail": "Employee input must contain valid Unicode."
+                        },
+                    )
+
+        return handle
+
+
 def employee_router(database_path: Path) -> APIRouter:
-    router = APIRouter(prefix="/employees")
+    router = APIRouter(prefix="/employees", route_class=EmployeeValidationRoute)
     store = EmployeeStore(database_path)
 
     @router.get("/foundation")
