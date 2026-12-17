@@ -48,3 +48,26 @@ SQL and any future registered descriptor still require review before activation.
 
 No S3, native, customer-data, product-build, ZIP or release operation is included.
 Backup v2, native intent/recovery and Windows acceptance remain independent work.
+
+## Candidate and verification
+
+The candidate contains 30 statements. SHA256 of the ASCII JSON array of the
+exact statements, serialized with `ensure_ascii=True` and compact separators,
+is `be8869329584b7dc947f2b9ef1449cef3d5c75d7b0ff7555a813de7b3058f0a3`.
+This is a review fingerprint, not an approved schema or S3 descriptor.
+Keys are compared as stored binary text; the application owns the pinned
+Unicode normalization. The candidate includes append-only audit/receipt guards
+and explicit collision guards for SQLite replacement statements.
+
+The initial test import failed because the candidate module did not exist.
+A later test found that SQLite TEXT affinity alone accepted BLOB catalogue
+values. Explicit text checks fixed the two failing subcases. The final suite
+passes 9 candidate tests, including the #239 adapter, reopen, rollback, immutable
+history, replacement attempts and frozen schema21/backup-v1 rejection. The
+13 aggregate tests and 71 related employee tests also pass with SQLite 3.50.4.
+Ruff, formatting and staged privacy checks are recorded in the PR.
+
+The v1 metadata check succeeds on a fresh synthetic schema21 database and
+rejects its in-memory copy after candidate tables are added. No backup-v2
+reader or registered descriptor is supplied. The fixture does not rebuild the
+three nullable tables, qualify old clients or activate application writes.
