@@ -48,3 +48,24 @@ migration marker. Its deliberately fictitious version and fixed fingerprint do
 not reserve a production schema number or represent the S3 nullable rebuild.
 Test corruption, unsafe ZIP entries, identity mismatches, v1 compatibility and
 bounded outputs. No migration, restore, S3, native execution or release is run.
+
+## Verification and limitations
+
+- The initial candidate test could not import the absent candidate module.
+  This is a missing-implementation baseline. It does not prove a defect in v1.
+- Candidate backup and schema tests passed 19/19. The isolated employee
+  aggregate store tests passed 13/13. The new backup tests include a readable
+  v1 archive, strict version separation, wrong descriptors and identities,
+  tampered data, conflicting local headers, duplicate JSON keys, compression,
+  unsafe names, nonempty outputs and interrupted writes.
+- A separate managed v1 backup regression run had 10 passes and 14 failures.
+  Its native junction test was excluded. The failed jobs reached the existing
+  publication step and returned `BACKUP_FAILED`. A minimal synthetic local
+  hard-link check returned `PermissionError`, Windows error 5, both with and
+  without the existing pin. The cause of the access denial is unproven. No
+  permissions, policy or v1 code were changed. Managed publication remains
+  unverified in this environment and needs a separately authorized, supported
+  Windows test environment before qualification.
+- The candidate never registers a schema or backup format and has no managed
+  publication or restore path. No customer data, migration, product build,
+  native acceptance, S3 or release was exercised. Full CI was not run.
