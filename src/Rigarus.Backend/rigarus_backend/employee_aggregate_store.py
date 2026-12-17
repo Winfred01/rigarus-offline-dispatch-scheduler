@@ -118,6 +118,76 @@ def _connection(db):
         raise ValueError("Employee storage requires foreign keys.")
 
 
+def _validate_snapshot(snapshot):
+    _keys(
+        snapshot,
+        (
+            "name",
+            "home_crew_id",
+            "skill_level",
+            "foreman_eligible",
+            "active",
+            "driver_status",
+            "employee_number",
+            "skills",
+        ),
+    )
+    if type(snapshot["name"]) is not str or any(
+        type(snapshot[k]) is not bool for k in ("foreman_eligible", "active")
+    ):
+        raise ValueError("Invalid employee snapshot flags.")
+    draft = EmployeeDraft(
+        snapshot["name"],
+        snapshot["home_crew_id"],
+        snapshot["skill_level"],
+        snapshot["foreman_eligible"],
+        snapshot["active"],
+    )
+    clean_text(snapshot["name"], "Employee name", 100)
+    if (
+        draft.name != snapshot["name"]
+        or snapshot["driver_status"] != "Unverified"
+        or employee_number(snapshot["employee_number"])[0]
+        != snapshot["employee_number"]
+        or type(snapshot["skills"]) is not list
+        or len(snapshot["skills"]) > 50
+    ):
+        raise ValueError("Invalid employee snapshot.")
+    previous_id = 0
+    keys = set()
+    for tag in snapshot["skills"]:
+        _keys(tag, ("id", "name", "key"))
+        if (
+            not positive_id(tag["id"])
+            or tag["id"] <= previous_id
+            or skill_name(tag["name"]) != (tag["name"], tag["key"])
+            or tag["key"] in keys
+        ):
+            raise ValueError("Invalid employee snapshot skills.")
+        previous_id = tag["id"]
+        keys.add(tag["key"])
+
+
+def _matches_request(snapshot, payload):
+    if (
+        snapshot["name"] != payload["name"].strip()
+        or snapshot["home_crew_id"] != payload["home_crew_id"]
+        or snapshot["skill_level"] != payload["skill_level"]
+        or snapshot["foreman_eligible"] != payload["foreman_eligible"]
+        or snapshot["active"] != payload["active"]
+        or snapshot["employee_number"] != employee_number(payload["employee_number"])[0]
+    ):
+        return False
+    by_key = {tag["key"]: tag["id"] for tag in snapshot["skills"]}
+    expected = set(payload["tag_ids"])
+    for tag in payload["new_tags"]:
+        key = skill_name(tag["name"])[1]
+        if key not in by_key:
+            return False
+        expected.add(by_key[key])
+    return expected == {tag["id"] for tag in snapshot["skills"]}
+
+
 def _receipt(db, request, raw, digest):
     row = db.execute(
         "SELECT ProfileId, Operation, DtoVersion, PayloadJson, PayloadSha, ResultJson, Outcome "
@@ -132,6 +202,8 @@ def _receipt(db, request, raw, digest):
     ):
         raise ValueError("Employee request identity conflicts with its receipt.")
     try:
+        if type(row[5]) is not str or len(row[5].encode("ascii")) > 1024 * 1024:
+            raise ValueError
         result = json.loads(row[5])
         _keys(result, ("outcome", "employee_id", "revision", "normalizer", "snapshot"))
         if (
@@ -141,7 +213,18 @@ def _receipt(db, request, raw, digest):
             or not positive_id(result["revision"])
             or type(result["snapshot"]) is not dict
             or _json(result) != row[5]
-            or len(row[5].encode("ascii")) > 1024 * 1024
+        ):
+            raise ValueError
+        _validate_snapshot(result["snapshot"])
+        payload = request["payload"]
+        if not _matches_request(result["snapshot"], payload):
+            raise ValueError
+        if payload["action"] == "Create":
+            if result["revision"] != 1:
+                raise ValueError
+        elif (
+            result["employee_id"] != payload["employee_id"]
+            or result["revision"] != payload["expected_revision"] + 1
         ):
             raise ValueError
         audit = db.execute(
@@ -209,7 +292,7 @@ def _snapshot(db, employee_id):
         "ON p.EmployeeId = e.Id WHERE e.Id = ?",
         (employee_id,),
     ).fetchone()
-    if row is None:
+    if row is None or row[3] not in (0, 1) or row[4] not in (0, 1):
         raise ValueError("The employee profile needs review.")
     skills = [
         {"id": tag_id, "name": name, "key": key}
@@ -219,7 +302,7 @@ def _snapshot(db, employee_id):
             (employee_id,),
         )
     ]
-    return {
+    snapshot = {
         "name": row[0],
         "home_crew_id": row[1],
         "skill_level": row[2],
@@ -229,6 +312,8 @@ def _snapshot(db, employee_id):
         "employee_number": row[6],
         "skills": skills,
     }
+    _validate_snapshot(snapshot)
+    return snapshot
 
 
 def read_employee(db, verified_profile_id, employee_id):

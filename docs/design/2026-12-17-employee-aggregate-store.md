@@ -66,5 +66,12 @@ profile binding, immutable database constraints, backup compatibility and
 native request recovery must be qualified before any application activation.
 No current client can use this adapter yet.
 
+An additional regression exposed a real gap in the first candidate. A damaged
+receipt and matching damaged audit could pass without validating the snapshot.
+The correction checks the exact snapshot shape, scalar types, normalized skills,
+original request contents and expected revision before returning a receipt.
+The same test now rejects both malformed and well-shaped conflicting snapshots.
+The original failed run is retained in this record as 12 PASS / 1 FAIL.
+
 The focused employee suites and Ruff checks passed. Native, migration, full
 product CI and customer acceptance were NOT RUN.

@@ -1,5 +1,6 @@
 """Isolated candidate-schema tests. Never open an application profile."""
 
+import json
 import sqlite3
 import tempfile
 import unittest
@@ -308,6 +309,36 @@ class EmployeeAggregateTests(unittest.TestCase):
                 db.execute("SELECT count(*) FROM Employees").fetchone()[0], 0
             )
             self.assertFalse(db.in_transaction)
+
+    def test_corrupt_matching_receipt_and_audit_still_refuse(self):
+        with closing(self.connect()) as db:
+            save_employee(db, PROFILE, request())
+            result = json.loads(
+                db.execute("SELECT ResultJson FROM EmployeeSaveReceipts").fetchone()[0]
+            )
+            wrong_name = deepcopy(result)
+            wrong_name["snapshot"]["name"] = "Different Synthetic Person"
+            result["snapshot"]["skills"][0]["id"] = True
+
+            def encode(value):
+                return json.dumps(
+                    value, sort_keys=True, separators=(",", ":"), ensure_ascii=True
+                )
+
+            db.execute("DROP TRIGGER receipt_no_update")
+            db.execute("DROP TRIGGER audit_no_update")
+            for damaged in (result, wrong_name):
+                db.execute(
+                    "UPDATE EmployeeSaveReceipts SET ResultJson = ?", (encode(damaged),)
+                )
+                db.execute(
+                    "UPDATE EmployeeAudit SET AfterJson = ?",
+                    (encode(damaged["snapshot"]),),
+                )
+                with self.assertRaises(ValueError):
+                    resolve_save(db, PROFILE, request())
+                with self.assertRaises(ValueError):
+                    save_employee(db, PROFILE, request())
 
 
 if __name__ == "__main__":
