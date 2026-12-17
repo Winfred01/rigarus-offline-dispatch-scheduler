@@ -52,3 +52,21 @@ malformed/oversized evidence, changed requests and contradictory observations.
 No native file I/O, API route, schema registration, migration, UI, real data,
 S3 or release is included. Native durable intent, dispatch claim, authenticated
 transport and terminal persistence require separate approval and validation.
+
+## Verification
+
+- Initial test import failed because the candidate module did not exist.
+  This is a missing-feature baseline. A later test had an incorrect fixture
+  helper call; correcting the fixture did not change product expectations.
+- 11/11 proof tests PASS, including an actual synthetic commit and reopen,
+  query-only resolution, corrupted audit refusal, exact original request and
+  edit revision binding, conflict retention and sticky Blocked state.
+- Combined focused employee proof, schema, backup and aggregate suites:
+  43/43 PASS. Ruff lint and format PASS.
+- The prior #242 managed-v1 publication run remains 10 PASS / 14 FAIL, with
+  one native junction case excluded. Windows denied the synthetic hard-link
+  operation; the cause is unproven. This slice does not retry or change it.
+- No authenticated transport, native durable intent, terminal persistence,
+  production schema, migration, Windows UI, product build or S3 was exercised.
+  Full CI is NOT RUN. Proof bytes contain the original request and must be
+  protected as sensitive if a future approved implementation persists them.
