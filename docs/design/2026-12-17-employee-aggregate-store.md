@@ -49,3 +49,22 @@ Keep existing routes and schema21 behavior unchanged. Production schema SQL,
 backup compatibility, native intent/recovery and activation require their own
 qualified work. No S3, native process, customer data, product build or release is
 run here. All global authority flags remain false and ZIP remains paused.
+
+## Verification and boundary
+
+The new suite initially failed to import the absent adapter. This is a missing
+feature baseline, not evidence of a defect in the legacy store. The same suite
+now exercises real SQLite on disposable synthetic files, including reopen,
+original receipt replay, edits, nullable Crew, normalized tag reuse, stale and
+conflicting requests, audit/receipt rollback and missing-schema refusal.
+
+The adapter exposes current aggregate reads separately from original receipt
+resolution. A missing receipt remains unknown. It never allocates a Profile,
+opens a path, registers a schema or changes the legacy scalar routes. The
+fixture's SQL is a candidate for isolated tests only. A verified schema and
+profile binding, immutable database constraints, backup compatibility and
+native request recovery must be qualified before any application activation.
+No current client can use this adapter yet.
+
+The focused employee suites and Ruff checks passed. Native, migration, full
+product CI and customer acceptance were NOT RUN.
