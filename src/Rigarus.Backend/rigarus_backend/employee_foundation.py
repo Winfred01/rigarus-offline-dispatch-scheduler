@@ -3,6 +3,8 @@
 from dataclasses import dataclass
 import unicodedata
 
+from .roster import EmployeeDraft
+
 NORMALIZER = "employee-skills-nfc-casefold-v1"
 BIDI = frozenset(
     "\u061c\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069"
@@ -182,6 +184,111 @@ def prepare_skill_preset(
     if key in by_key and by_key[key] != preset_id:
         raise ValueError("A preset with this name already exists.")
     return SkillPresetPlan(preset_id, expected_revision, display, key, tuple(members))
+
+
+@dataclass(frozen=True)
+class EmployeeIdentity:
+    id: int
+    revision: int
+    number: str | None
+    active: bool
+
+
+@dataclass(frozen=True)
+class EmployeeChangePlan:
+    employee_id: int | None
+    expected_revision: int | None
+    draft: EmployeeDraft
+    number: str | None
+    number_key: str | None
+    tag_ids: tuple[int, ...]
+    new_tags: tuple[tuple[str, str], ...]
+    normalizer: str
+
+
+def prepare_employee_change(
+    draft: EmployeeDraft,
+    number: str | None,
+    selected: tuple[int, ...],
+    new_names: tuple[str, ...],
+    tags: tuple[SkillTag, ...],
+    crew_ids: tuple[int, ...],
+    employees: tuple[EmployeeIdentity, ...],
+    *,
+    employee_id: int | None = None,
+    expected_revision: int | None = None,
+) -> EmployeeChangePlan:
+    """Plan one explicit change. The saving transaction must recheck its inputs."""
+    if (
+        type(draft) is not EmployeeDraft
+        or type(draft.foreman_eligible) is not bool
+        or type(draft.active) is not bool
+    ):
+        raise ValueError("Employee fields and flags must be valid.")
+    if (
+        type(crew_ids) is not tuple
+        or any(not positive_id(i) for i in crew_ids)
+        or len(set(crew_ids)) != len(crew_ids)
+    ):
+        raise ValueError("The Crew catalogue needs review. Reload it.")
+    if draft.home_crew_id is not None and draft.home_crew_id not in crew_ids:
+        raise ValueError("Select an existing home crew or Unassigned.")
+    if (
+        type(tags) is not tuple
+        or any(
+            type(tag) is not SkillTag
+            or not positive_id(tag.id)
+            or type(tag.active) is not bool
+            for tag in tags
+        )
+        or type(selected) is not tuple
+        or any(not positive_id(i) for i in selected)
+        or type(new_names) is not tuple
+    ):
+        raise ValueError("Select valid skills and reload the catalogue.")
+    skills = prepare_skills(selected, new_names, tags)
+    display, key = employee_number(number)
+    if type(employees) is not tuple:
+        raise ValueError("The employee identities need review. Reload them.")
+    by_id = {}
+    by_number = {}
+    for person in employees:
+        if (
+            type(person) is not EmployeeIdentity
+            or not positive_id(person.id)
+            or not positive_id(person.revision)
+            or type(person.active) is not bool
+            or person.id in by_id
+        ):
+            raise ValueError("The employee identities need review. Reload them.")
+        _, existing_key = employee_number(person.number)
+        if existing_key is not None and existing_key in by_number:
+            raise ValueError("Employee numbers need review. Reload the identities.")
+        by_id[person.id] = person
+        if existing_key is not None:
+            by_number[existing_key] = person.id
+    if employee_id is None:
+        if expected_revision is not None:
+            raise ValueError("A new employee cannot have an existing revision.")
+    elif (
+        not positive_id(employee_id)
+        or not positive_id(expected_revision)
+        or employee_id not in by_id
+        or by_id[employee_id].revision != expected_revision
+    ):
+        raise ValueError("This employee changed or is unavailable. Reload it.")
+    if key is not None and key in by_number and by_number[key] != employee_id:
+        raise ValueError("This employee number is already in use.")
+    return EmployeeChangePlan(
+        employee_id,
+        expected_revision,
+        draft,
+        display,
+        key,
+        tuple(skills["tag_ids"]),
+        tuple((tag["name"], tag["key"]) for tag in skills["new_tags"]),
+        NORMALIZER,
+    )
 
 
 def foundation_status() -> dict:
