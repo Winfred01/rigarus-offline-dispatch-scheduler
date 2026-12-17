@@ -9,6 +9,11 @@
 
 ## Development and synthetic-test authorization
 
+The owner may give explicit, scoped approvals in the current conversation.
+Follow the [conversation approval decision](docs/10-CLIENT-DECISIONS.md#conversation-based-owner-approvals-december-17-2026).
+A general request to continue does not itself approve a separately gated action.
+Never manufacture a GitHub owner comment or bypass an automated identity check.
+
 Apply the user's November27 A/B/C [authorization decision](docs/10-CLIENT-DECISIONS.md#development-and-synthetic-test-authorization-november272026).
 After verifying an owned isolated smoke root, exact database identity, synthetic
 data, closed production gates and recoverable scope, routine development and
