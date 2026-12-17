@@ -347,10 +347,16 @@ def read_employee(db, verified_profile_id, employee_id):
 
 def save_employee(db, verified_profile_id, request):
     """Commit one aggregate or replay its exact original receipt under one lock."""
+    return _save_employee(db, verified_profile_id, request, guard_check=None)
+
+
+def _save_employee(db, verified_profile_id, request, *, guard_check):
     request, raw, digest = _request(request, verified_profile_id)
     _connection(db)
     db.execute("BEGIN IMMEDIATE")
     try:
+        if guard_check is not None:
+            guard_check(db)
         previous = _receipt(db, request, raw, digest)
         if previous is not None:
             db.commit()

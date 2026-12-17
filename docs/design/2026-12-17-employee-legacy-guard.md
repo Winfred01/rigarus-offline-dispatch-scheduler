@@ -51,3 +51,28 @@ Use disposable synthetic databases and the actual legacy EmployeeStore to
 demonstrate the gap and refusal. Keep schema21, the frozen #240 candidate,
 routes, migration registration, native execution and all production gates
 unchanged. No S3, customer data, product build or release is included.
+
+
+## Verification and limits
+
+- The actual legacy `EmployeeStore.save` created and edited a synthetic row
+  against the unguarded candidate. No employee profile or audit was created.
+  This demonstrates a candidate compatibility gap, not a failure in a
+  deployed schema21 profile.
+- The initial guard module was absent. A subsequent regression exposed an
+  identity-change gap for `rowid`, `_rowid_` and `oid` with recursive triggers
+  disabled. The trigger now checks every update, including aliases.
+- 9/9 guard tests PASS. The combined guard, proof, schema, backup, aggregate
+  and legacy employee suites passed 56/56 on synthetic databases. Ruff,
+  formatting and static checks are recorded with the PR.
+- Guard definitions are checked while the aggregate holds its write
+  transaction. A failed save rolls back and disables the callback. Existing
+  function names, missing/drifted guards and a stricter `trusted_schema`
+  setting refuse. No setting is relaxed.
+- The callback is cooperative protection against the existing scalar writer.
+  Arbitrary code can register the function or modify the schema. A full
+  independently verified schema/profile, reviewed descriptor, old-client
+  qualification and native acceptance remain necessary. The proposed guard
+  changes the schema fingerprint and has no registered descriptor.
+- No product activation, native dispatch, S3, migration, customer data, full
+  build or release was run. Full branch CI is NOT RUN.
